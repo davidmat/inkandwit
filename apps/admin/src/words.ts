@@ -144,7 +144,7 @@ export const JOBS: Record<
   },
   summaries: {
     name: "Summaries",
-    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Also indexes the passages of long texts that have none yet, so search finds them by meaning. Stops for an account at its allowance.",
+    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist, key points and what reading it gives, and takes away those of items with too little text. Tags, Topics and triage stay as they are. Also indexes the passages of long texts that have none yet, so search finds them by meaning. Stops for an account at its allowance.",
     counts: {
       stores: STORES_ASKED,
       storesLeft: STORES_LEFT,

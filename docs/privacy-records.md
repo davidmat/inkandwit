@@ -112,7 +112,7 @@ Models read what a member saves and write summaries, links, Encyclopedia pages, 
 
 The guidelines say that two are in most cases enough. Three apply, so this is the assessment, and not a reason why none is needed.
 
-**What happens and why.** The text of an item goes through the AI Gateway to a model, and the answer is stored in the member's library. Without it there is no summary, no search by meaning and no Librarian, which is what a member comes for. Only what a task needs is sent: one item for a summary, passages for a relation, what the Librarian opens for an answer.
+**What happens and why.** The text of an item goes through the AI Gateway to a model, and the answer is stored in the member's library. Without it there is no summary, no search by meaning and no Librarian, which is what a member comes for. Only what a task needs is sent: one item for a summary, with up to three of the member's own passages, notes or titles nearest to it for the line on why it matters, passages for a relation, what the Librarian opens for an answer.
 
 | What could go wrong | What is done about it | What is left |
 |---|---|---|

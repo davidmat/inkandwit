@@ -14,7 +14,7 @@ import { looseQuery, stem, tellingWords, wordsOf } from "./search-words";
 import { queryVectors, type VectorKind } from "./vectors";
 
 /** Index bodies longer than this are cut: the full-text index does not need whole books. */
-const MAX_BODY = 200_000;
+export const MAX_BODY = 200_000;
 /** Ranks from each list are fused with this constant (the usual value for reciprocal rank fusion). */
 const RRF_K = 60;
 

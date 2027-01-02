@@ -5,6 +5,7 @@
  * setting `deleted_at`, which undo clears again (decision 35).
  */
 
+import { normaliseTag } from "@library/ai";
 import { contentText, reanchor, timeAt } from "@library/reader/text";
 import type {
   AcquisitionOrigin,
@@ -17,6 +18,7 @@ import type {
 import { Activities, type UndoStep } from "./activity";
 import { Cards, RECOMMENDATIONS_PER_DAY, recommendationsOn } from "./cards";
 import { changeRow } from "./changes";
+import type { SetBy } from "./filing";
 import { Highlights } from "./highlights";
 import { knownPages } from "./known-pages";
 import { Library } from "./library";
@@ -451,7 +453,12 @@ export class LibrarianActions {
     );
   }
 
-  /** Adds and removes an item's tags or Topics, creating tags or Topics that do not exist yet. */
+  /**
+   * Adds and removes an item's tags or Topics, creating tags or Topics that do not exist yet. Each
+   * row says whose choice it is, so an enrichment that comes later leaves it alone (decision 1840).
+   * A tag is found in any of the ways it may be written, and a new one is kept in small letters
+   * with hyphens, as enrichment writes them.
+   */
   async setGroups(
     kind: "tag" | "topic",
     itemId: string,
@@ -475,29 +482,37 @@ export class LibrarianActions {
       )
       .bind(this.userId, itemId)
       .all<{ id: string; group_id: string; name: string }>();
-    const has = (name: string) => current.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    const setBy: SetBy = this.actor.role === "assistant" ? "assistant" : "librarian";
+    const plain = (name: string) =>
+      kind === "tag" ? normaliseTag(name) || name.trim() : name.trim();
+    const key = (name: string) => plain(name).toLowerCase();
+    const has = (name: string) => current.find((c) => key(c.name) === key(name));
+    const asked = new Set<string>();
     const statements: D1PreparedStatement[] = [];
     const undo: UndoStep[] = [];
     const added: string[] = [];
     const removed: string[] = [];
     for (const raw of new Set(add.map((n) => n.trim()).filter(Boolean))) {
-      if (has(raw)) continue;
+      if (has(raw) || asked.has(key(raw))) continue;
+      asked.add(key(raw));
+      const name = plain(raw);
       let group = await this.db
         .prepare(
-          `SELECT id, name FROM ${table} WHERE user_id = ? AND name = ? COLLATE NOCASE AND deleted_at IS NULL`,
+          `SELECT id, name FROM ${table} WHERE user_id = ?1 AND deleted_at IS NULL
+             AND name COLLATE NOCASE IN (?2, ?3, ?4) ORDER BY name <> ?2 LIMIT 1`,
         )
-        .bind(this.userId, raw)
+        .bind(this.userId, name, raw, kind === "tag" ? name.replace(/-/g, " ") : name)
         .first<{ id: string; name: string }>();
       if (!group) {
-        group = { id: newId(), name: raw };
+        group = { id: newId(), name };
         statements.push(
           this.db
             .prepare(
               `INSERT INTO ${table} (id, user_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
             )
-            .bind(group.id, this.userId, raw, at, at),
+            .bind(group.id, this.userId, name, at, at),
           changeRow(this.db, this.userId, entity, group.id, {
-            name: raw,
+            name,
             createdAt: at,
             updatedAt: at,
           }),
@@ -508,9 +523,9 @@ export class LibrarianActions {
       statements.push(
         this.db
           .prepare(
-            `INSERT INTO ${join} (id, user_id, item_id, ${column}, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO ${join} (id, user_id, item_id, ${column}, set_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           )
-          .bind(id, this.userId, itemId, group.id, at, at),
+          .bind(id, this.userId, itemId, group.id, setBy, at, at),
         changeRow(this.db, this.userId, joinEntity, id, {
           itemId,
           [field]: group.id,
@@ -526,8 +541,10 @@ export class LibrarianActions {
       if (!row) continue;
       statements.push(
         this.db
-          .prepare(`UPDATE ${join} SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?`)
-          .bind(at, at, this.userId, row.id),
+          .prepare(
+            `UPDATE ${join} SET deleted_at = ?, set_by = ?, updated_at = ? WHERE user_id = ? AND id = ?`,
+          )
+          .bind(at, setBy, at, this.userId, row.id),
         changeRow(this.db, this.userId, joinEntity, row.id, {}, "delete"),
       );
       undo.push({ op: "restore", table: join, id: row.id });

@@ -178,13 +178,10 @@ describe("answers off the question, end to end (#265)", () => {
         {
           summary: "S.",
           keyPoints: ["K."],
-          whyItMatters: "W.",
-          language: "en",
           tags: [],
-          topics: [],
         },
         [],
-        { topics: [], recent: [] },
+        { topics: [] },
       );
       expect(decided.triage).toBeGreaterThanOrEqual(0);
       expect(decided.triage).toBeLessThanOrEqual(1);

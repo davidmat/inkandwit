@@ -60,10 +60,10 @@ The build reads only the repository, so it runs offline and spends nothing. Mate
 
 | Workload | Cases | Drawn from |
 |---|---|---|
-| `summarise` | 24 corpus pages across categories and languages, plus the 15 hand cases of the old set | `corpus/<page>/expected.md` as the item's text; language from the page |
+| `summarise` | 28 cases: the 15 of the old set, 9 corpus pages across languages and categories, two texts too long to send whole (decision 1841), one page beside things of the owner's that have nothing to do with it, and one beside a passage about the same thing (decision 1843) | `corpus/<page>/expected.md` as the item's text; language from the page |
 | `repair` | 24 corpus pages that fit one reply | The page's HTML as the repair stage sends it; anchors from `expected.md` (issue #78) |
 | `relate` | 28 passage pairs and 4 concepts | `apps/bench/data/sets/relate.json` |
-| `decide` | 30 bounded choices | `apps/bench/data/sets/decide.json` |
+| `decide` | 36 bounded choices, six of them whether a new Topic is there already under another name (decision 1845) | `apps/bench/data/sets/decide.json` |
 | `embed` | 46 queries over 41 passages | `apps/bench/data/sets/embed.json` |
 | `watch` | 20 public talks on YouTube | A list of addresses with phrases each talk says |
 | `transcribe` | 20 corpus paragraphs read aloud, and the 2 public-domain recordings of the old set | Paragraphs of `expected.md`, read by the `BENCH` voices the first time a run needs them and kept in `MEDIA`, paid from that run's budget (the hold includes it); the recordings have no reference text and are scored on phrases they say, like `watch` |
@@ -87,7 +87,7 @@ Every case scores from 0 to 1. Where the answer can be checked, it is checked; w
 | `watch` | Share of the talk's phrases in the transcript |
 | `transcribe` | Paragraphs read aloud: 1 minus the word error rate against the text (at least 0). The two recordings: share of their phrases in the transcript |
 | `websearch` | 1 when the expected page is among the results, 0.5 when a page of its site is, else 0 |
-| `summarise` | Half checks (valid reply, the item's language recorded, written in English, 3 to 5 key points, within the word limits, addressed to the owner), half judge (faithful, covers the main points, says why it matters, concise; decision 554) |
+| `summarise` | Half checks (valid reply, the item's language recorded, written in English, 3 to 5 key points, within the word limits, no word on who the reader is, and a tie to something of theirs only where it is about the same thing), half judge (faithful, covers the main points, says what reading it gives, concise; decisions 554 and 1843) |
 | `describe` | Half the caption's key words found, half judge (accurate, specific, nothing invented) |
 | `recipe` | The feed's entries the recipe finds on the page (0.5), their titles right (0.3), nothing else found among them (0.2). Whether dates are right is reported and not scored. On a page written by hand everything else found counts against it, below the last entry too, and where the page shows dates these weigh 0.1 (found 0.45, titles 0.25). A page with no list scores 1 for the answer that says so and 0 for a list (decision 1629) |
 | `agent` | Citations right (0.4), required phrases (0.3), judge (0.3: answers the question, only from the shelf) |
@@ -198,6 +198,6 @@ For example, to compare three models on `summarise`, with the judge:
 
 The model in use is always added. A model in `apps/api/config/models.json` is named alone; any other is typed with its price in and out, in dollars per million.
 
-Every run asks for a summary as the app does, in two calls (decision 1003): one given the item alone, whose answer the app keeps once for a public page, and one given that answer and the owner's context. Its scores carry the mark `<dataset>/in-two`. A summarise score without the mark is of a run from before 25/12/2026, which made the one call the app then made: the Workloads page says "asked in one call, as the app no longer asks" beside it, and such a run offers no "Make default" for `summarise`. The request option `"summaryInTwo"` that compared the two (decision 1000) is gone, and a request that still carries it is refused.
+Every run asks for a summary as the app does, in two calls (decision 1003): one given the item alone, whose answer the app keeps once for a public page, and one given that answer and what of the owner's is near the item. Its scores carry the mark `<dataset>/in-two`. A summarise score without the mark is of a run from before 25/12/2026, which made the one call the app then made: the Workloads page says "asked in one call, as the app no longer asks" beside it, and such a run offers no "Make default" for `summarise`. The request option `"summaryInTwo"` that compared the two (decision 1000) is gone, and a request that still carries it is refused.
 
 A judged request may name its own judge with `"judge": "provider/model in out"` (decision 1002): the model's name and its price in and out per million, as a typed model is written. The run is judged by it in place of the configured judge and says so on its page. Its scores are compared only with runs of the same judge, so name the same one for each run of a comparison, and one of another vendor than the models it judges.

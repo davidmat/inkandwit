@@ -446,7 +446,7 @@ describe("a library that is full", () => {
     const audioUrl = "https://cdn.pod.example/ep9.mp3";
     const page = `<!doctype html><html><head><title>Episode 9: Shelves</title>
       <meta property="og:audio" content="${audioUrl}"></head><body><article>
-      <h1>Episode 9: Shelves</h1><p>We talk about shelves and why a full one still takes a note about a book.</p>
+      <h1>Episode 9: Shelves</h1><p>We talk about shelves and why a full one still takes a note about a book. Then we measure one, and find that it holds less than it says.</p>
       <audio src="${audioUrl}" controls></audio></article></body></html>`;
     const audio = new TextEncoder().encode("Hello and welcome. This is episode nine.");
     const deps = files({

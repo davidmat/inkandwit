@@ -3,7 +3,7 @@
  * repository at deploy by `scripts/datasets.ts` and served as static assets. Each dataset has a
  * version, a hash of its content, so runs on different versions are never compared.
  */
-import type { LinkCandidate, LinkSource } from "@library/ai";
+import type { LinkCandidate, LinkSource, TopicProposal } from "@library/ai";
 
 /**
  * A bounded choice, stored as the inputs production code turns into questions, so the dataset
@@ -16,9 +16,12 @@ export type DecideCase = { id: string; expected: Record<string, unknown> } & (
       summary: string;
       keyPoints: string[];
       tags: string[];
-      topics: string[];
+      /** The library's Topics: names, or names with what belongs under each. */
+      topics: (string | TopicProposal)[];
       ownerTopics?: string[];
     }
+  /** Whether a Topic about to be made is there already under another name (decision 1845). */
+  | { kind: "topics"; proposed: TopicProposal; topics: TopicProposal[] }
   | { kind: "links"; source: LinkSource; candidates: LinkCandidate[] }
   | {
       kind: "concepts";
@@ -30,9 +33,17 @@ export type DecideCase = { id: string; expected: Record<string, unknown> } & (
 export interface SummariseCase {
   id: string;
   item: { title: string; url: string; type: string; text: string };
-  owner: { topics: string[]; recent: string[] };
-  /** The item's language (a BCP 47 prefix such as `fr`) and phrases a good summary mentions. */
-  expect: { language: string; mentions: string[] };
+  /**
+   * `recent` are titles of the member's own items, and `near` whole lines as the app writes them.
+   * Both are put to the "why it matters" call as what is near.
+   */
+  owner: { topics: string[]; recent: string[]; near?: string[] };
+  /**
+   * The item's language (a BCP 47 prefix such as `fr`) and phrases a good summary mentions. Of what
+   * is the member's own, the "why it matters" line names one of `ties`, and none of `untied`, which
+   * have nothing to do with the item (decision 1843).
+   */
+  expect: { language: string; mentions: string[]; ties?: string[]; untied?: string[] };
 }
 
 export interface RepairCase {

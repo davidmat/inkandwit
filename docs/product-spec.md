@@ -172,6 +172,10 @@ The three ways in are the owner's own saves, Feeds, and the Librarian's Acquisit
 
 Each saved item receives (unless marked "do not process"): extraction, summary, key points, "why this matters to you", tags, Topics, an embedding, a shelf, a triage score for Up next, and a source page in the Encyclopedia.
 
+- **Too little text:** an item with fewer than 20 words of its own (5 for a post), or whose text cannot be read, gets no summary, tags, Topics or source page rather than a guess from its title. Details says why there is none, and offers to try again when one failed (decision 1842). It is summarised once words arrive, such as a transcript, or when "do not process" is taken off.
+- **"Why this matters to you"** says what reading the item gives beyond its summary. It names something of the owner's own only when that is about the same thing, and never says who the owner is (decision 1843).
+- **Topics** are specific, each with a line on what belongs in it, and one is made only when none of the library's means the same. What the Librarian or an assistant filed by hand stays when an item is summarised again (decisions 1840 and 1845).
+
 Each highlight is linked to related highlights, items and pages. Links are typed from an evolving catalogue that starts with: supports, contradicts, extends, example of, implements, part of, made by. Every link carries a one-sentence explanation and the quotes it rests on. The Librarian may add a relation type when a pattern recurs. A page lists a link under how it reads from that page: "Implements" on the page it starts on, "Implemented by" on the other (decision 833).
 
 ## The Encyclopedia

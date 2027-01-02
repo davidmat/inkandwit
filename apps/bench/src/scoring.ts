@@ -33,6 +33,7 @@ import {
   recipeMessages,
   STARTER_RELATION_TYPES,
   SUMMARY_WORDS,
+  sameTopicQuestion,
   WHY_TOKENS,
   WHY_WORDS,
   Why,
@@ -168,6 +169,7 @@ export function decideQuestions(c: DecideCase): { state: string; questions: Ques
       c.topics,
       { topics: c.ownerTopics ?? [] },
     );
+  if (c.kind === "topics") return sameTopicQuestion(c.proposed, c.topics);
   if (c.kind === "links") return linkQuestions(c.source, c.candidates, STARTER_RELATION_TYPES);
   return conceptQuestions(c.passage, c.concepts);
 }
@@ -262,7 +264,8 @@ async function embed(c: EmbedCase, ctx: ScoreContext<"embed">): Promise<Outcome>
 
 // ---------------------------------------------------------------------------------------------
 
-const ADDRESSED = /\byou(r)?\b/i;
+/** A line that tells the reader who they are, which the app's prompt forbids (decision 1843). */
+const WHO_YOU_ARE = /^(?:as|for|being|since you're|since you are|because you(?:'re| are)) an?\b/i;
 
 /** Common English words: renditions are written in English whatever the item's language (decision 550). */
 const ENGLISH_WORDS = new Set(
@@ -296,7 +299,12 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
     site: new URL(c.item.url).hostname,
     typeSettled: true,
     language: null,
+    sections: [...c.item.text.matchAll(/^#{1,6}\s/gm)].map((m) => m.index),
   };
+  const near = [
+    ...(c.owner.near ?? []),
+    ...c.owner.recent.map((title) => `A saved item: “${title}”`),
+  ];
   let text = "";
   /** What a failed case shows, when that is more than `text`. */
   let shown: string | undefined;
@@ -313,7 +321,7 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
     // points are counted below.
     const second = await ctx.models.chat(
       "summarise",
-      whyMessages(input, gist, c.owner),
+      whyMessages(input, gist, { near }),
       "standard",
       {
         maxTokens: WHY_TOKENS,
@@ -331,13 +339,22 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
   const given =
     (parseJsonReply(text, { lists: RENDITION_LISTS }) as { keyPoints?: unknown[] }).keyPoints
       ?.length ?? 0;
+  const why = parsed.whyItMatters.replace(/[‘’]/g, "'");
+  const names = (phrases: string[]) =>
+    phrases.filter((p) => why.toLowerCase().includes(p.toLowerCase()));
+  const { ties, untied } = c.expect;
+  const forced = names(untied ?? []);
   const parts: Record<string, number> = {
     valid: 1,
-    language: parsed.language.toLowerCase().startsWith(c.expect.language.toLowerCase()) ? 1 : 0,
+    language: (parsed.language ?? "").toLowerCase().startsWith(c.expect.language.toLowerCase())
+      ? 1
+      : 0,
     english: looksEnglish(`${rendered}\n${parsed.whyItMatters}`) ? 1 : 0,
     keyPoints: given >= 3 && given <= MAX_KEY_POINTS ? 1 : 0,
     brief: brevity(parsed.summary, parsed.keyPoints, parsed.whyItMatters),
-    addressed: ADDRESSED.test(parsed.whyItMatters) ? 1 : 0,
+    plain: WHO_YOU_ARE.test(why) ? 0 : 1,
+    ...(ties ? { tied: names(ties).length ? 1 : 0 } : {}),
+    ...(untied ? { unforced: forced.length ? 0 : 1 } : {}),
   };
   const covered = coverage(rendered, c.expect.mentions);
   if (c.expect.mentions.length) parts.coverage = covered.share;
@@ -355,7 +372,9 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
     parts.english ? null : "not written in English",
     parts.keyPoints ? null : `${given} key points`,
     parts.brief === 1 ? null : "longer than the word limits",
-    parts.addressed ? null : "why it matters is not addressed to the owner",
+    parts.plain ? null : "why it matters says who the reader is",
+    parts.tied === 0 ? `why it matters does not name ${ties?.join(" or ")}` : null,
+    forced.length ? `why it matters is tied to ${forced.join(", ")} by force` : null,
     missingNote(covered.missing),
   ].filter(Boolean);
   return judged(

@@ -148,7 +148,10 @@ describe("what the Librarian knows about the owner", () => {
     await saveAndProcess(
       cookie,
       "https://example.com/street-trees",
-      article("Street trees", ["Street trees cool a city block in summer."]),
+      article("Street trees", [
+        "Street trees cool a city block in summer.",
+        "Their shade keeps the asphalt from storing the heat of the day and giving it back at night.",
+      ]),
     );
     const compile = recorded([{ text: "Nothing to write." }]);
     await agentRuntime(testEnv).run(userId, { kind: "compile" }, "compile:no-memories");

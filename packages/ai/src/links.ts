@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { cascade } from "./cascade.ts";
+import { MATERIAL_RULE, material } from "./material.ts";
 import type { ChatMessage, Models, Questions } from "./models.ts";
 import thresholds from "./thresholds.json" with { type: "json" };
 
@@ -91,7 +92,7 @@ export function linkQuestions(
       criteria,
     };
   });
-  const state = [
+  const passages = [
     `Passage A${source.itemTitle ? ` (from "${source.itemTitle}")` : ""}:\n${source.quote}`,
     source.note ? `The owner's note on A: ${source.note}` : "",
     ...candidates.map(
@@ -101,7 +102,7 @@ export function linkQuestions(
   ]
     .filter(Boolean)
     .join("\n\n");
-  return { state, questions };
+  return { state: `${MATERIAL_RULE}\n\n${material(passages)}`, questions };
 }
 
 export async function proposeLinks(
@@ -227,18 +228,21 @@ export function explainMessages(
         "Two texts that agree, or that only describe different things, do not contradict each other.",
         'Pick "sourceQuote", an exact, contiguous excerpt of the highlight, and "targetQuote", an exact, contiguous excerpt of the other text, that the link rests on (copy them character for character, at most 300 characters each).',
         'If no relation holds up on reading, set "keep" to false.',
+        MATERIAL_RULE,
         'Reply with one JSON object only: {"links": [{"pair": <number>, "keep": true, "relation": "<key>", "explanation": "...", "sourceQuote": "...", "targetQuote": "..."}]}.',
       ].join(" "),
     },
     {
       role: "user",
-      content: [
-        `The highlight${source.itemTitle ? ` (from "${source.itemTitle}")` : ""}:\n${source.quote}`,
-        ...pairs.map(
-          ({ pair, relation, target }) =>
-            `Pair ${pair}, proposed relation: ${relation}\nThe other text (${target.kind.replace("_", " ")}${target.title ? `, "${target.title}"` : ""}):\n${target.text.slice(0, CANDIDATE_TEXT_LIMIT)}`,
-        ),
-      ].join("\n\n"),
+      content: material(
+        [
+          `The highlight${source.itemTitle ? ` (from "${source.itemTitle}")` : ""}:\n${source.quote}`,
+          ...pairs.map(
+            ({ pair, relation, target }) =>
+              `Pair ${pair}, proposed relation: ${relation}\nThe other text (${target.kind.replace("_", " ")}${target.title ? `, "${target.title}"` : ""}):\n${target.text.slice(0, CANDIDATE_TEXT_LIMIT)}`,
+          ),
+        ].join("\n\n"),
+      ),
     },
   ];
 }

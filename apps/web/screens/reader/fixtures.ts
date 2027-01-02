@@ -56,6 +56,17 @@ export const DRAWN_ITEM = item({
   createdAt: NOW - 4 * HOUR,
 });
 
+/** An article whose summary could not be made (#1034); in no list, only by address. */
+export const UNSUMMARISED_ITEM = item({
+  id: "ns1",
+  title: "Notes from a small print shop",
+  author: "Ines Prado",
+  site: "print.example.org",
+  url: "https://print.example.org/notes",
+  enrichment: "failed",
+  createdAt: NOW - 5 * HOUR,
+});
+
 const said = (start: number, text: string): Block => ({
   type: "paragraph",
   content: [{ text }],

@@ -42,8 +42,8 @@ Of `video`, `audio` and `embed` only `src` and `url` are always there (decision 
 | Entity | Purpose | Key fields and relations |
 |---|---|---|
 | Collection | Manual grouping, changed only by the owner | name; "not for publication" flag; when the owner last set each (`name_set_at`, `not_for_publication_set_at`, migration 0086, decision 1581), by which a late change from a phone is compared; many-to-many with Item |
-| Topic | Automatic grouping | name, description; many-to-many with Item; maintained by the system; has a Page of kind Topic |
-| Tag | Automatic keyword | many-to-many with Item |
+| Topic | Automatic grouping | name, description (what belongs in it, written when it is made); many-to-many with Item, each with who set it or took it off (`set_by`: enrichment, librarian or assistant, decision 1840); maintained by the system; has a Page of kind Topic |
+| Tag | Automatic keyword | many-to-many with Item, with `set_by` as for a Topic |
 
 ## Encyclopedia
 
