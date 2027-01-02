@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { LEAVING, PLACE, PLACES, SEEDED, tablesOf } from "../src/store/places";
+import { PLACE, PLACES, SEEDED, tablesOf } from "../src/store/places";
 import { batches, statements } from "./statements";
 
 /**
@@ -111,22 +111,7 @@ describe("where each table lives", () => {
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
          AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' AND name NOT LIKE 'search_index_%'`,
     ).all<{ name: string }>();
-    expect([...Object.keys(PLACE), ...LEAVING].sort()).toEqual(
-      results.map((row) => row.name).sort(),
-    );
-    expect(LEAVING.filter((table) => table in PLACE)).toEqual([]);
-  });
-
-  it("names no table that is about to be dropped, and holds nothing in one", async () => {
-    const named = statements().filter((s) => LEAVING.some((table) => s.sql.includes(table)));
-    expect(named).toEqual([]);
-    for (const table of LEAVING)
-      expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first(), table).toEqual({
-        n: 0,
-      });
-  });
-
-  it("knows no other place", () => {
+    expect(Object.keys(PLACE).sort()).toEqual(results.map((row) => row.name).sort());
     expect(Object.values(PLACE).filter((place) => !PLACES.includes(place))).toEqual([]);
   });
 

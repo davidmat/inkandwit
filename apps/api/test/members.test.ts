@@ -18,7 +18,6 @@ import { Chat } from "../src/chat";
 import { changeMember, REMOVAL_GRACE_MS } from "../src/members";
 import { runSchedule } from "../src/periodicals";
 import { recoverStalledJobs } from "../src/pipeline";
-import { LEAVING } from "../src/store/places";
 import { newId, randomToken, sha256Hex } from "../src/util";
 import { faux } from "./agent";
 import { SoftwareAuthenticator } from "./authenticator";
@@ -645,7 +644,7 @@ describe("the removals step", () => {
   it("names every table that holds a member's rows, each before the tables it points to", async () => {
     const all = await tables();
     const personal = all.filter((t) => t.columns.includes("user_id")).map((t) => t.name);
-    expect([...LEAVING, ...MEMBER_TABLES].sort()).toEqual(personal.sort());
+    expect([...MEMBER_TABLES].sort()).toEqual(personal.sort());
     const place = new Map<string, number>(MEMBER_TABLES.map((name, index) => [name, index]));
     for (const name of MEMBER_TABLES) {
       const { results } = await env.DB.prepare(`PRAGMA foreign_key_list("${name}")`).all<{

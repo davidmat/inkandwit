@@ -98,6 +98,7 @@ describe("bindings", () => {
       "0099_invites_listed.sql",
       "0100_report_answers.sql",
       "0101_announcements.sql",
+      "0102_unused_tables_drop.sql",
     ]);
   });
 
