@@ -1,3 +1,4 @@
+import { heard } from "@library/i18n";
 /**
  * The Encyclopedia (milestone 12; decisions 213 to 216): the knowledge base the Librarian writes
  * from the library. Its home lists pages by kind and Topic with the latest changes; a page shows
@@ -114,7 +115,7 @@ const whole = (words: string) => words.replaceAll(" ", "\u00a0");
 export function changeLine(changed: Changed, kinds: EncyclopediaIndex["kinds"]): string {
   const causes = changed.causes.length ? changed.causes : [changed.cause];
   return [
-    kinds.find((k) => k.key === changed.page.kind)?.name ?? changed.page.kind,
+    named(kinds.find((k) => k.key === changed.page.kind)?.name) ?? changed.page.kind,
     causes.map((cause) => CAUSES[cause] ?? cause).join(", "),
     changed.changes > 1 ? whole(`${changed.changes} changes this week`) : null,
   ]
@@ -132,7 +133,9 @@ const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1
  * A kind as a word, where the catalogue's name for it is not at hand (a page by itself): its key
  * as it would be said, "Concept" for `concept`.
  */
-const kindWord = (key: string) => capital(key.replaceAll("_", " "));
+/** A kind's name: the ones every library starts with are in the page's language. */
+const named = (name: string | undefined) => (name === undefined ? undefined : heard(name));
+const kindWord = (key: string) => heard(capital(key.replaceAll("_", " ")));
 
 /** How many pages a find shows at once: with more, the name typed so far says too little. */
 export const FOUND_SHOWN = 60;
@@ -231,7 +234,7 @@ export function EncyclopediaHome({
     // The row alone moves: the page keeps the place it was given back at.
     const [around, chip] = [row.getBoundingClientRect(), chosen.getBoundingClientRect()];
     const middle = chip.left - around.left + row.scrollLeft - (around.width - chip.width) / 2;
-    row.scrollLeft = Math.max(0, middle);
+    row.scrollLeft = middle;
   }, [kind, index]);
 
   const refresh = useCallback(() => {
@@ -308,7 +311,7 @@ export function EncyclopediaHome({
                     href={homeHref(k.key, words)}
                     aria-current={kind === k.key ? "page" : undefined}
                   >
-                    {k.name} <small>{k.pages}</small>
+                    {named(k.name)} <small>{k.pages}</small>
                   </a>
                 ))}
             </nav>
@@ -328,7 +331,7 @@ export function EncyclopediaHome({
                 key={kind}
                 api={api}
                 kind={kind}
-                name={chosen?.name ?? kind}
+                name={named(chosen?.name) ?? kind}
                 total={chosen?.pages ?? 0}
               />
             ) : index.total === 0 ? (
@@ -511,7 +514,7 @@ function PageTiles({
     <ul aria-label={label} className="cards tiles">
       {pages.map((p) => {
         const said = [
-          kinds ? (kinds.find((k) => k.key === p.kind)?.name ?? kindWord(p.kind)) : null,
+          kinds ? (named(kinds.find((k) => k.key === p.kind)?.name) ?? kindWord(p.kind)) : null,
           p.unreadOnly ? "rests on unread sources" : null,
         ].filter(Boolean);
         return (
@@ -549,7 +552,7 @@ function Found({
   searchHref: string;
   inText: RefObject<HTMLAnchorElement | null>;
 }) {
-  const kindName = kind ? (kinds.find((k) => k.key === kind)?.name ?? kind) : null;
+  const kindName = kind ? (named(kinds.find((k) => k.key === kind)?.name) ?? kind) : null;
   const settled = answer?.name === words;
   // Nothing was found for the words before: whether the new ones find something is not known yet.
   const found = answer && (settled || answer.pages.length) ? answer.pages : null;
@@ -777,8 +780,6 @@ export function numberRuns(numbers: number[]): string {
   return runs.join(", ");
 }
 
-const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-
 /**
  * A page's Sources, one entry an item (decision 822): its title, where it sits and when it was
  * true, the numbers it is cited under, and its highlights and notes folded away behind their
@@ -801,6 +802,15 @@ function Sources({ cited }: { cited: Cited[] }) {
       </ul>
     </section>
   );
+}
+
+/** “2 highlights and 1 note”. */
+function passagesSaid(highlights: number, notes: number): string {
+  if (!notes) return highlights === 1 ? "1 highlight" : `${highlights} highlights`;
+  if (!highlights) return notes === 1 ? "1 note" : `${notes} notes`;
+  return `${highlights === 1 ? "1 highlight" : `${highlights} highlights`} and ${
+    notes === 1 ? "1 note" : `${notes} notes`
+  }`;
 }
 
 function SourceGroup({ entries }: { entries: Cited[] }) {
@@ -836,14 +846,7 @@ function SourceGroup({ entries }: { entries: Cited[] }) {
         </div>
         {passages.length ? (
           <details>
-            <summary>
-              {[
-                highlights ? counted(highlights, "highlight") : null,
-                notes ? counted(notes, "note") : null,
-              ]
-                .filter(Boolean)
-                .join(" and ")}
-            </summary>
+            <summary>{passagesSaid(highlights, notes)}</summary>
             <ol>
               {passages.map(({ n, source, key }) => {
                 const href = citationHref(source);

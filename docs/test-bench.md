@@ -193,6 +193,14 @@ Run `589ca80e` (recipe and repair, 224 cases, €2.78 of €5, not judged), afte
 
 Haiku ran twice on `recipe`, once as the model in use and once as a pick (0.930 the second time), because the bench took the setting with a fallback and the one without for two candidates. It no longer does: a candidate is always tried without its fallback. Mistral was not run on `repair` here, so its score on the admin page is still the one of run `ed58e8d9`.
 
+Run `2bcd18c8` (recipe, 50 cases, €0.03 of €1, not judged), the first with the 12 pages written by hand ([#1177](https://github.com/davidmat/inkandwit/issues/1177)):
+
+| Workload | Model | Score | Failed | Cost a case | Time a case |
+| --- | --- | --- | --- | --- | --- |
+| recipe | anthropic/claude-haiku-5.5 (in use) | 0.952 | 0 of 50 | €0.0006 | 2.1 s |
+
+It was right on 11 of the 12, in every language among them, and said "no list" on three of the four pages that have none. On the fourth, `sections-it`, it took the site's sections for a list of pieces. It missed the dates of the Danish reports, which are reported and not scored.
+
 What they showed:
 
 - The judge varies a little between runs: Sonnet 5.5 scored 0.953 and 0.967 in the first run (a bug ran it twice there, fixed since) and 0.963 in the second, and Mistral 0.887 and 0.858. Read differences under about 0.03 as noise.

@@ -1,3 +1,4 @@
+import { spoken } from "@library/i18n";
 import {
   contentText,
   isLong,
@@ -125,7 +126,8 @@ export function ItemPage({
   // the narrowest phones every move but the first. At 320 pixels the bar ran 31 past the window,
   // and a PDF's bar 50 past it on any phone.
   const phone = useMedia("(max-width: 800px)");
-  const tight = useMedia("(max-width: 389px)");
+  // In other languages their words are longer, and the same happens on every phone.
+  const tight = useMedia(spoken() === "en" ? "(max-width: 389px)" : "(max-width: 520px)");
   const { detailsOpen, setDetailsOpen, showDetails, detailsButton, railRef } = useDetails();
   const articleRef = useRef<HTMLDivElement>(null);
   const loaded = item !== null;

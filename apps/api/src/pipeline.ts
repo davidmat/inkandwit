@@ -39,6 +39,7 @@ import { registerOf } from "./store/database";
 import { type MoveMessage, moveStep } from "./store/moves";
 import { isClosed } from "./store/moving";
 import { memberEnv } from "./store/remote";
+import { MoreToWatch } from "./watched";
 import { unfetched } from "./what-came";
 
 // What stood here before the stages had files of their own (#1075), for those who import it here.
@@ -300,6 +301,18 @@ export async function handleBatch(
       const library = new Library(env.DB, messageUser(body));
       const { stage, target } = jobOf(body);
       const reason = reasonOf(error, stage);
+      if (error instanceof MoreToWatch) {
+        // What was watched is kept, so this was no failed try. Should the queue not take the new
+        // message, this delivery comes again and goes on by itself.
+        await library.releaseWaiting(body.itemId, stage, target);
+        try {
+          await env.INGEST.send(body);
+          message.ack();
+        } catch {
+          message.retry();
+        }
+        continue;
+      }
       if (error instanceof BudgetRefused) {
         // The account came to rest while the stage ran (a transcript's model call, or the
         // allowance reached between the look and the call), or the admin has the service the

@@ -1,5 +1,6 @@
 /**
- * CSS selectors over a page (decision 1626). Each step is one pass over all elements: it marks the
+ * CSS selectors over a page, in time that grows with the page and the selector and with nothing
+ * else (#1166, decision 1626). Each step is one pass over all elements: it marks the
  * ones that fit, from the marks of the step before.
  */
 import { AttributeAction, parse, type Selector, SelectorType } from "css-what";

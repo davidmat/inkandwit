@@ -1,0 +1,62 @@
+/* What the translations need of the page (decisions 1916 and 1917). */
+
+/* The places at the foot of a phone have a fifth of its width each, and some languages have long
+ * words for them: smaller there, and broken where the language breaks a word. */
+@media (max-width: 800px) {
+  /* A move with long words takes two lines before it pushes another off the bar. */
+  html:not([lang="en"]) .reader-bar > button.small {
+    line-height: 1.15;
+    min-width: min-content;
+    text-align: center;
+    white-space: normal;
+  }
+
+  html:not([lang="en"]) :is(.tabbar a, .tabbar button) {
+    hyphens: auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  html:is([lang="el"], [lang="fi"], [lang="ru"], [lang="uk"]) :is(.tabbar a, .tabbar button) {
+    font-size: 0.61em;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* A page in a language that runs from right to left: the build turns left and right
+ * of every other rule into start and end; here is what that leaves. */
+
+[dir="rtl"] .icon-turns {
+  transform: scaleX(-1);
+}
+
+/* What was saved or written runs as its own language does, so that an English sentence keeps its
+ * full stop at its end. Short lines stay at the page's side; text for reading takes its own. */
+[dir="rtl"]
+  :is(
+    h1,
+    .item-title,
+    .tile-title,
+    .list-title,
+    .source-title,
+    .entry-row .summary,
+    blockquote,
+    q
+  ) {
+  text-align: right;
+  unicode-bidi: plaintext;
+}
+
+/* The dot that would begin a row of facts is cut off at the other side. */
+[dir="rtl"] .item-header .meta-line {
+  clip-path: inset(-14px calc(var(--dot) - 4px) -14px -4px);
+}
+
+[dir="rtl"]
+  :is(.prose, .note-body, .draft-body, .summary, .messages, .chat-messages, .result-snippet)
+  :is(p, li, h2, h3, h4, blockquote),
+[dir="rtl"] :is(.summary, .result-snippet, .popover-quote, .note-body),
+[dir="rtl"] :is(textarea, .title-input) {
+  unicode-bidi: plaintext;
+}

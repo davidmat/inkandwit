@@ -92,6 +92,17 @@ function answeredAt(asked: string, answered: URL): string {
   return url.href === new URL(asked).href ? asked : url.href;
 }
 
+/**
+ * Google's captcha, where it sends a server that asks for a page of its own, as YouTube's (#1273).
+ * A browser then gets the page itself, which is never kept under the captcha's address. What its
+ * `continue` names is not believed: a site can send our fetch to a captcha that names any page,
+ * and what a browser gets from that site would be kept, and shared, as that page.
+ */
+function isGooglesCheck(address: string): boolean {
+  const { hostname, pathname } = new URL(address);
+  return /^(?:www\.)?google\.com$/.test(hostname) && pathname.startsWith("/sorry/");
+}
+
 /** What a query holds when it was made for one visitor, or for a while. */
 const MADE_FOR_ONE =
   /^(?:x-(?:amz|goog)-.*|.*(?:token|signature|session|ticket|secret)(?:[-_]?id)?|sig|sid|jwt|auth|code|state|nonce|expires?|exp)$/i;
@@ -198,6 +209,7 @@ export async function fetchPage(
         continue;
       }
       if (response.ok && !wall) html = text;
+      else if (isGooglesCheck(address)) address = url;
       break;
     }
   } catch (error) {

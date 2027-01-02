@@ -120,8 +120,8 @@ export function whatCame(response: Response, head: Uint8Array, address: string):
   else if (/xml$/.test(declared))
     return /<(rss|feed|rdf:RDF)\b/.test(start)
       ? { kind: "other", says: "This address is a feed, not a page. Subscribe to it in Feeds." }
-      : unread("an XML file,");
-  else if (/json$/.test(declared)) return unread("a JSON file,");
+      : unread("an XML file, which");
+  else if (/json$/.test(declared)) return unread("a JSON file, which");
   else if (!/^text\/plain$/.test(declared) && !MARKDOWN.test(declared))
     return unread("a file of a kind");
   // Text, as it is said to be or as it looks.

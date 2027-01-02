@@ -1,3 +1,4 @@
+import { heard } from "@library/i18n";
 import type { Item } from "@library/schema";
 import { EXTENSION_GUIDE } from "./Setup";
 import { NO_HOVER, useMedia } from "./use-media";
@@ -36,7 +37,7 @@ export function ItemFailed({
     <div className="failure item-failed">
       <p role="alert">
         <strong>{canOpenOriginal ? "Couldn't read this page." : "Couldn't read this file."}</strong>{" "}
-        {item.error ?? ""}
+        {heard(item.error ?? "")}
       </p>
       {refused && !touch ? (
         <p>

@@ -37,6 +37,8 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      // It points where the page comes from, which is the other side in Arabic and Hebrew.
+      className={name === "back" ? "icon-turns" : undefined}
     >
       <path d={PATHS[name]} />
     </svg>
