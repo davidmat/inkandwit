@@ -10,7 +10,7 @@ import { USER_AGENT } from "@library/schema/robot";
 import { pageKey, savedAddress, xPost } from "@library/schema/urls";
 import { IntegrationOff } from "./integrations/gateway";
 import { renderPage } from "./integrations/rendering";
-import { StageSkipped, TryLater } from "./reasons";
+import { Refused, SAVE_IT_YOURSELF, StageSkipped, TryLater } from "./reasons";
 import {
   browserMessage,
   type Came,
@@ -21,7 +21,6 @@ import {
   passes,
   refusedMessage,
   retryAfter,
-  SAVE_IT_YOURSELF,
   troubledMessage,
   unfetched,
   whatCame,
@@ -190,7 +189,7 @@ export async function fetchPage(
       if (post || ledToDoor(url, answer.url)) {
         await answer.response.body?.cancel().catch(() => {});
         if (post) throw new NotAPage({ kind: "post", address });
-        throw new StageSkipped(refusedMessage(url));
+        throw new Refused(refusedMessage(url));
       }
       const { head, response } = await withHead(answer.response);
       const came: Came = response.ok ? whatCame(response, head, answer.url.href) : { kind: "page" };
@@ -253,13 +252,11 @@ export async function fetchPage(
       // A status that passes is asked again. For the rest trying again will not help.
       if (renderedWall || !passes(site)) {
         if (!html)
-          throw new StageSkipped(
-            renderedWall
-              ? blockedMessage(url, renderedWall, "server")
-              : gone
-                ? goneMessage(url)
-                : refusedMessage(url),
-          );
+          throw gone && !renderedWall
+            ? new StageSkipped(goneMessage(url))
+            : new Refused(
+                renderedWall ? blockedMessage(url, renderedWall, "server") : refusedMessage(url),
+              );
         await unrendered?.("refused");
         return { html, address };
       }
@@ -269,7 +266,7 @@ export async function fetchPage(
     // Rendering answered and could not load the page (not a rate limit or an outage): after a
     // wall from the plain fetch, trying again would only meet the wall again.
     const transient = rendered.html !== null || rendered.status === 429 || rendered.status >= 500;
-    if (!html && wall && !transient) throw new StageSkipped(blockedMessage(url, wall, "server"));
+    if (!html && wall && !transient) throw new Refused(blockedMessage(url, wall, "server"));
     if (!html && isGone(plain) && !transient) throw new StageSkipped(goneMessage(url));
   } catch (error) {
     if (error instanceof StageSkipped) throw error;
@@ -280,7 +277,7 @@ export async function fetchPage(
     // page. The item never waits for the switch instead (decision 844): a save from the
     // extension, the way past a wall, replaces a failed item and leaves a waiting one alone
     // (decision 752).
-    if (off && !html && wall) throw new StageSkipped(blockedMessage(url, wall, "server"));
+    if (off && !html && wall) throw new Refused(blockedMessage(url, wall, "server"));
     if (off && isGone(plain)) throw new StageSkipped(goneMessage(url));
     if (!off) console.warn("no browser opened a page", (error as Error).message);
   }

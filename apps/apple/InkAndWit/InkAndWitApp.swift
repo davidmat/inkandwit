@@ -157,6 +157,7 @@ struct Tabs: View {
         .listeningBar()
         .measuresRoom()
         .background { if ThisDevice.isPad { BareKeys() } }
+        .background { VisitedPage(view: app.visits.view) }
         .environment(librarian)
         // The account's sheet and an item's details have their own, over what they cover.
         .overlay { if !app.showsAccount, !app.isCovered { NoticeOverBars() } }
@@ -178,6 +179,7 @@ struct Tabs: View {
             if MorePlace.isAsked { app.showsAccount = true }
             app.followTheNetwork()
             await app.refresh()
+            app.visit()
             if app.library.failure == nil { standing.check(in: app.library.kept) }
             // Its number of new cards stands on the tab and on the app's icon.
             await librarian.bulletin.load()
@@ -187,6 +189,7 @@ struct Tabs: View {
             // Left before it was all read, it is read when the member is back.
             if !Task.isCancelled { isFresh = true }
         }
+        .onChange(of: app.changes) { app.visit() }
         .onChange(of: librarian.bulletin.fresh) { _, fresh in
             app.notifications.show(badge: fresh)
         }

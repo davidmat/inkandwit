@@ -71,6 +71,11 @@ export const Item = z.object({
   status: ItemStatus,
   /** Why processing failed, when status is "failed". */
   error: z.string().nullable(),
+  /**
+   * The site did not give our server the page, and may give it to the member's own browser: an app
+   * that has one can open the page itself and send it (decision 1971). Only on such an item.
+   */
+  refused: z.boolean().optional(),
   /** The shelf the item is on, and when and by whom it was put there. */
   shelf: Shelf,
   shelfChangedAt: z.number(),

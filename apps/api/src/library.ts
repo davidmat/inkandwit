@@ -42,7 +42,7 @@ import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
 import { itemEntry } from "./item-entry";
-import { plainReason, shown, stageFault } from "./reasons";
+import { isForMember, plainReason, shown, stageFault } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { registerOf } from "./store/database";
 import { fitBlocks, MAX_CONTENT_BYTES, storedBytes, whatIsMissing } from "./stored-content";
@@ -110,7 +110,8 @@ export function progressColumn(progress: Progress): ItemRow["progress"] {
  * (decision 1167) still holds the error's words, and the answer says the sentence.
  */
 export function toItem(row: ItemRow): Item {
-  return shown(rowItem(row));
+  const item = shown(rowItem(row));
+  return item.status === "failed" && isForMember(item.error) ? { ...item, refused: true } : item;
 }
 
 /** An item as its row holds it: what a change's record and an undo keep. */

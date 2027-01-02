@@ -8,8 +8,8 @@
 import { postTitle, xSize, xVideoHtml } from "@library/extractor/server";
 import { blueskyPost, serverPost, surelyServerPost } from "@library/schema";
 import { FetchError, publicFetch, readTextCapped } from "@library/schema/fetch";
-import { StageSkipped, TryLater } from "../reasons";
-import { retryAfter, SAVE_IT_YOURSELF, troubledMessage } from "../what-came";
+import { SAVE_IT_YOURSELF, StageSkipped, TryLater } from "../reasons";
+import { retryAfter, troubledMessage } from "../what-came";
 import { failureOfStatus, integrationOn, recordCall } from "./gateway";
 
 /** Bluesky's public service, the host its documentation names for reads without an account. */
@@ -22,7 +22,7 @@ const MAX_ASKS = 10;
 const DEPTH = 10;
 
 /** What Bluesky does not show says in the item's failure. */
-export const BLUESKY_GONE = `Bluesky does not show this post: it was deleted, or its account is gone. ${SAVE_IT_YOURSELF}`;
+export const BLUESKY_GONE = `Bluesky does not show this post: it was deleted, or its account is gone. If you can open it yourself: ${SAVE_IT_YOURSELF.replace(/^S/, "s")}`;
 /** An account can ask that its posts are shown to nobody who is not signed in. */
 export const BLUESKY_MEMBERS_ONLY = `This account shows its posts only to people who are signed in to Bluesky. ${SAVE_IT_YOURSELF}`;
 

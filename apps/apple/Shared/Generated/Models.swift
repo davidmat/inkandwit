@@ -753,6 +753,7 @@ nonisolated struct Item: Codable, Hashable, Sendable, Identifiable {
     var language: String?
     var status: ItemStatus
     var error: String?
+    var refused: Bool?
     var shelf: Shelf
     var shelfChangedAt: Double
     var shelfChangedBy: ShelfMover

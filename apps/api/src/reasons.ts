@@ -22,6 +22,9 @@ export class Told extends Error {}
 /** A stage that cannot succeed by trying again: recorded as failed at once, without retries. */
 export class StageSkipped extends Told {}
 
+/** A page a site refused our server, which it may well give the member's own browser. */
+export class Refused extends StageSkipped {}
+
 /** A failure that passes, with how long the site asked to be left alone. */
 export class TryLater extends Told {
   constructor(
@@ -31,6 +34,18 @@ export class TryLater extends Told {
     super(message);
   }
 }
+
+/** The ways a member hands over a page our server is not given. */
+export const SAVE_IT_YOURSELF =
+  "Save it with the Chrome extension, or share it from Safari on your iPhone: both send the page as you see it, signed in.";
+
+/**
+ * Whether an item failed for a reason its member's own browser may undo (decision 1971): its words
+ * then offer that way first. A page that is gone only mentions it, in the middle of a sentence, and
+ * is no such item. Read from the words, so one that failed before this was asked is known as well.
+ */
+export const isForMember = (error: string | null): boolean =>
+  error?.includes(SAVE_IT_YOURSELF) ?? false;
 
 /** Something of the library's own that should be there and is not, as a stored page. */
 export class Missing extends Error {}

@@ -251,6 +251,8 @@ private struct ItemReader: View {
     @State private var leads: LibraryPlace?
     /// The page of an item that could not be read, opened here.
     @State private var browsed: Browsed?
+    /// It was opened by itself, which it does once.
+    @State private var wasBrowsed = false
     @AppStorage("pdf-pages") private var showsPages = true
     /// What plays: the item itself, or a video of its text.
     @State private var player: Player?
@@ -291,6 +293,10 @@ private struct ItemReader: View {
             }
             .task(id: model.item?.status == .ready) { await openPlayer() }
             .task { await sharing.load() }
+            .onChange(of: asks, initial: true) { showWhatAsks() }
+            .onChange(of: app.visits.now) { before, _ in
+                if before == model.id { Task { await again() } }
+            }
             .onChange(of: app.changes) {
                 model.read()
                 // Deleted in the list beside it, it is not read on.
@@ -406,6 +412,10 @@ private struct ItemReader: View {
                 }
         } else if let failure = model.failure {
             FailureView(failure: failure) { await model.load() }
+        } else if app.visits.now == model.id {
+            ProgressView("The site turned our server away. Your \(ThisDevice.name) is opening the page…")
+                .multilineTextAlignment(.center)
+                .padding(Theme.margin)
         } else if let item = model.item, item.status == .failed {
             let address = item.isUpload ? nil : URL(string: item.url)
             ContentUnavailableView {
@@ -443,6 +453,20 @@ private struct ItemReader: View {
                 Task { await sharing.stop(saying: app) }
             }
         }
+    }
+
+    /// The phone opened the page out of sight, and the site asked for the member (decision 1971).
+    private var asks: Bool {
+        model.item?.status == .failed && app.visits.now != model.id && app.visits.asks(model.id)
+    }
+
+    /// Opens it where they see it, so that they can sign in or pass the check.
+    private func showWhatAsks() {
+        guard asks, !wasBrowsed, let item = model.item, let address = URL(string: item.url),
+            Browser.isPage(address)
+        else { return }
+        wasBrowsed = true
+        browsed = Browsed(item: item, address: address)
     }
 
     /// Reads the item again, whose text may be there now.

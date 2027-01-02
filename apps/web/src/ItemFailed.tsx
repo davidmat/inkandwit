@@ -1,5 +1,7 @@
 import { heard } from "@library/i18n";
 import type { Item } from "@library/schema";
+import { EXTENSION_GUIDE } from "./Setup";
+import { NO_HOVER, useMedia } from "./use-media";
 
 /** An item whose page or file could not be read: why, and what can be done about it (#375). */
 export function ItemFailed({
@@ -22,24 +24,39 @@ export function ItemFailed({
   onDelete: () => void;
 }) {
   const canOpenOriginal = !item.url.startsWith("upload:");
+  // The site turned the server away, and not the member: their own browser is the way, and comes
+  // first (decision 1971).
+  const refused = canOpenOriginal && item.refused === true;
+  const touch = useMedia(NO_HOVER);
+  const original = (
+    <a className="button" href={item.url} rel="noopener noreferrer" target="_blank">
+      {refused ? "Open the page" : "Open original"}
+    </a>
+  );
   return (
     <div className="failure item-failed">
       <p role="alert">
         <strong>{canOpenOriginal ? "Couldn't read this page." : "Couldn't read this file."}</strong>{" "}
         {heard(item.error ?? "")}
       </p>
+      {refused && !touch ? (
+        <p>
+          Open the page and press the{" "}
+          <a href={EXTENSION_GUIDE} rel="noopener noreferrer" target="_blank">
+            extension
+          </a>{" "}
+          there. When you come back, the article is here.
+        </p>
+      ) : null}
       <p className="failure-actions">
+        {refused ? original : null}
         {/* Retry reads the address again, and an uploaded file has none. */}
         {canOpenOriginal ? (
           <button type="button" disabled={retrying} onClick={() => onRetry()}>
             Retry
           </button>
         ) : null}
-        {canOpenOriginal ? (
-          <a className="button" href={item.url} rel="noopener noreferrer" target="_blank">
-            Open original
-          </a>
-        ) : null}
+        {canOpenOriginal && !refused ? original : null}
         {/* A page that cannot be read is what the admin can help with, once it is shared. */}
         {shared ? null : (
           <button type="button" onClick={() => onReport()}>
