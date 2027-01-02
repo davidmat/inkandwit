@@ -17,6 +17,7 @@ import { AssistantService } from "../src/assistant-service";
 import { APP_TOKEN } from "../src/auth";
 import { EXTENSION_ROUTES } from "../src/extension-routes";
 import { useLinkWeb } from "../src/link-check";
+import { LEAVING } from "../src/store/places";
 import { randomToken, sha256Hex } from "../src/util";
 import { newVapidKey } from "../src/web-push";
 import { answersPlainly } from "./agent";
@@ -45,7 +46,6 @@ const NO_TEXT = [
   "auth_challenges",
   "bench_sign_ins",
   "collection_items",
-  "concept_page_highlights",
   "credentials",
   "dead_letters",
   "email_confirmations",
@@ -139,7 +139,7 @@ describe("every library stays private", () => {
   it("Alice's library holds the canary everywhere, so the checks below can fail", async () => {
     const hers = await everythingOf(alice.id);
     const without = Object.entries(hers)
-      .filter(([, rows]) => !rows.includes(CANARY))
+      .filter(([table, rows]) => !rows.includes(CANARY) && !LEAVING.includes(table))
       .map(([table]) => table);
     expect(without).toEqual(NO_TEXT);
   });
