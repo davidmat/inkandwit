@@ -189,7 +189,11 @@ describe("answering a shared page (#758)", () => {
     const portal = await signedIn();
     const html = await (await portal.get("/reports/rep-2")).text();
     expect(html.match(/type="radio" name="what"/g)).toHaveLength(4);
-    const done = await portal.post("/reports/rep-2/answer", { what: "fixed", words: "a\r\nb" });
+    const done = await portal.post("/reports/rep-2/answer", {
+      what: "fixed",
+      words: "a\r\nb",
+      sure: "1",
+    });
     expect(done.headers.get("Location")).toBe("/reports?done=report-answered");
     expect(portal.library.calls.at(-1)).toEqual([
       "answerReport",
@@ -202,10 +206,17 @@ describe("answering a shared page (#758)", () => {
 
   it("keeps what was written when the answer is not taken, and reads the page no second time", async () => {
     const portal = await signedIn();
-    const none = await portal.post("/reports/rep-2/answer", { words: "Long <b>words</b>" });
+    const none = await portal.post("/reports/rep-2/answer", {
+      words: "Long <b>words</b>",
+      sure: "1",
+    });
     expect(none.status).toBe(400);
     expect(await none.text()).toContain("Long &lt;b&gt;words&lt;/b&gt;</textarea>");
-    const gone = await portal.post("/reports/gone/answer", { what: "site", words: "Mine" });
+    const gone = await portal.post("/reports/gone/answer", {
+      what: "site",
+      words: "Mine",
+      sure: "1",
+    });
     expect(gone.status).toBe(404);
     expect(await gone.text()).toContain("Mine</textarea>");
     expect(portal.library.calls.some(([name]) => name === "report")).toBe(false);

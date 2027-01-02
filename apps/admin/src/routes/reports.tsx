@@ -4,6 +4,7 @@ import { library, type PortalEnv } from "../auth";
 import { doneAt } from "../done";
 import { copyName, ReportGonePage, ReportPage, ReportsPage } from "../reports";
 import { need, page, statusOf, typedIn } from "../route";
+import { isSure, NOT_SURE } from "../sure";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -46,6 +47,10 @@ routes.post("/reports/:id/copy", async (c) => {
 // page itself is not drawn again, since each reading of it is a record of the audit log.
 routes.post("/reports/:id/answer", async (c) => {
   const typed = await typedIn(c);
+  if (!isSure(typed))
+    return page(c, "Reports", "reports", <ReportGonePage message={NOT_SURE} typed={typed} />, {
+      status: 400,
+    });
   const done = need(
     await library(c.env).answerReport(c.var.token, c.req.param("id"), {
       answer: typed.what,

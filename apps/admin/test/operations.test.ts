@@ -87,6 +87,13 @@ const FINAL: {
     page: "/feeds/feed-1",
     says: "Delete this feed for everyone",
   },
+  {
+    path: "/reports/rep-2/answer",
+    form: { what: "fixed", words: "" },
+    call: "answerReport",
+    page: "/reports/rep-2",
+    says: "End the share with this answer",
+  },
 ];
 
 describe("what cannot be taken back", () => {

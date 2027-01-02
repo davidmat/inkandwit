@@ -24,6 +24,7 @@ import { size } from "./format";
 import { When } from "./layout";
 import { MemberLink } from "./member-link";
 import type { Typed } from "./route";
+import { Sure } from "./sure";
 import { STAGES } from "./words";
 import { hasWritten, Written } from "./written";
 
@@ -299,7 +300,7 @@ const Answer: FC<{ id: string }> = ({ id }) => (
     <form method="post" action={`/reports/${encodeURIComponent(id)}/answer`}>
       <p>
         This ends the share now: you can no longer open the page here. Its member reads the answer
-        on the page they reported, for {REPORT_ANSWER_DAYS} days. It cannot be changed afterwards.
+        on the page they reported, for {REPORT_ANSWER_DAYS} days.
       </p>
       <fieldset class="choices">
         <legend>What the member reads</legend>
@@ -314,6 +315,7 @@ const Answer: FC<{ id: string }> = ({ id }) => (
         In your own words (optional)
         <textarea name="words" rows={2} maxlength={REPORT_ANSWER_MAX} />
       </label>
+      <Sure>End the share with this answer, which cannot be changed afterwards</Sure>
       <button type="submit" class="primary">
         Answer and end the share
       </button>

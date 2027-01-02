@@ -38,7 +38,7 @@ const CHANGES: [done: string, path: string, form?: Record<string, string>][] = [
   ["answered", "/data-requests/data-1/answer", { answer: "Done.", step: "send" }],
   ["message-sent", "/messages", { title: "Hello", words: "All of you.", step: "send" }],
   ["message-withdrawn", "/messages/msg-1/withdraw"],
-  ["report-answered", "/reports/rep-2/answer", { what: "fixed", words: "Whole again." }],
+  ["report-answered", "/reports/rep-2/answer", { what: "fixed", words: "Whole again.", sure: "1" }],
   ["limits-saved", "/invites/limits", { memberCeiling: "30", newMemberInvites: "2" }],
   ["invite-sent-again", "/invites/inv-open/resend"],
   ["invite-withdrawn", "/invites/inv-open/revoke"],
