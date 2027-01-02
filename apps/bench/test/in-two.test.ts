@@ -3,9 +3,9 @@ import type { ChatMessage, Models } from "@library/ai";
 import { describe, expect, it } from "vitest";
 import type { SummariseCase } from "../src/cases";
 import { benchConfig } from "../src/config";
-import { loadDataset } from "../src/datasets";
+import { datasetIndex, loadDataset, loadPlanted } from "../src/datasets";
 import { asksAsTheApp, benchOf, type Plan, scoringVersion, versionNote } from "../src/plan";
-import { JUDGED, scoreCase } from "../src/scoring";
+import { scoreCase } from "../src/scoring";
 import { planRun, RunRequestInput } from "../src/start";
 import { BASE } from "./node/fixtures";
 
@@ -110,9 +110,12 @@ describe("a summary in two calls", () => {
       judged: true,
       judgeModel: "openai/gpt-5.5",
     } as unknown as Plan;
-    expect(
-      scoringVersion({ ...plan, judgeModel: own.model, judge: own }, "summarise", JUDGED),
-    ).not.toBe(scoringVersion(plan, "summarise", JUDGED));
+    expect(scoringVersion(plan, "summarise", true)).toBe("v7/openai/gpt-5.5");
+    expect(scoringVersion({ ...plan, judgeModel: own.model, judge: own }, "summarise", true)).toBe(
+      "v7/google/gemini-3.7-flash",
+    );
+    // Where the judge's marks are not in the score, its name is not in the version (#1048).
+    expect(scoringVersion(plan, "summarise", false)).toBe("v7");
   });
 
   it("plans a run with the judge it names, and says what is wrong with a name", async () => {
@@ -124,6 +127,7 @@ describe("a summary in two calls", () => {
         catalogue: [],
         bench,
         dataset: (workload) => loadDataset(env, workload),
+        planted: () => loadPlanted(env),
         monthLeft: 5_000_000,
       });
     const configured = await planned({ judged: true });
@@ -149,50 +153,33 @@ describe("a summary in two calls", () => {
     expect((await planned({ judge: "a/b 1 2" })).errors).toContain("judge: the run is not judged.");
   });
 
-  it("is how every run asks, and marks what an older run's one call scored", async () => {
-    // The request has no choice left: a run asks as the app does (decision 1003).
+  it("is part of what a run's prompt says, so an older run's scores are marked (#1052)", async () => {
     const planned = await planRun({
       request: RunRequestInput.parse({ workloads: { summarise: {} }, budgetEur: 1 }),
       base: BASE,
       catalogue: [],
       bench: benchConfig(env),
       dataset: (workload) => loadDataset(env, workload),
+      planted: () => loadPlanted(env),
       monthLeft: 5_000_000,
     });
+    // The request has no choice of it: a run asks as the app does (decision 1003).
     expect(
       RunRequestInput.safeParse({ workloads: {}, budgetEur: 1, summaryInTwo: true }).success,
     ).toBe(false);
-    expect(planned.plan.summaryInTwo).toBe(true);
-    expect(asksAsTheApp(planned.plan, "summarise")).toBe(true);
-    expect(scoringVersion(planned.plan, "summarise", JUDGED)).toMatch(/\/in-two$/);
+    const today = (await datasetIndex(env)).summarise;
+    if (!today) throw new Error("no summarise set");
+    const plan = planned.plan;
+    expect(asksAsTheApp(plan, "summarise", today)).toBe(true);
+    expect(scoringVersion(plan, "summarise", false)).toBe(`${today.version}+${today.prompt}`);
+    expect(versionNote(plan, "summarise", today)).toBe("");
 
-    // A run from before made the one call the app then made.
-    const before = {
-      workloads: {},
-      base: {},
-      datasets: { summarise: { version: "v7", cases: 24 }, repair: { version: "v2", cases: 24 } },
-      judged: false,
-      judgeModel: null,
-    } as unknown as Plan;
-    expect(scoringVersion(before, "summarise", JUDGED)).toBe("v7");
-    expect(scoringVersion({ ...before, summaryInTwo: true }, "summarise", JUDGED)).toBe(
-      "v7/in-two",
-    );
-    expect(scoringVersion({ ...before, summaryInTwo: true }, "repair", JUDGED)).toBe("v2");
-    // Its score is not the model's in the app now: it is marked where scores are listed, and
-    // its run offers no default for the workload.
-    expect(asksAsTheApp(before, "summarise")).toBe(false);
-    expect(asksAsTheApp(before, "repair")).toBe(true);
-    expect(versionNote("v7/in-two", "v7", "summarise")).toBe("");
-    expect(versionNote("v7/in-two/judge-model", "v7", "summarise")).toBe("");
-    expect(versionNote("v6/in-two", "v7", "summarise")).toBe(" (older)");
-    expect(versionNote("v7", "v7", "summarise")).toBe(
-      " (asked in one call, as the app no longer asks)",
-    );
-    expect(versionNote("v6", "v7", "summarise")).toBe(
-      " (asked in one call, as the app no longer asks; older)",
-    );
-    expect(versionNote("v2", "v2", "repair")).toBe("");
-    expect(versionNote("v1/judge-model", "v2", "repair")).toBe(" (older)");
+    // A word of the prompt changed since, or the run is from before prompts had a fingerprint.
+    const changed = { ...today, prompt: "000000000000" };
+    expect(asksAsTheApp(plan, "summarise", changed)).toBe(false);
+    expect(versionNote(plan, "summarise", changed)).toBe(" (older prompt)");
+    const before: Plan = { ...plan, datasets: { summarise: { version: "v1", cases: 24 } } };
+    expect(asksAsTheApp(before, "summarise", today)).toBe(false);
+    expect(versionNote(before, "summarise", today)).toBe(" (older prompt; older dataset)");
   });
 });

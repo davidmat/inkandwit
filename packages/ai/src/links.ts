@@ -5,10 +5,9 @@
  * workload then writes each link's one-sentence explanation and picks the quotes it rests on.
  */
 import { z } from "zod";
-import { cascade } from "./cascade.ts";
+import { cascade, thresholdsOf } from "./cascade.ts";
 import { MATERIAL_RULE, material } from "./material.ts";
 import type { ChatMessage, Models, Questions } from "./models.ts";
-import thresholds from "./thresholds.json" with { type: "json" };
 
 export interface RelationType {
   key: string;
@@ -105,6 +104,9 @@ export function linkQuestions(
   return { state: `${MATERIAL_RULE}\n\n${material(passages)}`, questions };
 }
 
+/** Tokens the explanations of this many links may take. */
+export const explanationTokens = (links: number) => 300 + 250 * links;
+
 export async function proposeLinks(
   models: Models,
   source: LinkSource,
@@ -114,16 +116,10 @@ export async function proposeLinks(
   if (!candidates.length || !relationTypes.length) return { links: [], reduced: false };
   const { state, questions } = linkQuestions(source, candidates, relationTypes);
 
-  const thresholdMap: { default: number } & Record<string, number> = {
-    default: thresholds.default,
-  };
-  for (const name of Object.keys(questions))
-    thresholdMap[name] = name.startsWith("related_") ? thresholds.related : thresholds.relation;
-
   const decided = await cascade(models, {
     state,
     questions,
-    thresholds: thresholdMap,
+    thresholds: thresholdsOf(questions),
     escalateTo: "relate",
     priority: "optional",
   });
@@ -137,7 +133,7 @@ export async function proposeLinks(
     .filter((c) => c.related?.value === true && typeof c.relation?.value === "string");
   if (!accepted.length) return { links: [], reduced: decided.reduced };
 
-  const reply = await models.chatJson(
+  const explained = await models.chatJson(
     "relate",
     explainMessages(
       source,
@@ -149,9 +145,8 @@ export async function proposeLinks(
       relationTypes,
     ),
     "optional",
-    { maxTokens: 300 + 250 * accepted.length },
+    { maxTokens: explanationTokens(accepted.length), check: parseExplanations },
   );
-  const explained = parseExplanations(reply);
 
   const links: ProposedLink[] = [];
   for (const { target, i, related, relation } of accepted) {

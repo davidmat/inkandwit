@@ -147,6 +147,8 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
     for (const [workload, calls, each] of booked) {
       set(`calls.${workload}`, day, calls);
       set(`spend.${workload}`, day, Math.round(calls) * each);
+      set(`timed.${workload}`, day, calls);
+      set(`ms.${workload}`, day, Math.round(calls) * (workload === "decide" ? 700 : 6_300));
     }
     set("transcribe.seconds", day, spoken * (540 + 900 * random()));
     const reads = Math.round(saved * 0.08);

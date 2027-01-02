@@ -6,6 +6,5 @@
   "topic": 0.5,
   "same": 0.6,
   "related": 0.8,
-  "relation": 0.5,
-  "concept": 0.5
+  "relation": 0.5
 }

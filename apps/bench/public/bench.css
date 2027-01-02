@@ -325,3 +325,32 @@ pre.output {
     font-size: 32px;
   }
 }
+
+/* A model of the New run form, with the levels it can also be tried at. */
+.pick {
+  margin: 0 0 6px;
+}
+
+.pick label,
+.levels label {
+  display: inline;
+}
+
+.levels label {
+  margin-right: 10px;
+}
+
+caption {
+  text-align: left;
+  padding: 0 0 8px;
+}
+
+/* The sentence of a comparison has room for its words, and what to do with a model is under it. */
+th.against {
+  min-width: 150px;
+}
+
+a.make {
+  display: block;
+  margin-top: 4px;
+}

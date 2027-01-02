@@ -306,6 +306,9 @@ describe("server fetch when Browser Rendering is unavailable", () => {
 });
 
 describe("model repair through AI Gateway", () => {
+  // The whole answer is asked for, to know its status, and given up in time (decision 1802).
+  const whole = { returnRawResponse: true, signal: expect.any(AbortSignal) };
+
   it("calls the repair route by its workload alias on the configured gateway, metered", async () => {
     const run = vi.fn(async () => recorded);
     const user = await createUser();
@@ -332,7 +335,7 @@ describe("model repair through AI Gateway", () => {
       gateway: { id: "library", metadata: { userId: user.id, workload: "repair" } },
       // The gateway keeps the call's figures and none of its text (criterion 15, decision 842).
       extraHeaders: { "cf-aig-collect-log-payload": "false" },
-      signal: expect.any(AbortSignal),
+      ...whole,
     });
     const usage = await env.DB.prepare("SELECT workload, priority FROM usage WHERE user_id = ?")
       .bind(user.id)
@@ -373,12 +376,12 @@ describe("model repair through AI Gateway", () => {
           "cf-aig-collect-log-payload": "false",
           "cf-aig-allowed-providers": "google-ai-studio",
         },
-        signal: expect.any(AbortSignal),
+        ...whole,
       },
       {
         gateway: { id: "library", metadata: { userId: "u1", workload: "summarise" } },
         extraHeaders: { "cf-aig-collect-log-payload": "false" },
-        signal: expect.any(AbortSignal),
+        ...whole,
       },
     ]);
   });

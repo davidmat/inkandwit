@@ -271,7 +271,7 @@ async function meaningHits(
   const find = async (): Promise<Hit[] | null> => {
     // While the library is re-embedded with a new model, old and new vectors cannot be compared.
     if (await reembedding(db, userId)) return null;
-    const [vector] = await models.embed([q], "standard");
+    const [vector] = await models.embed([q], "standard", "query");
     if (!vector) return null;
     const [things, passages] = await Promise.all([
       queryVectors(vectors, userId, vector, narrowed ? MOST_VECTORS : 50),

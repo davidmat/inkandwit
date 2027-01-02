@@ -5,11 +5,10 @@
  * score, and which proposed tags and existing Topics fit.
  */
 import { z } from "zod";
-import { type CascadeAnswer, cascade } from "./cascade.ts";
+import { type CascadeAnswer, cascade, thresholdsOf } from "./cascade.ts";
 import { MATERIAL_RULE, material } from "./material.ts";
 import type { ChatMessage, Models, Questions } from "./models.ts";
 import { heldTo, plainLine, wordsIn } from "./prose.ts";
-import thresholds from "./thresholds.json" with { type: "json" };
 
 /**
  * Tokens of an item's text the gist is written from (decision 1841): the whole text of almost
@@ -427,7 +426,7 @@ export async function decideEnrichment(
     ? await cascade(models, {
         state,
         questions,
-        thresholds: enrichmentThresholds(questions),
+        thresholds: thresholdsOf(questions),
         escalateTo: "summarise",
         priority: "essential",
         escalationPriority: "optional",
@@ -483,24 +482,16 @@ export async function sameTopic<T extends TopicProposal>(
   const key = subjectKey(proposed.name);
   const byName = topics.find((t) => subjectKey(t.name) === key);
   if (byName || !topics.length) return byName ?? null;
+  const asked = sameTopicQuestion(proposed, topics);
   const { answers } = await cascade(models, {
-    ...sameTopicQuestion(proposed, topics),
-    thresholds: { default: thresholds.same },
+    ...asked,
+    thresholds: thresholdsOf(asked.questions),
     escalateTo: "summarise",
     priority: "essential",
     escalationPriority: "optional",
   });
   const at = /^topic_(\d+)$/.exec(String(answers.same?.value))?.[1];
   return at === undefined ? null : (topics[Number(at)] ?? null);
-}
-
-function enrichmentThresholds(questions: Questions): { default: number } & Record<string, number> {
-  const map: { default: number } & Record<string, number> = { default: thresholds.default };
-  for (const name of Object.keys(questions)) {
-    const kind = name.replace(/_\d+$/, "") as keyof typeof thresholds;
-    map[name] = thresholds[kind] ?? thresholds.default;
-  }
-  return map;
 }
 
 /** The text an item's vector is made from: what it is about, not all of it. */

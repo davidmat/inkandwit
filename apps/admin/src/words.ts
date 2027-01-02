@@ -2,6 +2,7 @@
  * The portal's names for workloads and background jobs, in the product's words.
  */
 import type {
+  AiEffort,
   AiWorkload,
   FailureKind,
   Integration,
@@ -11,6 +12,15 @@ import type {
   OutsideStore,
   StatStage,
 } from "@library/schema";
+
+/** How hard a model thinks, in words (decision 1801). */
+export const EFFORT_WORDS: Record<AiEffort, string> = {
+  low: "A little",
+  medium: "Some",
+  high: "Hard",
+  xhigh: "Harder",
+  max: "As hard as it can",
+};
 
 /** What each workload is called on the page and what it does, in the product's words. */
 export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {

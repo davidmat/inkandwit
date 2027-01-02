@@ -90,6 +90,7 @@ describe("bindings", () => {
       "0091_items_purging.sql",
       "0092_foreign_key_indexes.sql",
       "0093_search_entries.sql",
+      "0094_usage_model.sql",
     ]);
   });
 

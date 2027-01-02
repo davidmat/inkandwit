@@ -207,8 +207,18 @@ const CONTENTS: [id: string, name: string][] = [
 
 /** The figures the headline tiles and the days add up, by what the page calls them. */
 const FAILED = STAT_STAGES.map((stage) => `pipeline.${stage}.failed`);
-const SPEND = [...SPENT.map((workload) => `spend.${workload}`), UPKEEP.spend, UPKEEP.recipeSpend];
-const CALLS = [...SPENT.map((workload) => `calls.${workload}`), UPKEEP.reads, UPKEEP.recipes];
+const SPEND = [
+  ...SPENT.map((workload) => `spend.${workload}`),
+  UPKEEP.spend,
+  UPKEEP.recipeSpend,
+  UPKEEP.trialSpend,
+];
+const CALLS = [
+  ...SPENT.map((workload) => `calls.${workload}`),
+  UPKEEP.reads,
+  UPKEEP.recipes,
+  UPKEEP.trials,
+];
 const RUN_PREFIX = "runs.";
 const isRun = (name: string) =>
   name.startsWith(RUN_PREFIX) && !name.slice(RUN_PREFIX.length).includes(".");
@@ -891,6 +901,12 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                       Calls
                     </th>
                     <th scope="col" class="num">
+                      Time a call
+                    </th>
+                    <th scope="col" class="num">
+                      By the fallback
+                    </th>
+                    <th scope="col" class="num">
                       Spent
                     </th>
                   </tr>
@@ -902,17 +918,35 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                     <tr>
                       <th scope="row">{workloadName(workload)}</th>
                       <td class="num">{count(total(stats, `calls.${workload}`))}</td>
+                      <td class="num">
+                        {duration(
+                          total(stats, `ms.${workload}`) /
+                            Math.max(1, total(stats, `timed.${workload}`)),
+                        )}
+                      </td>
+                      <td class="num">{count(total(stats, `fallback.${workload}`))}</td>
                       <td class="num">{euros(total(stats, `spend.${workload}`))}</td>
                     </tr>
                   ))}
                   <tr>
                     <th scope="row">Articles from X brought up to date</th>
                     <td class="num">{count(total(stats, UPKEEP.reads))}</td>
+                    <td class="num">–</td>
+                    <td class="num">–</td>
                     <td class="num">{euros(total(stats, UPKEEP.spend))}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Models tried before they were set</th>
+                    <td class="num">{count(total(stats, UPKEEP.trials))}</td>
+                    <td class="num">–</td>
+                    <td class="num">–</td>
+                    <td class="num">{euros(total(stats, UPKEEP.trialSpend))}</td>
                   </tr>
                   <tr>
                     <th scope="row">Made feeds mended</th>
                     <td class="num">{count(total(stats, UPKEEP.recipes))}</td>
+                    <td class="num">–</td>
+                    <td class="num">–</td>
                     <td class="num">{euros(total(stats, UPKEEP.recipeSpend))}</td>
                   </tr>
                 </tbody>
@@ -920,6 +954,10 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                   <tr>
                     <th scope="row">Everything</th>
                     <td class="num">{count(sum(calls.map((name) => total(stats, name))))}</td>
+                    <td class="num">–</td>
+                    <td class="num">
+                      {count(sum(SPENT.map((workload) => total(stats, `fallback.${workload}`))))}
+                    </td>
                     <td class="num">{euros(sum(spend.map((name) => total(stats, name))))}</td>
                   </tr>
                 </tfoot>

@@ -7,7 +7,7 @@ import type { LinkCandidate, LinkSource, TopicProposal } from "@library/ai";
 
 /**
  * A bounded choice, stored as the inputs production code turns into questions, so the dataset
- * always asks exactly what enrichment, linking and concept filing ask.
+ * always asks exactly what enrichment and linking ask.
  */
 export type DecideCase = { id: string; expected: Record<string, unknown> } & (
   | {
@@ -23,11 +23,6 @@ export type DecideCase = { id: string; expected: Record<string, unknown> } & (
   /** Whether a Topic about to be made is there already under another name (decision 1845). */
   | { kind: "topics"; proposed: TopicProposal; topics: TopicProposal[] }
   | { kind: "links"; source: LinkSource; candidates: LinkCandidate[] }
-  | {
-      kind: "concepts";
-      passage: { quote: string; note: string | null; itemTitle: string | null };
-      concepts: { title: string; description: string }[];
-    }
 );
 
 export interface SummariseCase {
@@ -55,21 +50,20 @@ export interface RepairCase {
   anchors: string[];
 }
 
-export type RelateCase =
-  | {
-      id: string;
-      kind: "pair";
-      a: string;
-      b: string;
-      relation: string | null;
-      /** Other answers that are as right; null is no link. */
-      accepts?: (string | null)[];
-    }
-  | { id: string; kind: "concept"; title: string; passages: string[] };
+/** Two passages and how the second relates to the first; null when it does not. */
+export interface RelateCase {
+  id: string;
+  a: string;
+  b: string;
+  relation: string | null;
+  /** Other answers that are as right; null is no link. */
+  accepts?: (string | null)[];
+}
 
 export interface EmbedCase {
   id: string;
   text: string;
+  /** The passages that answer it; empty for a question nothing here answers. */
   relevant: string[];
 }
 
@@ -77,6 +71,8 @@ export interface WatchCase {
   id: string;
   url: string;
   title: string;
+  /** The talk's length in seconds, where it is known. */
+  seconds?: number;
   mentions: string[];
 }
 
@@ -99,8 +95,10 @@ export interface DescribeCase {
 export interface WebSearchCase {
   id: string;
   query: string;
-  /** The corpus page that answers the query. */
-  expectUrl: string;
+  /** The corpus page that answers the query, for a query that looks for one page. */
+  expectUrl?: string;
+  /** For a question about a subject: sites that answer it well, any two of which are enough. */
+  sites?: string[];
 }
 
 export interface AgentCase {
@@ -158,6 +156,8 @@ export interface Dataset<W extends BenchWorkload = BenchWorkload> {
   workload: W;
   /** A hash of the dataset's content. */
   version: string;
+  /** A fingerprint of what is asked of a model (`asked.ts`), added when the deploy builds the set. */
+  prompt?: string;
   description: string;
   shared: SharedOf[W];
   cases: CaseOf[W][];

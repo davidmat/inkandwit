@@ -1,13 +1,24 @@
 import { env } from "cloudflare:test";
 import { type Block, ChangePage, Item, ItemEnrichment, TopicList } from "@library/schema";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { modelsFor, workloadConfig } from "../src/ai";
-import { enrichItem, failedGenerator, SUMMARISE_GENERATOR } from "../src/enrichment";
+import { BY_FALLBACK, enrichItem, failedGenerator, SUMMARISE_GENERATOR } from "../src/enrichment";
 import { runJob } from "../src/jobs";
 import { Library } from "../src/library";
-import { call, createUser, drainQueue, queued, resetModels, testEnv, vectors } from "./helpers";
+import { useSharedWork } from "../src/shared-work";
+import {
+  call,
+  createUser,
+  drainQueue,
+  noFetch,
+  queued,
+  resetModels,
+  testEnv,
+  vectors,
+} from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 import type { FakeGateway } from "./models";
+import { StandInShared } from "./shared";
 
 const PAGE = article("Keeping what you read", [
   "Saving a page should take one click and ask nothing, because any question at save time means fewer saves.",
@@ -339,6 +350,68 @@ describe("short English summaries (decision 550)", () => {
     await env.DB.prepare("UPDATE renditions SET generator = ? WHERE item_id = ?")
       .bind(SUMMARISE_GENERATOR, id)
       .run();
+  });
+
+  it("asks the first model again for what the fallback wrote, and shares only the first's (#985)", async () => {
+    const shared = new StandInShared();
+    useSharedWork(shared);
+    onTestFinished(() => useSharedWork(null));
+    const first = workloadConfig(env).summarise?.model;
+    const runner = gateway.runner;
+    let away = true;
+    gateway.runner = async (model, body, workload, route) => {
+      if (away && workload === "summarise" && model === first)
+        throw Object.assign(new Error("overloaded"), { status: 503 });
+      return runner(model, body, workload, route);
+    };
+    const gists = () => [...shared.kept.keys()].filter((key) => key.startsWith("gist/")).length;
+    const url = "https://example.com/written-by-the-fallback";
+    const save = async (cookie: string) => {
+      const made = await call("/items", { method: "POST", cookie, body: JSON.stringify({ url }) });
+      const { id } = (await made.json()) as { id: string };
+      await drainQueue({ ...noFetch, fetchPage: async () => PAGE } as never);
+      return id;
+    };
+    const ann = await createUser();
+    gateway.renditions = { ...gateway.renditions, summary: "By the fallback." };
+    const id = await save(ann.cookie);
+    expect(await summaryRow(id)).toMatchObject({
+      generator: BY_FALLBACK,
+      data: JSON.stringify("By the fallback."),
+    });
+    expect(gists()).toBe(0);
+    const { results } = await env.DB.prepare(
+      "SELECT model, fallback, duration_ms FROM usage WHERE user_id = ? AND workload = 'summarise'",
+    )
+      .bind(ann.id)
+      .all<{ model: string; fallback: number; duration_ms: number }>();
+    // Only the answers are booked: the first model gave none.
+    expect(results.map((r) => [r.model, r.fallback])).toEqual([
+      [workloadConfig(env).summarise?.fallback, 1],
+      [workloadConfig(env).summarise?.fallback, 1],
+    ]);
+    expect(results.every((r) => r.duration_ms >= 0)).toBe(true);
+
+    // The first model is still away: the item waits, uncounted, and the fallback is not paid again.
+    const calls = gateway.callsFor("summarise").length;
+    await runJob(testEnv, "summaries", true);
+    expect((await summaryRow(id))?.generator).toBe(BY_FALLBACK);
+    expect(gateway.callsFor("summarise")).toHaveLength(calls);
+
+    away = false;
+    gateway.renditions = { ...gateway.renditions, summary: "By the first model." };
+    await runJob(testEnv, "summaries", true);
+    expect(await summaryRow(id)).toMatchObject({
+      generator: SUMMARISE_GENERATOR,
+      data: JSON.stringify("By the first model."),
+    });
+    expect(gists()).toBe(1);
+    // A second member who saves the page is given the first model's.
+    gateway.renditions = { ...gateway.renditions, summary: "Asked for once more." };
+    const bob = await createUser();
+    expect(await summaryRow(await save(bob.cookie))).toMatchObject({
+      data: JSON.stringify("By the first model."),
+    });
   });
 
   it("gives up on an item after three failed tries, and retries a stored rewrite whose source page failed", () => {

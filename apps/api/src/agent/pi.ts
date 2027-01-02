@@ -1072,10 +1072,12 @@ export class Librarian extends DurableObject<Env> {
           chatMessageId: subject.chatMessageId ?? null,
         })
       )?.author === "owner";
-    const { model } = await this.models();
+    const { model, effort } = await this.models();
+    const thinkingLevel = effort(kind);
     const session = await this.harness.sessions.create({
       agent: {
         model,
+        ...(thinkingLevel ? { thinkingLevel } : {}),
         extensions: [
           extensions.metering,
           extensions[ROLE_OF[kind]],
