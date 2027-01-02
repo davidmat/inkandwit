@@ -1,6 +1,6 @@
 # Ink & Wit docs
 
-Ink & Wit is a library for what you mean to read, and an encyclopedia of what you have read. You save articles, videos, podcasts, posts, PDFs, repos and tools to read later, follow feeds, and read and highlight in it. The Librarian, which is software run by AI models, writes up what you read in the Encyclopedia, with a source for every sentence. Ink & Wit is run by one person and is free while it is small. Anybody can [make an account](https://members.inkandwit.app/sign-up) while new accounts are open, or [ask for an invitation](https://inkandwit.app/#invitation).
+Ink & Wit is a library with a Librarian. You save articles, videos, podcasts, posts, PDFs, repos and tools, follow feeds, and read and highlight in it. The Librarian, which is software run by AI models, compiles what you read into the Encyclopedia, with a source for every sentence, shows where your sources disagree, and suggests what to read next. Your AI assistants can use all of it. Ink & Wit is run by one person and is free while it is small. Anybody can [make an account](https://members.inkandwit.app/sign-up) while new accounts are open, or [ask for an invitation](https://inkandwit.app/#invitation).
 
 ## Using Ink & Wit
 

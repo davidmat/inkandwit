@@ -51,7 +51,7 @@ struct SignInView: View {
             // What Ink & Wit is, in one line (decision 1955): the first words a newcomer from the
             // store reads, and the same as on the web's sign-in card.
             Text(
-                "A library for what you mean to read, and an encyclopedia of what you have read."
+                "A library with a Librarian that compiles what you read into a cited encyclopedia."
             )
             .foregroundStyle(Ink.inkMuted)
         }

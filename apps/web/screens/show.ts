@@ -6,6 +6,8 @@
  * `localStorage["screens.show"]` (`toBeShown`).
  */
 import type {
+  Card,
+  CardList,
   EncyclopediaIndex,
   Item,
   ItemContent,
@@ -48,6 +50,93 @@ const UP_NEXT: UpNext = {
   ].map(([id = "", reason = ""], n) => ({ rank: n + 1, reason, item: byId(id) })),
 };
 
+const HOUR = 3_600_000;
+const card = (over: Partial<Card> & Pick<Card, "id" | "kind" | "body">): Card => ({
+  ...((answers["/bulletin"] as CardList).cards[0] as Card),
+  state: "seen",
+  refs: [],
+  actions: [],
+  lines: [],
+  acquisition: null,
+  answer: null,
+  createdAt: STORE.now - 2 * HOUR,
+  updatedAt: STORE.now - 2 * HOUR,
+  ...over,
+});
+/**
+ * The Bulletin as the landing page shows it (decision 1958): what only the Librarian makes. Two
+ * sources that disagree, each quoted with where it is from, and something to read next with what
+ * in the library it builds on. They say what the page "Street trees" says of the same sources.
+ */
+const CARDS: Card[] = [
+  card({
+    id: "k1",
+    kind: "contradiction",
+    state: "new",
+    body: "Two of your sources disagree about narrow streets. The field guide would rather have a tree in a pot than no tree. The measurements say a pot gives almost no shade.",
+    refs: [
+      {
+        type: "item",
+        id: "s1",
+        label: byId("s1").title ?? "",
+        quote: "Where pipes leave no room below, a large pot is better than no tree at all",
+      },
+      {
+        type: "item",
+        id: "p1",
+        label: byId("p1").title ?? "",
+        quote: "No tree in a pot grew a crown wide enough to cool the pavement under it",
+      },
+    ],
+    actions: [
+      { key: "noted", label: "Noted" },
+      { key: "not_useful", label: "Not useful" },
+    ],
+    createdAt: STORE.now - HOUR,
+    updatedAt: STORE.now - HOUR,
+  }),
+  card({
+    id: "k2",
+    kind: "acquisition",
+    body: "None of your sources says what a street loses after an old tree is felled. This study followed one street for ten years.",
+    refs: [{ type: "page", id: "pg1", label: "Street trees" }],
+    actions: [
+      { key: "accept", label: "Accept" },
+      { key: "decline", label: "Decline" },
+    ],
+    acquisition: {
+      id: "aq1",
+      url: "https://cityclimate.example/after-the-planes",
+      title: "Ten years after the plane trees",
+      reason: "Fills a gap your page on street trees names.",
+      origin: "web_search",
+      entryId: null,
+      highlightId: null,
+      state: "pending",
+      itemId: null,
+      decidedAt: null,
+      createdAt: STORE.now - 3 * HOUR,
+    },
+    createdAt: STORE.now - 3 * HOUR,
+    updatedAt: STORE.now - 3 * HOUR,
+  }),
+  card({
+    id: "k5",
+    kind: "connection",
+    body: "The harbour pilots and the clerk with the ledger do the same work: they write down what they see, for whoever comes next.",
+    refs: [
+      { type: "item", id: "rec1", label: byId("rec1").title ?? "" },
+      { type: "item", id: "a1", label: byId("a1").title ?? "" },
+    ],
+    actions: [
+      { key: "noted", label: "Noted" },
+      { key: "not_useful", label: "Not useful" },
+    ],
+    createdAt: STORE.now - 26 * HOUR,
+    updatedAt: STORE.now - 26 * HOUR,
+  }),
+];
+
 /** What the pictures open, over the harness's own stand-in for everything else. */
 export const show = (api: Api): Api => ({
   ...api,
@@ -79,5 +168,10 @@ export const show = (api: Api): Api => ({
   itemCollections: async () => [],
   encyclopedia: async () => answers["/encyclopedia"] as EncyclopediaIndex,
   page: async () => answers["/pages/pg1"] as Page,
-  bulletin: async () => ({ cards: [], next: null }),
+  // The board is drawn where it is the picture. Everywhere else it is empty, as it was when the
+  // other pictures were drawn, so that none of them gains a count in its sidebar.
+  bulletin: async () => ({
+    cards: location.pathname === "/bulletin" ? CARDS : [],
+    next: null,
+  }),
 });

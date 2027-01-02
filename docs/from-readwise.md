@@ -25,9 +25,11 @@ If you want every device and every importer today, Readwise is the better choice
 
 ## What Ink & Wit is for
 
-Readwise gathers what you highlight, wherever you read it, and brings it back to you. Ink & Wit does one thing with it that Readwise leaves to you: it writes it up.
+Readwise gathers what you highlight, wherever you read it, and brings it back to you. Ink & Wit is a library with a Librarian, and the Librarian does one thing with your highlights that Readwise leaves to you: it compiles them.
 
-The Librarian compiles the [Encyclopedia](encyclopedia.md), pages on the subjects, people and tools in your library. They are built first from your highlights and notes, then from what you marked as read, then from the rest. Each sentence ends in a number that leads to the highlight, the note or the item it rests on. When two sources disagree, the page keeps both, with their dates. You do not edit a page: you comment, the Librarian writes the new version, and every version can be brought back.
+Without being asked, it writes the [Encyclopedia](encyclopedia.md), pages on the subjects, people and tools in your library. They are built first from your highlights and notes, then from what you marked as read, then from the rest. Each sentence ends in a number that leads to the highlight, the note or the item it rests on. You do not edit a page: you comment, the Librarian writes the new version, and every version can be brought back.
+
+Two more things come of the same work. When two of your sources cannot both be true, the Librarian sets them side by side on the [Bulletin](librarian.md#the-bulletin), each quoted word for word, and the page on the subject keeps both, with their dates. And it suggests what to read next, each suggestion with its reason and with what in your library it builds on.
 
 So highlighting here has a result you can read. That is the whole difference, and for who highlights a great deal and then never looks again it is a large one.
 

@@ -2,6 +2,8 @@
 
 For who saved things to read later in Pocket, Instapaper, Matter, Omnivore or an app like them, and wants to know what Ink & Wit is beside it. It says what is the same, what is different, what is not here, and how to bring along what you saved.
 
+The short answer: a read-later app stores what you save and syncs it between your devices. Ink & Wit is a library with a Librarian, which compiles what you read into an encyclopedia, shows where your sources disagree and suggests what to read next.
+
 What this page says about other products was read on their own pages on 2 January 2027. They change, so look there before you decide.
 
 ## What is the same
@@ -13,9 +15,12 @@ What this page says about other products was read on their own pages on 2 Januar
 
 ## What is different
 
+- **What you read is written up.** Without being asked, the Librarian compiles the [Encyclopedia](encyclopedia.md): pages on the subjects, people and tools in your library, built first from your highlights and notes. Each sentence ends in a number that leads to the highlight, the note or the item it rests on. This is what Ink & Wit is for: a read-later app keeps what you saved, and the Encyclopedia keeps what you made of it.
+- **Your sources are set against each other.** When two things you read cannot both be true, the Librarian puts them side by side on the [Bulletin](librarian.md#the-bulletin), each quoted word for word with where it is from. The page on the subject keeps both. What to conclude is left to you.
+- **What to read next comes with its reason.** The Librarian reads your feeds and searches the web for what takes your own reading further. Each suggestion says why, and what in your library it builds on, and nothing enters the library until you accept it.
+- **Your assistants can use it.** Claude, ChatGPT and any other assistant that speaks MCP can search and read your library and add to it ([Connect an assistant](assistants.md)). It can archive nothing and delete nothing.
 - **Feeds are inside the library.** [Feeds](feeds.md) is an RSS reader for sites and podcasts, and it can often make a feed for a site that has none. What arrives there is not in your library until you save it.
 - **The pile does not grow for ever.** What you have not touched for 30 days moves from the Reading shelf to the Archive by itself. It stays there, kept and searchable. Nothing is deleted for its age.
-- **What you read is written up.** The Librarian compiles the [Encyclopedia](encyclopedia.md): pages on the subjects, people and tools in your library, built first from your highlights and notes. Each sentence ends in a number that leads to the highlight, the note or the item it rests on. This is what Ink & Wit is for: a read-later app keeps what you saved, and the Encyclopedia keeps what you made of it.
 - **The Librarian is software.** It is run by AI models, and it can be wrong, which is why every sentence names its source and everything it does can be undone ([The Librarian](librarian.md)).
 - **One person runs it**, and not a company. Nothing is sold and there are no ads. The [terms](https://inkandwit.app/terms) and the [privacy policy](https://inkandwit.app/privacy) are short and say what that means.
 

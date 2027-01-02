@@ -32,7 +32,7 @@ describe("the store build", () => {
     expect(content).toMatch(/OPEN_SHADOW\s*=\s*(false|!1)/);
   });
 
-  it("says in the store's summary what a stranger looks for, in the room the store gives (decision 1961)", async () => {
+  it("says in the store's summary what it does and what it can see, in the room the store gives (decision 1961)", async () => {
     const manifest = await manifestOf(
       await buildExtension({
         ...options,
@@ -43,8 +43,10 @@ describe("the store build", () => {
     const summary = manifest.description as string;
     // The store cuts a summary at 132 characters.
     expect(summary.length).toBeLessThanOrEqual(132);
-    // What it is for, in the words it is searched by, and what it can see.
-    expect(summary).toMatch(/read later/);
+    // What it does for the library, and what it can see. It is no read-later app's button
+    // (decision 1955), so it does not call itself one.
+    expect(summary).toMatch(/^Save any page to your Ink & Wit library/);
+    expect(summary).not.toMatch(/read.later/i);
     expect(summary).toMatch(/reads only the tab you act on/);
     // The page the listing is pasted from says the same sentence.
     const listing = await readFile(

@@ -42,7 +42,7 @@ From then on, a version that changes the extension goes to the store after each 
 
 **Name:** Ink & Wit (from the manifest)
 
-**Summary** (from the manifest, 132 characters at most, decision 1961): Save any page to read later in Ink & Wit, highlight it where you read it, and capture its images. It reads only the tab you act on.
+**Summary** (from the manifest, 132 characters at most, decision 1961): Save any page to your Ink & Wit library, highlight it where you read it, and capture its images. It reads only the tab you act on.
 
 **Category:** Productivity, Tools
 
@@ -50,7 +50,7 @@ From then on, a version that changes the extension goes to the store after each 
 
 **Description:**
 
-> Ink & Wit is a library for what you mean to read, and an encyclopedia of what you have read: articles, videos, threads, PDFs and feeds, saved to read later and written up with a source for every sentence. This extension is how pages get into it from Chrome.
+> Ink & Wit is a library with a Librarian. You save what you read, and the Librarian compiles it into an encyclopedia with a source for every sentence, shows where your sources disagree and suggests what to read next. This extension is how pages get into it from Chrome.
 >
 > Save: click the toolbar button or press Alt+Shift+S. The page is saved as you see it, including pages you are signed in to. A card confirms the save and lets you choose its shelf, file it in Collections and add a note.
 >

@@ -606,7 +606,7 @@ mark {
   }
 }
 
-/* What a member does: four steps, the words beside the picture of them. */
+/* What the Librarian makes, and what a member does: the words beside the picture of them. */
 
 .steps {
   display: grid;
@@ -662,6 +662,33 @@ mark {
   .step {
     grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
   }
+
+  .step .shot {
+    align-self: center;
+  }
+}
+
+/* In one column a picture follows the part it shows, and the part beside it comes after. */
+@media (max-width: 859px) {
+  .step-words {
+    display: contents;
+  }
+
+  .step-part {
+    order: 3;
+  }
+
+  .step-part:first-child {
+    order: 1;
+  }
+
+  .shot {
+    order: 2;
+  }
+
+  .step-plain .shot {
+    order: 4;
+  }
 }
 
 /* Screenshots: flat, with a thin line around them. */
@@ -701,6 +728,16 @@ mark {
 
   .shot figcaption {
     text-align: center;
+  }
+
+  /* The Bulletin's picture is of one card, which says nothing cut in half. */
+  .shot-card img {
+    aspect-ratio: 390 / 650;
+  }
+
+  /* The reader is what every such place has: a phone's page shows what only this one makes. */
+  .step-plain .shot {
+    display: none;
   }
 }
 
@@ -784,12 +821,6 @@ mark {
 @media (min-width: 640px) {
   .catalogue {
     grid-template-columns: 1fr 1fr;
-  }
-}
-
-@media (min-width: 1000px) {
-  .catalogue {
-    grid-template-columns: repeat(3, 1fr);
   }
 }
 

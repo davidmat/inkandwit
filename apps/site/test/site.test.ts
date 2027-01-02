@@ -273,12 +273,14 @@ describe("built pages", () => {
       .replace(/<svg[\s\S]*?<\/svg>/g, " ")
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ");
-    // The kinds of thing it is: what a search, a link preview and a first glance go by.
+    // The jobs it does, in the words a search and a first glance go by. They are said where the
+    // job is described: the title says what kind of place it is, which is none of them.
     for (const word of [/read later/, /RSS/, /highlight/i, /encyclopedia/i])
       expect(text, String(word)).toMatch(word);
-    expect(head).toMatch(
-      /<title>Ink &amp; Wit · Read later, feeds and an encyclopedia of your own</,
-    );
+    expect(head).toMatch(/<title>Ink &amp; Wit · A library with a Librarian</);
+    expect(head).not.toMatch(/read later|read-later/i);
+    // The name its first readers know the Encyclopedia by, once.
+    expect(text.match(/LLM wiki/g)).toHaveLength(1);
     // The descriptor belongs to the lockup: a title or a preview that gave it would say nothing
     // of what this is (decision 1956).
     expect(head).not.toMatch(/(?:title|description)" content="[^"]*reading society/i);
@@ -292,6 +294,64 @@ describe("built pages", () => {
     expect(text.match(/open source/g)).toHaveLength(1);
     expect(text).toContain("Its source is public to read, and is not open source.");
     expect(text.match(/free while/gi)).toHaveLength(2);
+  });
+
+  it("leads with what only the Librarian makes, each with its proof (decisions 1955 and 1958)", () => {
+    const page = html("index.html");
+    const text = page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    // Under the cover: the kind of place, then what the Librarian makes of what is saved.
+    expect(text).toContain(
+      "Save what you read. The Librarian compiles it into an encyclopedia with a source for every sentence, shows where your sources disagree, and suggests what to read next. Your AI assistants can use all of it.",
+    );
+    // The Librarian's work comes before the member's, which every such place has.
+    const bands = [...page.matchAll(/<section class="band[^"]*" aria-labelledby="([\w-]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(bands).toEqual([
+      "manifesto",
+      "makes",
+      "member",
+      "labour",
+      "building",
+      "answers",
+      "ask",
+      "motto",
+    ]);
+    const band = (id: string) =>
+      page.split(`aria-labelledby="${id}"`)[1]?.split("</section>")[0] ?? "";
+    const parts = (id: string) =>
+      [...band(id).matchAll(/<h3>(?:<span[^>]*>\d<\/span>)?\s*([^<]+)<\/h3>/g)].map((m) => m[1]);
+    expect(parts("makes")).toEqual([
+      "An encyclopedia of what you read",
+      "Open to your assistants",
+      "Where your sources disagree",
+      "What to read next",
+    ]);
+    expect(parts("member")).toEqual(["Save", "Read", "Highlight"]);
+    // What is claimed is shown: a page with its sources, and the board with a contradiction.
+    const shown = (id: string) => [
+      ...new Set([...band(id).matchAll(/\/screenshots\/([\w-]+?)--/g)].map((m) => m[1])),
+    ];
+    expect(shown("makes")).toEqual(["encyclopedia-page", "bulletin"]);
+    expect(shown("member")).toEqual(["reader-highlight"]);
+    // What an assistant may do is said with its limit, and leads to the guide.
+    expect(band("makes")).toMatch(
+      /href="https:\/\/docs\.inkandwit\.app\/assistants">Connect an assistant<\/a>/,
+    );
+    expect(band("makes").replace(/\s+/g, " ")).toContain(
+      "It can archive nothing and delete nothing",
+    );
+    // Each is said once: the list of the other parts does not repeat them.
+    expect([...band("building").matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1])).toEqual([
+      "Feeds",
+      "Chat",
+      "Writing desk",
+      "In Chrome",
+    ]);
+    // The pictures are the ones the harness draws for the site.
+    const shots = repo("apps/web/screens/site-shots.ts");
+    for (const name of ["encyclopedia-page", "bulletin", "reader-highlight"])
+      expect(shots, name).toContain(`file: "${name}"`);
   });
 
   it("answers what a newcomer asks, without a script, and leads to a guide that is there", () => {
@@ -324,17 +384,16 @@ describe("built pages", () => {
   it("shows a link with a card that says what the cover says (decision 1962)", () => {
     const landing = html("index.html");
     const line = landing.match(/<p class="entrance-what">([^<]+)<\/p>/)?.[1];
-    // The card sets the line's two halves one over the other.
-    expect(lineOf(landing)).toHaveLength(2);
+    // The card sets the line under the lockup, a sentence to a row.
+    expect(lineOf(landing)).toEqual(["A library with a Librarian."]);
     expect(lineOf(landing).join(" ")).toBe(line);
+    expect(lineOf('<p class="entrance-what">One. Two.</p>')).toEqual(["One.", "Two."]);
     // It is made from the page: its lockup, its line and its stylesheet, and no way in.
     const card = cardHtml(landing);
     expect(card).toContain(
       '<p class="lockup-small lockup-descriptor">An independent reading society</p>',
     );
-    expect(card).toContain(
-      "<span>A library for what you mean to read.</span><span>An encyclopedia of what you have read.</span>",
-    );
+    expect(card).toContain('<p class="card-line"><span>A library with a Librarian.</span></p>');
     expect(card).toMatch(/<link rel="stylesheet" href="\/assets\/[\w.-]+\.css" \/>/);
     expect(card).not.toMatch(/<script|class="stamp|class="button/);
     // Who cannot see it is told all that is on it, on every page that describes it.
@@ -583,9 +642,7 @@ describe("accessibility", () => {
         await page.goto(origin);
         await page.evaluate(() => document.fonts.ready);
         const what = page.locator(".entrance-what");
-        expect(await what.textContent()).toBe(
-          "A library for what you mean to read. An encyclopedia of what you have read.",
-        );
+        expect(await what.textContent()).toBe("A library with a Librarian.");
         const box = (await what.boundingBox()) as { y: number; height: number };
         expect(box.y + box.height).toBeLessThan(height);
         // It is read before the line on how to get in, and after the lockup, which it is no part of.

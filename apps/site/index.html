@@ -7,18 +7,18 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
-    <title>Ink &amp; Wit · Read later, feeds and an encyclopedia of your own</title>
+    <title>Ink &amp; Wit · A library with a Librarian</title>
     <meta
       name="description"
-      content="A personal library for articles, videos, PDFs and feeds. Save, read and highlight, and find your reading written up with a source for every sentence."
+      content="Save what you read. The Librarian compiles it into an encyclopedia with a source for every sentence, shows where your sources disagree and suggests what to read next."
     />
     <link rel="canonical" href="https://inkandwit.app/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Ink &amp; Wit" />
-    <meta property="og:title" content="Ink &amp; Wit · Read later, feeds and an encyclopedia of your own" />
+    <meta property="og:title" content="Ink &amp; Wit · A library with a Librarian" />
     <meta
       property="og:description"
-      content="A library for what you mean to read, and an encyclopedia of what you have read. Read later, feeds and highlights, with a source for every sentence."
+      content="A library with a Librarian, which compiles what you read into an encyclopedia with a source for every sentence. Open to your AI assistants."
     />
     <meta property="og:url" content="https://inkandwit.app/" />
     <meta property="og:image" content="https://inkandwit.app/og.png" />
@@ -26,13 +26,13 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Ink &amp; Wit. An independent reading society. Read widely. Think for yourself. Est. 2026, Sapere aude. A library for what you mean to read. An encyclopedia of what you have read."
+      content="Ink &amp; Wit. An independent reading society. Read widely. Think for yourself. Est. 2026, Sapere aude. A library with a Librarian."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Ink &amp; Wit · Read later, feeds and an encyclopedia of your own" />
+    <meta name="twitter:title" content="Ink &amp; Wit · A library with a Librarian" />
     <meta
       name="twitter:description"
-      content="A library for what you mean to read, and an encyclopedia of what you have read. Read later, feeds and highlights, with a source for every sentence."
+      content="A library with a Librarian, which compiles what you read into an encyclopedia with a source for every sentence. Open to your AI assistants."
     />
     <meta name="twitter:image" content="https://inkandwit.app/og.png" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
@@ -111,10 +111,11 @@
         <a class="button button-primary" href="%VITE_WEB_URL%/sign-up">Create an account</a>
       </div>
       <div class="entrance">
-        <p class="entrance-what">A library for what you mean to read. An encyclopedia of what you have read.</p>
+        <p class="entrance-what">A library with a Librarian.</p>
         <p class="entrance-how">
-          Save articles, videos, podcasts, PDFs and feeds to read later. Highlight what matters.
-          The Librarian writes up what you read, with a source for every sentence.
+          Save what you read. The Librarian compiles it into an encyclopedia with a source for
+          every sentence, shows where your sources disagree, and suggests what to read next. Your
+          AI assistants can use all of it.
         </p>
         <p>Free while it is small. <!-- controller: runs --></p>
         <p>Already a member? <a href="%VITE_WEB_URL%">Sign in</a></p>
@@ -160,114 +161,31 @@
         </div>
       </section>
 
-      <section class="band" aria-labelledby="member">
+      <section class="band" aria-labelledby="makes">
         <div class="wide">
-          <h2 class="headline" id="member">What a member does.</h2>
+          <h2 class="headline" id="makes">What the Librarian makes of it.</h2>
           <div class="steps">
             <div class="step">
               <div class="step-words">
                 <div class="step-part">
-                  <h3><span class="step-no" aria-hidden="true">1</span> Save</h3>
-                  <p class="step-lead">Keep anything, in one move.</p>
+                  <h3>An encyclopedia of what you read</h3>
+                  <p class="step-lead">Every sentence sourced.</p>
                   <p class="reading">
-                    Articles, videos, podcasts, threads, PDFs, EPUBs, repos and tools, saved to read later
-                    from the web app or from the page you are on. Every item gets a permanent snapshot, so
-                    it is still there when the original is not.
-                  </p>
-                </div>
-              </div>
-              <figure class="shot">
-                <picture>
-                  <source
-                    media="(max-width: 640px) and (prefers-color-scheme: dark)"
-                    srcset="/screenshots/library-reading--phone-dark.png"
-                    width="390"
-                    height="844"
-                  />
-                  <source
-                    media="(max-width: 640px)"
-                    srcset="/screenshots/library-reading--phone-light.png"
-                    width="390"
-                    height="844"
-                  />
-                  <source
-                    media="(prefers-color-scheme: dark)"
-                    srcset="/screenshots/library-reading--desktop-dark.png"
-                    width="1440"
-                    height="900"
-                  />
-                  <img
-                    src="/screenshots/library-reading--desktop-light.png"
-                    width="1440"
-                    height="900"
-                    loading="lazy"
-                    alt="The Library, open on the Reading shelf: seven saved items, each with its source, one with a thin progress bar, and a ranked list of five called Up next, with a one-line reason for each."
-                  />
-                </picture>
-                <figcaption>The Reading shelf. Up next is the Librarian&rsquo;s ranked five, each with its reason.</figcaption>
-              </figure>
-            </div>
-            <div class="step">
-              <div class="step-words">
-                <div class="step-part">
-                  <h3><span class="step-no" aria-hidden="true">2</span> Read</h3>
-                  <p class="step-lead">The text, and nothing in its way.</p>
-                  <p class="reading">
-                    A clean reading view. Code blocks are kept exactly, a PDF keeps its pages, and video and
-                    audio come with their transcript alongside. The newest hundred on your shelf open
-                    offline, without a connection.
+                    Without being asked, the Librarian compiles the Encyclopedia: pages on the subjects,
+                    people and tools in your library, built first from your highlights and notes. Each
+                    sentence cites the highlight, note or item it rests on. You steer by commenting, and
+                    every revision can be undone. Some call this an LLM wiki. Here it comes without the
+                    project.
                   </p>
                 </div>
                 <div class="step-part">
-                  <h3><span class="step-no" aria-hidden="true">3</span> Highlight</h3>
-                  <p class="step-lead">The pink is yours.</p>
+                  <h3>Open to your assistants</h3>
+                  <p class="step-lead">Claude and ChatGPT can read it, and add to it.</p>
                   <p class="reading">
-                    Select a passage and it is highlighted. Add a note if you have one. An image, a region of
-                    a PDF page or a moment in a video can be captured the same way.
-                  </p>
-                </div>
-              </div>
-              <figure class="shot">
-                <picture>
-                  <source
-                    media="(max-width: 640px) and (prefers-color-scheme: dark)"
-                    srcset="/screenshots/reader-highlight--phone-dark.png"
-                    width="390"
-                    height="844"
-                  />
-                  <source
-                    media="(max-width: 640px)"
-                    srcset="/screenshots/reader-highlight--phone-light.png"
-                    width="390"
-                    height="844"
-                  />
-                  <source
-                    media="(prefers-color-scheme: dark)"
-                    srcset="/screenshots/reader-highlight--desktop-dark.png"
-                    width="1440"
-                    height="900"
-                  />
-                  <img
-                    src="/screenshots/reader-highlight--desktop-light.png"
-                    width="1440"
-                    height="900"
-                    loading="lazy"
-                    alt="An essay open in the reader, with passages highlighted in pink. On a wide screen the margin holds a summary, the item's highlights and a note."
-                  />
-                </picture>
-                <figcaption>An essay in the reader. The words are the author&rsquo;s and the pink is the member&rsquo;s.</figcaption>
-              </figure>
-            </div>
-            <div class="step">
-              <div class="step-words">
-                <div class="step-part">
-                  <h3><span class="step-no" aria-hidden="true">4</span> Find it written up</h3>
-                  <p class="step-lead">An encyclopedia of what you read. Every sentence sourced.</p>
-                  <p class="reading">
-                    The Librarian compiles the Encyclopedia: pages on the subjects, people and tools in your
-                    library, built first from your highlights and notes. Each sentence cites the highlight,
-                    note or item it rests on. When two sources disagree, the page keeps both, with their
-                    dates. You steer by commenting, and every revision can be undone.
+                    <a href="https://docs.inkandwit.app/assistants">Connect an assistant</a> and it can
+                    search your library, read your items, highlights and pages, and save, tag and annotate
+                    for you. It can archive nothing and delete nothing, and what it adds is in the log,
+                    where you can undo it.
                   </p>
                 </div>
               </div>
@@ -300,6 +218,115 @@
                   />
                 </picture>
                 <figcaption>A page in the Encyclopedia. Each number is an item, a highlight or a note.</figcaption>
+              </figure>
+            </div>
+            <div class="step">
+              <div class="step-words">
+                <div class="step-part">
+                  <h3>Where your sources disagree</h3>
+                  <p class="step-lead">Your reading list, arguing with itself.</p>
+                  <p class="reading">
+                    When two things you read cannot both be true, the Librarian sets them side by side on
+                    the Bulletin, each quoted word for word with where it is from. The page on the subject
+                    keeps both, with their dates. What to conclude is left to you.
+                  </p>
+                </div>
+                <div class="step-part">
+                  <h3>What to read next</h3>
+                  <p class="step-lead">With the reason, every time.</p>
+                  <p class="reading">
+                    The Librarian reads your feeds and searches the web for what takes your own reading
+                    further. Each suggestion says why, and what in your library it builds on. Nothing is
+                    generic, and nothing enters the library until you accept it.
+                  </p>
+                </div>
+              </div>
+              <figure class="shot shot-card">
+                <picture>
+                  <source
+                    media="(max-width: 640px) and (prefers-color-scheme: dark)"
+                    srcset="/screenshots/bulletin--phone-dark.png"
+                    width="390"
+                    height="844"
+                  />
+                  <source
+                    media="(max-width: 640px)"
+                    srcset="/screenshots/bulletin--phone-light.png"
+                    width="390"
+                    height="844"
+                  />
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/screenshots/bulletin--desktop-dark.png"
+                    width="1440"
+                    height="900"
+                  />
+                  <img
+                    src="/screenshots/bulletin--desktop-light.png"
+                    width="1440"
+                    height="900"
+                    loading="lazy"
+                    alt="The Bulletin. The newest card is a contradiction: two sources on trees in narrow streets, each quoted with its title under it. On a wide screen an Acquisition follows, found on the web, with the reason for it, the Encyclopedia page it builds on and the buttons Accept and Decline."
+                  />
+                </picture>
+                <figcaption>The Bulletin. Two sources that disagree, each in its own words.</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band ruled" aria-labelledby="member">
+        <div class="wide">
+          <h2 class="headline" id="member">What a member does.</h2>
+          <div class="steps">
+            <div class="step step-plain">
+              <div class="step-words">
+                <div class="step-part">
+                  <h3><span class="step-no" aria-hidden="true">1</span> Save</h3>
+                  <p class="step-lead">Keep anything, in one move.</p>
+                  <p class="reading">
+                    Articles, videos, podcasts, threads, PDFs, EPUBs and repos, saved to read later from
+                    the web app or from the page you are on. Each gets a permanent snapshot, so it is
+                    still there when the original is not.
+                  </p>
+                </div>
+                <div class="step-part">
+                  <h3><span class="step-no" aria-hidden="true">2</span> Read</h3>
+                  <p class="step-lead">The text, and nothing in its way.</p>
+                  <p class="reading">
+                    A clean reading view. Code is kept exactly, a PDF keeps its pages, and video and audio
+                    come with their transcript. The newest hundred on your shelf open without a
+                    connection.
+                  </p>
+                </div>
+                <div class="step-part">
+                  <h3><span class="step-no" aria-hidden="true">3</span> Highlight</h3>
+                  <p class="step-lead">The pink is yours.</p>
+                  <p class="reading">
+                    Select a passage and it is highlighted. Add a note if you have one. A picture, a part
+                    of a PDF page or a moment in a video can be kept the same way. The Librarian builds
+                    from your highlights first.
+                  </p>
+                </div>
+              </div>
+              <figure class="shot">
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/screenshots/reader-highlight--desktop-dark.png"
+                    width="1440"
+                    height="900"
+                  />
+                  <img
+                    src="/screenshots/reader-highlight--desktop-light.png"
+                    width="1440"
+                    height="900"
+                    loading="lazy"
+                    alt="An essay open in the reader, with passages highlighted in pink. The margin holds a summary, the item's highlights and a note."
+                  />
+                </picture>
+                <figcaption>An essay in the reader. The words are the author&rsquo;s and the pink is the member&rsquo;s.</figcaption>
               </figure>
             </div>
           </div>
@@ -336,10 +363,6 @@
                 sketch, and everything the Librarian does is logged with its reason and can be
                 undone.
               </p>
-              <p class="reading">
-                It keeps the Reading shelf short as well: what you have not touched for 30 days
-                moves to the Archive, and stays there.
-              </p>
             </div>
           </div>
         </div>
@@ -365,13 +388,6 @@
               </dd>
             </div>
             <div>
-              <dt>Bulletin</dt>
-              <dd>
-                A board of cards for what the Librarian finds: a contradiction between two things
-                you read, a connection, something worth acquiring. Nothing is generic.
-              </dd>
-            </div>
-            <div>
               <dt>Writing desk</dt>
               <dd>
                 Where the Publicist pitches what you might write, from what you have read and
@@ -383,13 +399,6 @@
               <dd>
                 <a href="%VITE_EXTENSION_URL%">Get the extension</a>. It saves the page in front
                 of you and lets you highlight it where you read it.
-              </dd>
-            </div>
-            <div>
-              <dt>In Claude and ChatGPT</dt>
-              <dd>
-                <a href="https://docs.inkandwit.app/assistants">Connect an assistant</a> to your
-                library, to read from it and add to it. It can delete nothing.
               </dd>
             </div>
           </dl>
@@ -451,9 +460,9 @@
                 <summary>If you use something else</summary>
                 <p>
                   Coming from <a href="https://docs.inkandwit.app/from-read-later">Pocket or
-                  Instapaper</a>, from <a href="https://docs.inkandwit.app/from-readwise">Readwise</a>
-                  or from <a href="https://docs.inkandwit.app/from-notebooklm">NotebookLM</a>? The
-                  docs say what is the same and what is not.
+                  Instapaper</a>, from <a href="https://docs.inkandwit.app/from-readwise">Readwise</a>,
+                  or from <a href="https://docs.inkandwit.app/from-notebooklm">NotebookLM or a wiki
+                  you keep with an LLM</a>? The docs say what is the same and what is not.
                 </p>
               </details>
             </div>

@@ -20,7 +20,7 @@ const DIST = here("./dist/");
 
 export const CARD = { width: 1200, height: 630 };
 
-/** The one line, cut where its two halves meet, so the card sets one over the other. */
+/** The line under the cover, a sentence to a row of the card. */
 export function lineOf(html: string): string[] {
   const line = html.match(/<p class="entrance-what">([^<]+)<\/p>/)?.[1]?.trim();
   if (!line) throw new Error("The landing page has no line under its cover");
@@ -81,10 +81,10 @@ export function cardHtml(html: string): string {
       }
       .card-line {
         color: var(--ink);
-        font: 600 31px / 1.26 var(--font-display);
+        font: 600 36px / 1.26 var(--font-display);
         letter-spacing: -0.005em;
         margin: 0;
-        padding: 25px 0 29px;
+        padding: 26px 0 32px;
         text-align: center;
       }
       .card-line span {

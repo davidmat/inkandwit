@@ -2,7 +2,7 @@
 
 Read widely. Think for yourself.
 
-Ink & Wit is a library for what you mean to read, and an encyclopedia of what you have read: read later, feeds and highlights in one reader, a Librarian that writes up what you read with a source for every sentence, and a Publicist that encourages writing from it. Runs on Cloudflare at `members.inkandwit.app`; the public landing page is `inkandwit.app`. How it is positioned, and beside what, is in `docs/brand.md` ("Positioning").
+Ink & Wit is a library with a Librarian. You save what you read (articles, videos, podcasts, posts, PDFs and feeds), and the Librarian compiles it into an encyclopedia with a source for every sentence, shows where your sources disagree, and suggests what to read next. Your AI assistants can use all of it, and a Publicist encourages writing from it. Runs on Cloudflare at `members.inkandwit.app`; the public landing page is `inkandwit.app`. How it is positioned, and beside what, is in `docs/brand.md` ("Positioning").
 
 Status: the web app, the Chrome extension, the connector for assistants, the admin portal and the landing page are in use. The iPhone app is in TestFlight, on its way to the App Store; a Mac app comes after it. Anybody can make an account while the admin has sign-up open, and members can invite others. Milestones 1 to 19 are done. Milestone 20 (GDPR compliance) waits for facts only the owner can give, listed in `docs/privacy-records.md`; hardening (21) and scaling (22) are largely built beside it. The roadmap is on GitHub, one issue per milestone with the label `roadmap`; `docs/roadmap.md` has the rules and the order.
 

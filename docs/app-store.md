@@ -39,57 +39,58 @@ It is an ordinary member under the ceiling on members, with the same limits, nev
 
 ## Listing
 
-The words follow the positioning of 02/01/2027 ([brand.md](brand.md#positioning), decision 1961): the kind of app first, in the words it is searched by, then what no other has. They are true of the build attached to version 1.0, so they name no iPad and no widget.
+The words follow the positioning of 02/01/2027 ([brand.md](brand.md#positioning), decisions 1955 and 1961): first what kind of place it is, a library with a Librarian, then what only the Librarian makes, and after that what every reading app has. They are true of the build that version 1.0 carries, the first one for iOS 27 ([#1267](https://github.com/davidmat/inkandwit/issues/1267)): it runs on an iPad and keeps Collections for reading without a connection. They name English alone as a language, which is what that build is in.
 
 **Name** (30 characters at most): the owner's choice, which is open. App Store Connect holds "Ink & Wit - Sapere Aude". The recommendation is:
 
-> Ink & Wit: Read Later Library
+> Ink & Wit: Library & Librarian
 
-A name in a list of results is read before anything else, and its neighbours say there what they are ("GoodLinks: Read Later", "Matter: Reading App", "NetNewsWire: RSS Reader", as read in the store on 02/01/2027). The motto says nothing to who does not know the app yet.
+It is the category in the name, and on 02/01/2027 no app in the store was found with it or near it. The other candidate, "Ink & Wit: Your AI Librarian", puts the mechanism first, which the brand does not (decision 1957), and stands near two products that already carry those words, "LibrarianAI" and "The Librarian". The motto says nothing to who does not know the app yet.
 
 **Subtitle** (30 characters at most):
 
-> An encyclopedia of your own
-
-With a name that says no kind of app, the subtitle has to: "Read later, feeds, highlights".
+> A cited wiki of what you read
 
 **Category:** Productivity; second, News.
 
 **Promotional text** (170 at most):
 
-> A library for what you mean to read and an encyclopedia of what you have read: articles, videos, PDFs and feeds, with a source for every sentence.
+> Save what you read. The Librarian compiles it into an encyclopedia with a source for every sentence, shows where your sources disagree and suggests what to read next.
 
 **Description:**
 
-> Ink & Wit is a library for what you mean to read, and an encyclopedia of what you have read: articles, videos, podcasts, PDFs, books and feeds.
->
-> SAVE TO READ LATER
-> Share a page from Safari or a link from any app. It is there when you want to read it, also without a connection.
->
-> READ IN PEACE
-> A quiet page in the type and size you like, without ads. Go from one article to the next with a pull. Highlight a passage, write a note, capture a picture or a part of a PDF.
->
-> FOLLOW YOUR SOURCES
-> Feeds is an RSS reader for your sites and podcasts, newest first. Keep what is worth keeping.
+> Ink & Wit is a library with a Librarian. Save what you read: articles, videos, podcasts, PDFs, books and feeds. The Librarian does the rest without being asked.
 >
 > AN ENCYCLOPEDIA OF WHAT YOU READ
-> The Librarian writes up what you read in pages of your own, built first from your highlights and notes. Every sentence names its source. Ask it about anything in your library, and it answers from what you saved.
+> The Librarian compiles your reading into pages of your own, on the subjects, people and tools in your library. They are built first from your highlights and notes, and every sentence names its source.
+>
+> WHERE YOUR SOURCES DISAGREE
+> When two things you read cannot both be true, the Librarian sets them side by side, each quoted word for word. What to conclude is left to you.
+>
+> WHAT TO READ NEXT
+> The Librarian reads your feeds and searches the web for what takes your own reading further. Every suggestion says why, and nothing enters your library until you accept it.
+>
+> OPEN TO YOUR ASSISTANTS
+> Your AI assistants can use all of it. Connect one on the web, and it can search your library, read it and add to it. It can archive nothing and delete nothing.
+>
+> SAVE, READ, HIGHLIGHT
+> Share a page from Safari or a link from any app. Read it on a quiet page in the type and size you like, on an iPhone or an iPad, also without a connection. Highlight a passage, write a note, capture a picture or a part of a PDF. Feeds is an RSS reader for your sites and podcasts. Keep a Collection on the device to read it anywhere.
+>
+> ON YOUR HOME SCREEN
+> Widgets show what is up next and the newest card of the Bulletin, on the Home Screen and the Lock Screen.
 >
 > YOU STAY IN CHARGE
-> Everything the Librarian does is listed with its reason and can be undone. Your highlights and notes count for more than anything it writes.
->
-> YOURS ALONE
-> Your library is private: no other member sees it. There are no ads and no tracking, and you can take everything with you or delete it at any time.
+> Everything the Librarian does is listed with its reason and can be undone. Your highlights and notes count for more than anything it writes. Your library is private: no other member sees it. There are no ads and no tracking, and you can take everything with you or delete it at any time.
 >
 > Ink & Wit is run by one person in (the owner's country). You need an account to use the app, and make one with your e-mail address. The Librarian is run by AI models and can be wrong, so read the source before you rely on it. For adults, 18 and older.
 
-The description names no price, not even that there is none: the store shows the price, version 1 names none (decision 1253), and 2.3.7 asks that metadata is not packed with pricing information. The subtitle makes no claim that cannot be checked and names no other app, which 2.3.7 asks of it too. The owner's country stands in App Store Connect as the terms name it, and is not written in this repository (decision 967).
+The part "On your Home Screen" is for a build that carries the widgets, which is one made with the repository variable `APP_WIDGETS` set to `on` (decision 1584): leave it out for a build without them. The description names no other company's product, which is why it says "your AI assistants" and no name: 2.3.7 asks that metadata is not packed with other apps' names. It names no price, not even that there is none: the store shows the price, version 1 names none (decision 1253), and 2.3.7 asks the same of pricing information. The subtitle makes no claim that cannot be checked. The owner's country stands in App Store Connect as the terms name it, and is not written in this repository (decision 967).
 
-**Keywords** (100 bytes at most), without the words of the name and the subtitle, which the store reads already:
+**Keywords** (100 bytes at most), without the words of the name and the subtitle, which the store reads already. The words a reading app is searched by stand here, where nobody reads them, and not in the name:
 
-> rss,feeds,reader,highlights,articles,pdf,epub,podcast,offline,bookmarks,notes,wiki,save,sources
+> later,rss,feeds,reader,highlights,articles,pdf,epub,podcast,offline,notes,encyclopedia,ai,llm,mcp
 
-With the name "Ink & Wit - Sapere Aude" and the subtitle "Read later, feeds, highlights": `rss,reader,articles,pdf,epub,podcast,offline,bookmarks,notes,wiki,encyclopedia,library,save,sources`.
+With another name, the words that name no longer carries (`library`, or `ai` out and `library` in) take the place of the last ones.
 
 **Support URL:** `https://inkandwit.app/support`
 
