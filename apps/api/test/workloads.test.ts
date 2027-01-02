@@ -1,7 +1,14 @@
 import { env } from "cloudflare:test";
 import { CLOUDFLARE_AI_GATEWAY_MODELS } from "@earendil-works/pi-ai/providers/cloudflare-ai-gateway.models";
-import { EFFORTS, NO_TEXT_KEPT, PROMPTS, takesEffort, WORKLOADS } from "@library/ai";
-import { AI_EFFORTS, aiTakesEffort } from "@library/schema";
+import {
+  EFFORTS,
+  NO_TEXT_KEPT,
+  PROMPTS,
+  SPEECH_PROTOCOLS,
+  takesEffort,
+  WORKLOADS,
+} from "@library/ai";
+import { AI_EFFORTS, AI_SPEECH_PROTOCOLS, aiTakesEffort } from "@library/schema";
 import { beforeAll, describe, expect, it } from "vitest";
 import { catalogue, measuredToday } from "../src/admin";
 import { agentKnows } from "../src/agent/metering";
@@ -23,6 +30,7 @@ beforeAll(() => agentKnows(env, "none"), 90_000);
 describe("workload aliases", () => {
   it("the portal and the models know the same levels of thinking (decision 1801)", () => {
     expect(AI_EFFORTS).toEqual(EFFORTS);
+    expect(AI_SPEECH_PROTOCOLS).toEqual(SPEECH_PROTOCOLS);
     for (const model of catalogue.map((m) => m.model))
       expect(aiTakesEffort(model), model).toBe(takesEffort(model));
   });

@@ -1,5 +1,5 @@
 {
-  "comment": "The models the admin portal offers for each kind of workload, ranked per workload by `scores` (decision 400), with list prices in US dollars per million tokens (per million seconds of audio for speech, per million searches for web search); `cacheRead` and `cacheWrite` are for prompt tokens read from and written to the provider's cache, and `above` is for a call whose prompt is longer than that many tokens (decision 1590). Each score is from 0 to 1 and names its run, its date, its cases and what it was measured with (decision 1809): the model test bench's runs where it measured the workload (docs/test-bench.md, Recorded runs; its report prints the entries), else the Evaluate models run of decision 243. An `agent` score is of questions over a shelf in the prompt, without the Librarian's tools. Scores from different sources are never mixed within one workload. Any other model can still be entered by name on the page. Prices checked 09/12/2026, and held to the gateway catalogue of pi-ai by a test for the models both name, those of the cache and of long prompts 01/01/2027.",
+  "comment": "The models the admin portal offers for each kind of workload, ranked per workload by `scores` (decision 400), with list prices in US dollars per million tokens (per million seconds of audio for speech, per million searches for web search); `cacheRead` and `cacheWrite` are for prompt tokens read from and written to the provider's cache, and `above` is for a call whose prompt is longer than that many tokens (decision 1590). Each score is from 0 to 1 and names its run, its date, its cases and what it was measured with (decision 1809): the model test bench's runs where it measured the workload (docs/test-bench.md, Recorded runs; its report prints the entries), else the Evaluate models run of decision 243. An `agent` score is of questions over a shelf in the prompt, without the Librarian's tools. Scores from different sources are never mixed within one workload. Any other model can still be entered by name on the page. Prices checked 02/01/2027, and held to the gateway catalogue of pi-ai by a test for the models both name.",
   "models": [
     {
       "model": "anthropic/claude-sonnet-5.5",
@@ -57,7 +57,7 @@
           "version": "unrecorded"
         }
       },
-      "note": "Runs the Librarian. Level with Sonnet 5.6 on everything the bench compared (02/01/2027)"
+      "note": "The Librarian's model until 02/01/2027. Level with Sonnet 5.6 on everything the bench compared"
     },
     {
       "model": "anthropic/claude-sonnet-5.6",
@@ -108,7 +108,20 @@
           "effort": "low"
         }
       },
-      "note": "Best measured on summaries, clear of Haiku, at a low level (bench, 02/01/2027). About €0.016 a summary. It always thinks, at a medium level unless one is set"
+      "note": "Runs the Librarian and writes the summaries: best measured on summaries, clear of Haiku, at a low level (bench, 02/01/2027). About €0.016 a summary. It always thinks, at a medium level unless one is set"
+    },
+    {
+      "model": "anthropic/claude-opus-5.6",
+      "label": "Claude Opus 5.6",
+      "provider": "Anthropic",
+      "kind": "chat",
+      "price": {
+        "input": 4,
+        "output": 20,
+        "cacheRead": 0.2,
+        "cacheWrite": 5
+      },
+      "note": "Anthropic's strongest here, at twice Sonnet's price, and not measured yet. Anthropic keeps what it is sent for 30 days, and its reviewers may read what its safety systems flag"
     },
     {
       "model": "anthropic/claude-haiku-5.5",
@@ -239,33 +252,44 @@
       "note": "Runs on Cloudflare, so it is the fallback when Anthropic is down"
     },
     {
-      "model": "openai/gpt-5.5",
-      "label": "GPT-5.5",
+      "model": "openai/gpt-6.2-sol",
+      "label": "GPT-6.2 Sol",
       "provider": "OpenAI",
       "kind": "chat",
       "price": {
-        "input": 5,
-        "output": 30,
-        "cacheRead": 0.5,
-        "cacheWrite": 5,
+        "input": 2,
+        "output": 10,
+        "cacheRead": 0.1,
+        "cacheWrite": 2.5,
         "above": {
           "tokens": 272000,
-          "input": 10,
-          "output": 45,
-          "cacheRead": 1,
-          "cacheWrite": 10
+          "input": 4,
+          "output": 15,
+          "cacheRead": 0.2,
+          "cacheWrite": 5
         }
       },
-      "scores": {
-        "relate": {
-          "score": 0.969,
-          "cases": 30,
-          "run": "48164781686",
-          "date": "2026-12-08",
-          "version": "unrecorded"
+      "note": "Not measured yet"
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "provider": "OpenAI",
+      "kind": "chat",
+      "price": {
+        "input": 0.1,
+        "output": 0.5,
+        "cacheRead": 0.01,
+        "cacheWrite": 0.125,
+        "above": {
+          "tokens": 272000,
+          "input": 0.2,
+          "output": 0.75,
+          "cacheRead": 0.02,
+          "cacheWrite": 0.25
         }
       },
-      "note": "The bench's judge. Dearest of the four and not better on relations"
+      "note": "OpenAI's small model, at Haiku's price. Not measured yet"
     },
     {
       "model": "@cf/cloudflare/clef",
@@ -287,6 +311,18 @@
           "version": "15179f4d7b1d+ba40369774be"
         }
       }
+    },
+    {
+      "model": "@cf/cloudflare/clef-2",
+      "label": "Clef 2",
+      "provider": "Workers AI",
+      "kind": "decision",
+      "caseField": "state",
+      "price": {
+        "input": 0.24,
+        "output": 0
+      },
+      "note": "Follows Clef at the same price. Not measured yet: how sure it is of an answer differs from Clef, and the app's floors were measured with Clef"
     },
     {
       "model": "@cf/cloudflare/clef-flash",
@@ -329,6 +365,18 @@
           "version": "15179f4d7b1d+ba40369774be"
         }
       }
+    },
+    {
+      "model": "google/gemini-decision-2",
+      "label": "Gemini Decision 2",
+      "provider": "Google",
+      "kind": "decision",
+      "caseField": "input",
+      "price": {
+        "input": 0.1,
+        "output": 0
+      },
+      "note": "Follows Gemini Decision 1 at the same price. Not measured yet"
     },
     {
       "model": "@cf/qwen/qwen3-embedding-0.6b",
@@ -401,48 +449,40 @@
       }
     },
     {
-      "model": "google/gemini-3.7-flash",
-      "label": "Gemini 3.7 Flash",
+      "model": "google/gemini-3.8-flash",
+      "label": "Gemini 3.8 Flash",
       "provider": "Google",
       "kind": "video",
       "protocol": "gemini",
       "price": {
-        "input": 0.75,
-        "output": 3.75
+        "input": 1.5,
+        "output": 7.5
       },
-      "scores": {
-        "watch": {
-          "score": 0.825,
-          "cases": 20,
-          "failed": 3,
-          "run": "3ece86c5",
-          "date": "2026-12-09",
-          "version": "unrecorded"
-        }
-      },
-      "note": "Hears more of a talk and answers faster than Gemini 3 Flash. About €0.08 a video"
+      "note": "Google answers with it for Gemini 3.7 Flash too since October. Its price doubled on 01/01/2027, to about €0.16 a video. Not measured under its own name yet"
     },
     {
-      "model": "google/gemini-3-flash",
-      "label": "Gemini 3 Flash",
+      "model": "google/gemini-3.5-flash-lite",
+      "label": "Gemini 3.5 Flash-Lite",
       "provider": "Google",
       "kind": "video",
       "protocol": "gemini",
       "price": {
-        "input": 0.5,
-        "output": 3
+        "input": 0.3,
+        "output": 2.5
       },
-      "scores": {
-        "watch": {
-          "score": 0.75,
-          "cases": 20,
-          "failed": 4,
-          "run": "3ece86c5",
-          "date": "2026-12-09",
-          "version": "unrecorded"
-        }
+      "note": "A fifth of the price of Gemini 3.8 Flash for what it watches. Not measured yet"
+    },
+    {
+      "model": "google/gemini-4-argon",
+      "label": "Gemini 4 Argon",
+      "provider": "Google",
+      "kind": "video",
+      "protocol": "gemini",
+      "price": {
+        "input": 4,
+        "output": 20
       },
-      "note": "About €0.05 a video"
+      "note": "Google's strongest, at nearly three times the price of Gemini 3.8 Flash. Not measured yet"
     },
     {
       "model": "@cf/openai/whisper-large-v3-turbo",
@@ -451,9 +491,37 @@
       "kind": "speech",
       "chunkBytes": 1048576,
       "price": {
-        "input": 8.33,
+        "input": 8.55,
         "output": 0
-      }
+      },
+      "protocol": "whisper",
+      "note": "About €0.03 an hour. Takes an MP3 or AAC of any length, and other files up to 24 MB"
+    },
+    {
+      "model": "@cf/deepgram/nova-3",
+      "label": "Deepgram Nova-3",
+      "provider": "Workers AI",
+      "kind": "speech",
+      "protocol": "deepgram",
+      "chunkBytes": 4194304,
+      "price": {
+        "input": 86.67,
+        "output": 0
+      },
+      "note": "Runs at Cloudflare, so the sound goes to nobody new. About €0.27 an hour. Not measured yet"
+    },
+    {
+      "model": "xai/grok-stt",
+      "label": "Grok Speech to Text",
+      "provider": "xAI",
+      "kind": "speech",
+      "protocol": "xai",
+      "chunkBytes": 4194304,
+      "price": {
+        "input": 27.78,
+        "output": 0
+      },
+      "note": "Sends the sound to SpaceXSI, which made xAI's Grok its own, in the United States. About €0.09 an hour. Files other than MP3 and AAC up to 18 MB. Not measured yet"
     },
     {
       "model": "exa",

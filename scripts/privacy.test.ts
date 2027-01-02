@@ -63,6 +63,7 @@ describe("who else handles the data", () => {
       anthropic: "Anthropic",
       openai: "OpenAI",
       google: "Google",
+      xai: "xAI",
       exa: "Exa",
       linkup: "Linkup",
       ceramic: "Ceramic",

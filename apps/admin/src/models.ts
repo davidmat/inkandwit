@@ -5,6 +5,7 @@
  */
 import {
   AI_EFFORTS,
+  AI_SPEECH_PROTOCOLS,
   type AiCatalogueModel,
   type AiModelKind,
   type AiScore,
@@ -114,13 +115,17 @@ export function fromCatalogue(
     }
     case "video":
       return { ...current, model: entry.model, price };
-    case "speech":
+    case "speech": {
+      const { protocol: _protocol, ...rest } = current;
+      const protocol = AI_SPEECH_PROTOCOLS.find((p) => p === entry.protocol);
       return {
-        ...current,
+        ...rest,
+        ...(protocol ? { protocol } : {}),
         model: entry.model,
         chunkBytes: entry.chunkBytes ?? current.chunkBytes,
         price,
       };
+    }
     case "search":
       return { ...current, model: entry.model, limit: entry.limit ?? current.limit, price };
   }
@@ -186,6 +191,7 @@ export function settingFromForm(
           ...current,
           model,
           price,
+          protocol: AI_SPEECH_PROTOCOLS.find((p) => p === text(form, "protocol")) ?? "whisper",
           chunkBytes: number(form, "chunkBytes", current.chunkBytes),
         };
         break;

@@ -81,7 +81,7 @@
       // shape; transcribe is speech to text, priced per million seconds of audio.
       // Google models go only to Google AI Studio, where the gateway holds our key (decision 202).
       "providers": { "google": "google-ai-studio" },
-      "watch": { "model": "google/gemini-3.7-flash", "protocol": "gemini" },
+      "watch": { "model": "google/gemini-3.8-flash", "protocol": "gemini" },
       "transcribe": { "model": "@cf/openai/whisper-large-v3-turbo", "chunkBytes": 1048576 },
       // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Ceramic,
       // priced per million searches.
@@ -103,7 +103,7 @@
         "effort": "medium",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
-      "agent": { "model": "anthropic/claude-sonnet-5.5", "effort": "high", "chatEffort": "medium" },
+      "agent": { "model": "anthropic/claude-sonnet-5.6", "effort": "high", "chatEffort": "medium" },
       // Describes captured images, PDF regions and video frames (decision 280), and figures in a
       // body (decision 1064): reads images.
       "describe": { "model": "anthropic/claude-haiku-5.5", "effort": "low" },
@@ -143,8 +143,8 @@
             "cacheWrite": 0.625
           }
         },
-        "watch": { "input": 0.75, "output": 3.75 },
-        "transcribe": { "input": 8.33, "output": 0 },
+        "watch": { "input": 1.5, "output": 7.5 },
+        "transcribe": { "input": 8.55, "output": 0 },
         "websearch": { "input": 250, "output": 0 },
         "agent": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
         "describe": {
@@ -291,7 +291,7 @@
           // shape; transcribe is speech to text, priced per million seconds of audio.
           // Google models go only to Google AI Studio, where the gateway holds our key (decision 202).
           "providers": { "google": "google-ai-studio" },
-          "watch": { "model": "google/gemini-3.7-flash", "protocol": "gemini" },
+          "watch": { "model": "google/gemini-3.8-flash", "protocol": "gemini" },
           "transcribe": { "model": "@cf/openai/whisper-large-v3-turbo", "chunkBytes": 1048576 },
           // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Ceramic,
           // priced per million searches.
@@ -314,7 +314,7 @@
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "agent": {
-            "model": "anthropic/claude-sonnet-5.5",
+            "model": "anthropic/claude-sonnet-5.6",
             "effort": "high",
             "chatEffort": "medium"
           },
@@ -357,8 +357,8 @@
                 "cacheWrite": 0.625
               }
             },
-            "watch": { "input": 0.75, "output": 3.75 },
-            "transcribe": { "input": 8.33, "output": 0 },
+            "watch": { "input": 1.5, "output": 7.5 },
+            "transcribe": { "input": 8.55, "output": 0 },
             "websearch": { "input": 250, "output": 0 },
             "agent": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
             "describe": {
@@ -512,7 +512,7 @@
           // shape; transcribe is speech to text, priced per million seconds of audio.
           // Google models go only to Google AI Studio, where the gateway holds our key (decision 202).
           "providers": { "google": "google-ai-studio" },
-          "watch": { "model": "google/gemini-3.7-flash", "protocol": "gemini" },
+          "watch": { "model": "google/gemini-3.8-flash", "protocol": "gemini" },
           "transcribe": { "model": "@cf/openai/whisper-large-v3-turbo", "chunkBytes": 1048576 },
           // Web search for the Librarian (decision 186): AI Gateway's Web Search API with Ceramic,
           // priced per million searches.
@@ -535,7 +535,7 @@
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "agent": {
-            "model": "anthropic/claude-sonnet-5.5",
+            "model": "anthropic/claude-sonnet-5.6",
             "effort": "high",
             "chatEffort": "medium"
           },
@@ -578,8 +578,8 @@
                 "cacheWrite": 0.625
               }
             },
-            "watch": { "input": 0.75, "output": 3.75 },
-            "transcribe": { "input": 8.33, "output": 0 },
+            "watch": { "input": 1.5, "output": 7.5 },
+            "transcribe": { "input": 8.55, "output": 0 },
             "websearch": { "input": 250, "output": 0 },
             "agent": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
             "describe": {
