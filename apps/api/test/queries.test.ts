@@ -126,8 +126,6 @@ const REASONS = {
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
-  "search-entries.ts: rowid IN (SELECT entry FROM search_entries WHERE ${where}) #5aac6ad3":
-    "entries",
   "search-entries.ts: DELETE FROM search_entries WHERE ${where} #b3d4d1a1": "entries",
   "search.ts: 1 + MAX(COALESCE((SELECT MAX(entry) FROM search_entries), 0), COALESCE((SELECT rowid FROM  #8436c317":
     "fresh",
