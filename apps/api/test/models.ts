@@ -44,6 +44,8 @@ export class FakeGateway {
     topics: ["Personal Knowledge Management"],
   };
   conceptTitle: string | null = "Saving Things";
+  /** The recall question asked of each passage, by its number (decision 1822). */
+  recall: (passage: number) => string = (passage) => `What is idea ${passage} for?`;
   /** Words the embedding treats as the same, to stand in for meaning across languages. */
   synonyms: Record<string, string> = {};
 
@@ -119,7 +121,7 @@ export class FakeGateway {
    */
   summaries(): Call[] {
     return this.callsFor("summarise").filter(
-      (c) => !JSON.stringify(c.body).includes("Key points:"),
+      (c) => !/Key points:|one short question/.test(JSON.stringify(c.body)),
     );
   }
 
@@ -162,17 +164,25 @@ export class FakeGateway {
         reply[name as string] = { answer, confidence: 0.9 };
       }
       content = JSON.stringify(reply);
+    } else if (system.includes("one short question")) {
+      const passages = [...user.matchAll(/^Passage (\d+), from/gm)].map(([, n]) => Number(n));
+      content = JSON.stringify({
+        questions: passages.map((passage) => ({ passage, question: this.recall(passage) })),
+      });
     } else if (workload === "summarise") {
       content = `\`\`\`json\n${JSON.stringify(this.renditions)}\n\`\`\``;
     } else if (system.includes("explain links")) {
-      const a = /^A[^:\n]*:\n([\s\S]*?)\n\nPair /m.exec(user)?.[1] ?? "";
+      const a = /^The highlight[^:\n]*:\n([\s\S]*?)\n\nPair /m.exec(user)?.[1] ?? "";
       const pairs = [
-        ...user.matchAll(/^Pair (\d+):[^\n]*\nB\d+ [^\n]*:\n([\s\S]*?)(?=\n\nPair |$)/gm),
+        ...user.matchAll(
+          /^Pair (\d+), proposed relation: ([^\n]*)\nThe other text [^\n]*:\n([\s\S]*?)(?=\n\nPair |$)/gm,
+        ),
       ];
       content = JSON.stringify({
-        links: pairs.map(([, pair, text]) => ({
+        links: pairs.map(([, pair, relation, text]) => ({
           pair: Number(pair),
           keep: true,
+          relation,
           explanation: "Both passages describe saving pages. They agree.",
           sourceQuote: a.slice(0, 30),
           targetQuote: (text as string).slice(0, 30),
@@ -275,14 +285,16 @@ export class FakeVectors {
     return { vectorCount: this.vectors.size, dimensions: 0 };
   }
 
+  async getByIds(ids: string[]) {
+    return [...this.vectors.entries()]
+      .filter(([key]) => ids.includes(key.split("|")[1] as string))
+      .map(([, v]) => v);
+  }
+
   async deleteByIds(ids: string[]) {
     for (const key of [...this.vectors.keys()])
       if (ids.includes(key.split("|")[1] as string)) this.vectors.delete(key);
     return { mutationId: "fake" };
-  }
-
-  async getByIds(ids: string[]) {
-    return [...this.vectors.values()].filter((v) => ids.includes(v.id));
   }
 
   async query(values: number[], options: { topK?: number; namespace?: string }) {

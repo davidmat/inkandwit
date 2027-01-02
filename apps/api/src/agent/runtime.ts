@@ -5,9 +5,11 @@
  */
 import type { Draft, LibrarianAnswer } from "@library/schema";
 import type { StoreFlag } from "../auth";
+import type { Asker } from "../chat";
 import { accountOpen } from "../members";
 import { registerOf } from "../store/database";
 import { STORE_JURISDICTION } from "../store/door";
+import type { Asked } from "./tasks/chat";
 
 /** Work handed to a user's Librarian. Events and schedules start it (decision 36). */
 export type AgentTask =
@@ -23,7 +25,7 @@ export type AgentTask =
   /** Answer a Chat message: `answerId` is the Librarian's answer waiting to be written. */
   | { kind: "chat"; answerId: string }
   /** The Publicist looks for pitches, as many as recent reading earns (decision 51). */
-  | { kind: "pitches" }
+  | { kind: "pitches"; always?: boolean }
   /** The Librarian checks a new pitch's claims before it is shown (decision 45). */
   | { kind: "grounding"; pitchId: string }
   /** Take new material into the Encyclopedia, once activity has settled (decision 214). */
@@ -52,11 +54,17 @@ export interface AgentRuntime {
    */
   run(userId: string, task: AgentTask, operationId?: string): Promise<RunReceipt>;
   /**
-   * An outside assistant asks the Librarian a question (decision 221) and waits for the answer.
-   * The exchange is shown in the owner's Chat under the assistant's name and is a question only.
-   * Throws `AgentBudgetRefused` at 100%.
+   * An outside assistant asks the Librarian a question (decision 221) and waits for the answer, or
+   * asks for the answer to one it asked before. The exchange is shown in the owner's Chat under
+   * the assistant's name and is a question only. An answer that takes longer than the wait comes
+   * back `pending`, with its `questionId`. Throws `AgentBudgetRefused` when the Librarian rests or
+   * has answered enough for the day, and `NotAnswered` when the run failed.
    */
-  ask(userId: string, question: string, asker: { name: string }): Promise<LibrarianAnswer>;
+  ask(userId: string, asked: Asked, asker: Asker): Promise<LibrarianAnswer>;
+  /** A Chat answer as its run writes it (`answering.ts`), or null when none is writing it. */
+  follow(userId: string, answerId: string): Promise<ReadableStream<Uint8Array> | null>;
+  /** Whether the run that writes a Chat answer is still going. */
+  answering(userId: string, answerId: string): Promise<boolean>;
   /**
    * Asks the Publicist for the starter draft of a pitch and waits for it (decision 46). Throws
    * `AgentBudgetRefused` at 100% and `DraftNotWritten` when the run ends without a draft.
@@ -109,11 +117,14 @@ export function agentRuntime(env: Pick<Env, "LIBRARIAN" | "DB" | "ENVIRONMENT">)
         return { runId: "", status: "skipped", reason: "the account is paused" };
       return (await librarian(userId)).run(userId, task, operationId);
     },
-    ask: async (userId, question, asker) => {
-      const answer = await (await librarian(userId)).ask(userId, question, asker);
+    ask: async (userId, asked, asker) => {
+      const answer = await (await librarian(userId)).ask(userId, asked, asker);
       if ("refused" in answer) throw new AgentBudgetRefused(answer.refused);
+      if ("failed" in answer) throw new NotAnswered(answer.failed);
       return answer;
     },
+    follow: async (userId, answerId) => (await librarian(userId)).follow(answerId),
+    answering: async (userId, answerId) => (await librarian(userId)).writes(answerId),
     draft: async (userId, pitchId) => {
       const result = await (await librarian(userId)).draft(userId, pitchId);
       if ("refused" in result) throw new AgentBudgetRefused(result.refused);
@@ -125,5 +136,7 @@ export function agentRuntime(env: Pick<Env, "LIBRARIAN" | "DB" | "ENVIRONMENT">)
 
 /** Fair use makes this agent work wait now: its message is what the member is told. */
 export class AgentBudgetRefused extends Error {}
+/** An outside assistant's question has no answer: its run failed, or it was never asked. */
+export class NotAnswered extends Error {}
 /** The Publicist's run ended without a draft. */
 export class DraftNotWritten extends Error {}

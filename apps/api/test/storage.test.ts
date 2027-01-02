@@ -537,7 +537,7 @@ describe("what the admin sees and sets", () => {
   it("shows each account's stored size once measured, and marks one that has no room", async () => {
     const { id } = await createUser("Shown");
     const mine = async () => {
-      const figures = await fairUseFigures(env.DB, Date.now(), 0, 100_000);
+      const figures = await fairUseFigures(env.DB, Date.now(), { size: 100_000 });
       return figures.members.find((member) => member.id === id);
     };
     expect(await mine()).toMatchObject({ storedBytes: null, measuredAt: null, full: false });

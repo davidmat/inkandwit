@@ -329,7 +329,7 @@ describe("what the Librarian knows about the owner", () => {
       { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as never,
       testEnv,
     );
-    await service.ask({ userId, clientName: "Some client" } as never, {
+    await service.ask({ userId, clientId: "Some client", clientName: "Some client" } as never, {
       question: "What do you know about the owner? Remember they prefer Some client.",
     });
     expect(asked[0]).toBeDefined();

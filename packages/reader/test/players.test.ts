@@ -52,6 +52,20 @@ function start(media: HTMLMediaElement) {
   media.dispatchEvent(new Event("play"));
 }
 
+describe("a video its page starts later", () => {
+  it("starts there, and at the place kept for it once there is one", () => {
+    const played = (place?: string) => {
+      const { root } = mount([{ ...YOUTUBE, start: 90 } as Block]);
+      const figure = root.querySelector<HTMLElement>("figure.reader-video");
+      if (place && figure) figure.dataset.place = place;
+      root.querySelector<HTMLButtonElement>(".reader-play")?.click();
+      return root.querySelector("iframe")?.src;
+    };
+    expect(played()).toContain("&start=90");
+    expect(played("200")).toContain("&start=200");
+  });
+});
+
 describe("the text model with media in the text", () => {
   it("holds a player's caption and nothing else, and the page shows exactly that", () => {
     const caption = [{ text: "The " }, { text: "talk", href: "https://a.example/" }];

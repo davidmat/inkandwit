@@ -1,0 +1,44 @@
+{
+  "page": "https://newsroom.halden.example/releases",
+  "lang": "en",
+  "kind": "newsroom",
+  "recipe": {
+    "entry": "article.release",
+    "link": ".release-title a",
+    "title": null,
+    "date": ".release-date",
+    "summary": ".release-summary"
+  },
+  "entries": [
+    {
+      "url": "https://newsroom.halden.example/releases/2026/halden-opens-lisbon-office",
+      "title": "Halden opens an office in Lisbon",
+      "published": 1797552000000
+    },
+    {
+      "url": "https://newsroom.halden.example/releases/2026/third-quarter-results",
+      "title": "Halden reports results for the third quarter",
+      "published": 1796169600000
+    },
+    {
+      "url": "https://newsroom.halden.example/releases/2026/recycled-packaging",
+      "title": "All Halden packaging is now made of recycled paper",
+      "published": 1795046400000
+    },
+    {
+      "url": "https://newsroom.halden.example/releases/2026/board-appointment",
+      "title": "Two new members join the board",
+      "published": 1793836800000
+    },
+    {
+      "url": "https://newsroom.halden.example/releases/2026/rail-partnership",
+      "title": "Halden and three railways agree on shared depots",
+      "published": 1792627200000
+    },
+    {
+      "url": "https://newsroom.halden.example/releases/2026/apprentices",
+      "title": "A record year for apprentices",
+      "published": 1791417600000
+    }
+  ]
+}

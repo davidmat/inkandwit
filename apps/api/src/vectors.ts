@@ -1,6 +1,7 @@
 /**
  * Vectors in Vectorize (docs/architecture.md, "Search": vector entries are namespaced per user).
- * Each vector's ID is `<kind>:<id>` so one index holds items, highlights, notes and pages.
+ * Each vector's ID is `<kind>:<id>` so one index holds items, highlights, notes and pages. The
+ * passages of long texts are beside them in a namespace of their own (`passages.ts`).
  */
 
 /** `concept_page` names vectors written before milestone 12; they are pages now. */
@@ -62,6 +63,25 @@ export async function queryVectors(
     const parsed = parseVectorId(match.id);
     return parsed ? [{ ...parsed, score: match.score }] : [];
   });
+}
+
+/**
+ * The pages nearest in meaning to an item, best first: with the vector the item already has, so no
+ * model is asked. None while it has no vector yet.
+ */
+export async function pagesNear(
+  index: VectorizeIndex,
+  userId: string,
+  itemId: string,
+  minSimilarity: number,
+): Promise<string[]> {
+  const [vector] = await index.getByIds([vectorId("item", itemId)]);
+  // A member's vectors are their namespace: an id is never enough to read one.
+  if (!vector || (vector.namespace ?? "") !== userId) return [];
+  const near = await queryVectors(index, userId, [...vector.values], 100);
+  return near
+    .filter((m) => (m.kind === "page" || m.kind === "concept_page") && m.score >= minSimilarity)
+    .map((m) => m.id);
 }
 
 /** The text a page is embedded from: its title, summary and the start of its body, without marks. */

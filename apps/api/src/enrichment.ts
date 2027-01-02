@@ -44,6 +44,7 @@ import { foldTags, handMade, type Membership, NO_NEIGHBOURS, neighbours } from "
 import { Library } from "./library";
 import { visualIndexText } from "./media";
 import { accountOpenIn } from "./members";
+import { passagesOfEnriched } from "./passages";
 import { indexStatements, MAX_BODY } from "./search";
 import { onceFor } from "./shared-work";
 import { newId, now, sha256Hex } from "./util";
@@ -165,6 +166,8 @@ export async function enrichItem(
     );
   if (!gist) {
     await withoutSummary(db, vectors, library, models, item, input, embed);
+    // A text this short has no passages: this takes away those of a longer one it had before.
+    await passagesOfEnriched(db, vectors, models, userId, itemId, input.text);
     return;
   }
 
@@ -232,7 +235,7 @@ export async function enrichItem(
         topicsKnown: born && attempt < WRITE_TRIES ? known.length : null,
         extra,
       });
-      return;
+      break;
     } catch (error) {
       if (attempt >= WRITE_TRIES || !(nameTaken(error) || topicsChanged(error))) throw error;
       if (!born) continue;
@@ -250,6 +253,8 @@ export async function enrichItem(
       known = latest;
     }
   }
+  // Last: the item is enriched without them, and they are the one part that can take a while.
+  await passagesOfEnriched(db, vectors, models, userId, itemId, input.text);
 }
 
 /**
@@ -888,7 +893,10 @@ export async function itemEnrichment(
       .all<Tag>(),
     db
       .prepare(
-        `SELECT t.id, t.name, t.description FROM item_topics it JOIN topics t ON t.id = it.topic_id
+        `SELECT t.id, t.name, t.description, p.id AS pageId
+         FROM item_topics it JOIN topics t ON t.id = it.topic_id
+         LEFT JOIN pages p ON p.user_id = it.user_id AND p.topic_id = it.topic_id
+           AND p.deleted_at IS NULL AND p.status = 'active'
          WHERE it.user_id = ? AND it.item_id = ? AND it.deleted_at IS NULL ORDER BY t.name`,
       )
       .bind(userId, itemId)

@@ -22,19 +22,37 @@ export class StandInFeeds implements FeedsApi {
   kept = new Map<string, ManagedFeedDetail>();
   calls: unknown[][] = [];
 
+  /** A feed the next look at the ailing ones names, and how many it counts. */
+  sick: { failing: number; repair: string | null } = { failing: 0, repair: null };
+
+  async known(address: string) {
+    const feed = [...this.kept.values()].find((f) => f.pageUrl === address);
+    if (feed?.state === "paused") return { problem: "paused" as const };
+    return feed && !feed.problem ? { feed: made(feed) } : null;
+  }
+  async ailing() {
+    return this.sick;
+  }
   async open(address: string): Promise<OpenedPage> {
     this.calls.push(["open", address]);
-    for (const feed of this.kept.values())
-      if (feed.pageUrl === address) return { feed: made(feed) };
-    return this.#read(address);
+    const known = await this.known(address);
+    if (known) return known;
+    const opened = this.#read(address);
+    const old = [...this.kept.values()].find((f) => f.pageUrl === address);
+    return old && "page" in opened ? { ...opened, repairs: old.id } : opened;
   }
   async make(input: {
     pageUrl: string;
     title: string;
     recipe: FeedRecipe;
     entries: FeedPageEntry[];
+    repairs?: string;
   }): Promise<MadeFeed> {
     this.calls.push(["make", input]);
+    const old = input.repairs
+      ? this.#set(input.repairs, { recipe: input.recipe, problem: null, failingSince: null })
+      : null;
+    if (old) return made(old);
     const id = `feed-${this.kept.size + 1}`;
     const feed: ManagedFeedDetail = {
       id,

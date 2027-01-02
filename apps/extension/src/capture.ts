@@ -46,9 +46,14 @@ export async function captureXThread(url: string, settleMs = 350): Promise<strin
   return thread.length ? renderXCapture(thread, url) : null;
 }
 
-export async function capturePage(exclude: Element | null): Promise<string | null> {
+/** `reading` is called when the page has to be scrolled through to be read. */
+export async function capturePage(
+  exclude: Element | null,
+  reading: () => void = () => {},
+): Promise<string | null> {
   const url = location.href;
   if (xPost(new URL(url))) {
+    reading();
     const thread = await captureXThread(url);
     if (thread) return thread;
   }

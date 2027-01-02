@@ -1,21 +1,43 @@
 # Ink & Wit docs
 
-Read widely. Think for yourself. Ink & Wit is a personal library for everything the owner wants to come back to: articles, videos, tweets, PDFs, repos and tools. It has a reader, highlights, and two agent roles, the Librarian and the Publicist, that maintain the library and encourage writing from it. The app is at [members.inkandwit.app](https://members.inkandwit.app), and membership is by invitation.
+Ink & Wit is a personal library for everything you mean to come back to: articles, videos, podcasts, posts, PDFs, repos and tools. You read and highlight in it, and the Librarian writes up what you read, with a source for every sentence. Anybody can [make an account](https://members.inkandwit.app/sign-up) while new accounts are open, or [ask for an invitation](https://inkandwit.app/#invitation).
 
-These pages are the `docs/` folder of [davidmat/inkandwit](https://github.com/davidmat/inkandwit), rebuilt on every merge to `main`.
+## Using Ink & Wit
 
-## How these docs are organised
+Start with **[Getting started](getting-started.md)**: signing in, installing the app, and saving from every device you use.
 
-There are two kinds of page (decision 631). **Guides** are written to you and walk through a task in steps: setting up, connecting an assistant, inviting someone, or a one-off migration. **Reference** pages describe the app as it is on `main`, and say so where something is planned and not yet built. When a guide and a reference page disagree, the reference page is right and the guide is out of date.
-
-### Guides
-
-| Page | What it is for |
+| Guide | What it is for |
 |---|---|
-| [Getting started](getting-started.md) | Signing in, installing the app, and saving from Chrome, Android and the iPhone |
-| [Link or extension](link-or-extension.md) | Which pages are fine saved as a link, which need the Chrome extension (X, paywalls, sign-ins), and what each looks like saved |
-| [Connect an assistant](assistants.md) | The Ink & Wit connector for Claude and ChatGPT, and the Agent Skill that goes with it |
-| [Accounts, invites and passkeys](accounts.md) | Inviting someone, a member's invitations and the limits, requests for an invitation from the landing page, the account's e-mail address, limits on calls, fair use (what each member may use, and what a member sees of it), the ways to sign in and signing in with Google, the first account of an environment, adding a passkey, pausing or removing a member, deleting your own account, and what deletion removes |
+| [The Chrome extension](extension.md) | Saving a page as you see it, highlighting where you read, and what a "!" on the button means |
+| [Link or extension](link-or-extension.md) | Which pages are fine saved as a link, and which need the extension (paywalls, sign-ins) |
+| [The iPhone app](iphone-app.md) | Saving from other apps, reading without a connection, notifications |
+| [Highlights, Collections and writing](highlights.md) | Marking what matters, keeping pictures and moments, grouping things, and the Writing desk |
+| [Feeds](feeds.md) | Following sites, also one without a feed, and podcasts |
+| [The Librarian](librarian.md) | Chat, the Bulletin, what it does by itself and how to undo it |
+| [The Encyclopedia](encyclopedia.md) | The pages written from your reading, where each sentence comes from, and how to steer them |
+| [The keyboard](keyboard.md) | Every key, in the Library, in Feeds and in Chrome |
+| [Connect an assistant](assistants.md) | Using your library from Claude and ChatGPT |
+| [Your data](your-data.md) | Offline copies, downloading everything, and deleting your account |
+| [Accounts, invites and passkeys](accounts.md) | The ways to sign in, inviting someone, and what the admin sets for everybody |
+
+Something not working? [Support](https://inkandwit.app/support) answers the commonest troubles.
+
+## How it is built
+
+The rest of this site is for who builds Ink & Wit, or wants to know how it works. These pages are the `docs/` folder of [davidmat/inkandwit](https://github.com/davidmat/inkandwit), rebuilt on every merge to `main`. They describe the app as it is on `main`, and say so where something is planned. When a guide and one of these pages disagree, the guide is out of date (decision 631).
+
+### What is built today
+
+| Part | What it is | Where it stands |
+|---|---|---|
+| The web app | The whole library, at `members.inkandwit.app`; it installs, and reads without a connection | In use |
+| [The iPhone app](apple-app.md) | The same library on the phone, in Swift | In TestFlight, on its way to the [App Store](app-store.md). A Mac app comes after it |
+| [The Chrome extension](chrome-web-store.md) | Saving and highlighting on the page itself | In the Chrome Web Store |
+| [The connector](assistants.md) | The library for Claude, ChatGPT and other assistants | In use |
+| [The admin portal](admin-portal.md) | Accounts, invitations, health, figures and settings | In use |
+| [The landing page](brand.md#landing-page) | `inkandwit.app`, with the terms, the privacy policy and support | In use |
+
+What is being worked on is in the [roadmap](roadmap.md), and each milestone's scope in its [GitHub issue](https://github.com/davidmat/inkandwit/issues?q=label%3Aroadmap).
 
 ### Migration guides
 
@@ -23,7 +45,7 @@ One-off changes, written as numbered steps with the owner's steps marked. A fini
 
 | Page | What it is for |
 |---|---|
-| [Moving to inkandwit.app](inkandwit-move.md) | Moving the app, staging included, to its own domain and renaming the repository (in progress: the owner's steps from 11 on) |
+| [Moving to inkandwit.app](inkandwit-move.md) | How the app, staging included, moved to its own domain and the repository got its name (done, but for some of the owner's own steps, which are still to be confirmed) |
 
 ### Product
 
@@ -51,7 +73,7 @@ The analysis and specification of an epic, written before it was built, with an 
 |---|---|
 | [Architecture](architecture.md) | Services, data flow, platform choices, the API contract, models, the agent roles, MCP and WebMCP |
 | [Scaling](scaling.md) | An analysis, built for its first stage only: what 10, 100, 1,000, 100,000 and a million members need, with measurements, limits and the order of work |
-| [A library in its member's own store](member-stores.md) | A design, not yet built: each library in a store of its own, what is done once for everybody and what never is, how members are moved, and the order of work |
+| [A library in its member's own store](member-stores.md) | Each library in a store of its own, what is done once for everybody and what never is, and how members are moved (built; the old tables are still to be taken away) |
 | [Data model](data-model.md) | Entities and relationships |
 | [Admin portal](admin-portal.md) | The admin's own site: what it holds, how an admin signs in, what guards it, and its audit log |
 | [The iPhone app](apple-app.md) | What it does so far, how it signs in, how it is made, and how it is built and tested |
@@ -84,9 +106,3 @@ The analysis and specification of an epic, written before it was built, with an 
 |---|---|
 | [Roadmap](roadmap.md) | The rules and order of the milestones; each milestone is a GitHub issue |
 | [Decisions](decisions.md) | Every settled decision, its reason and the alternative considered |
-
-## What is built today
-
-Milestones 1 to 17 are built: saving, the reader and highlights, the Chrome extension, enrichment and search, media and documents, Feeds, the Librarian, the Publicist, the MCP server, the Library shelves with the generated API client, the Encyclopedia, Chat with Bulletin cards, media captures, the redesign of every screen, the first acceptance round, and the AI optimisation round with WebMCP. So are the model test bench, the feed reader, the landing page at [inkandwit.app](https://inkandwit.app), and the modern web standards epic (installing, offline, sharing and push), which stays open for one check of push on the owner's iPhone.
-
-The web app was accepted for one user on 19/12/2026, and milestone 19, multi-user, opened it to invited members: it was closed on 25/12/2026. GDPR compliance (20) is current, with hardening (21) and scaling (22) started beside it; the [iPhone app](apple-app.md) is being built beside them, and the Mac app follows it. The [roadmap](roadmap.md) has the order, and each milestone's scope and acceptance criteria are in its [GitHub issue](https://github.com/davidmat/inkandwit/issues?q=label%3Aroadmap).

@@ -5,6 +5,7 @@
  * browsers install by hand: "This device" says how in one line.
  */
 import { useEffect, useState } from "react";
+import { askToKeep } from "./offline";
 
 interface InstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -69,7 +70,11 @@ function current(): InstallState {
         const { outcome } = await event.userChoice;
         // The event can be used once; Chrome fires a new one if the owner declined.
         deferred = null;
-        if (outcome === "accepted") installed = true;
+        if (outcome === "accepted") {
+          installed = true;
+          // Installing says that the app is here to stay, and so may what it keeps (#957).
+          void askToKeep();
+        }
         notify();
       },
     };

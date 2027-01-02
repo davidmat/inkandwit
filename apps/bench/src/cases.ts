@@ -56,7 +56,15 @@ export interface RepairCase {
 }
 
 export type RelateCase =
-  | { id: string; kind: "pair"; a: string; b: string; relation: string | null }
+  | {
+      id: string;
+      kind: "pair";
+      a: string;
+      b: string;
+      relation: string | null;
+      /** Other answers that are as right; null is no link. */
+      accepts?: (string | null)[];
+    }
   | { id: string; kind: "concept"; title: string; passages: string[] };
 
 export interface EmbedCase {
@@ -110,8 +118,10 @@ export interface RecipeCase {
   html: string;
   /** What the model is shown of it (`pageOutline`). */
   outline: string;
-  /** Entries of the site's own feed that the page lists. */
+  /** Entries of the site's own feed that the page lists; none when the page holds no list. */
   known: { url: string; title: string; published: number | null }[];
+  /** Whether `known` is all the page lists, with the dates it shows: a page written by hand. */
+  whole: boolean;
 }
 
 export interface CaseOf {

@@ -30,10 +30,10 @@ jobs:
         with:
           # Every branch, for the scan.
           fetch-depth: 0
+      - uses: pnpm/action-setup@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
-          # It would look for pnpm, which package.json names and nothing here needs.
           package-manager-cache: false
       # A pull request's own check reads main and that pull request (secret-scan.yml, decision 1539).
       # This run stays green whatever is found: the script writes it into the issue.
@@ -49,8 +49,12 @@ jobs:
             3) echo "found=yes" ;;
             *) echo "::warning::The branches could not be scanned for secrets" >&2 ;;
           esac >> "$GITHUB_OUTPUT"
-      # The script needs no package, so nothing is installed.
+      # The script needs no package, so nothing is installed: the audit reads the lockfile alone. It
+      # ends with an error when it finds something, and the script reads what it found.
+      - name: Ask which packages have a known vulnerability
+        run: pnpm audit --prod --json > "$RUNNER_TEMP/audit.json" || true
       - run: node scripts/watch.ts
         env:
+          AUDIT: ${{ runner.temp }}/audit.json
           GITHUB_TOKEN: ${{ github.token }}
           SECRETS_FOUND: ${{ steps.scan.outputs.found }}

@@ -208,7 +208,7 @@ describe("what a stranger wrote, in a prompt (decision 1844)", () => {
     const asked = [
       gistMessages(item),
       whyMessages(item, { summary: attack, keyPoints: [attack] }, { near: [attack] }),
-      explainMessages(source, [{ pair: 1, relation: "supports", target }]),
+      explainMessages(source, [{ pair: 1, relation: "supports", target }], relations),
     ].map((messages) => [messages[0]?.content ?? "", messages[1]?.content ?? ""] as const);
     const states = [
       enrichmentQuestions(item, { ...GIST, tags: [] }, [], { topics: [] }).state,

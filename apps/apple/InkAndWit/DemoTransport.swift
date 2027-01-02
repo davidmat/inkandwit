@@ -8,6 +8,8 @@
         private var answers: [String: Data]
         private let files: [String: String]
         private var made = 0
+        /// What was put in a Collection since the library was last read, which the next reading names.
+        private var filed: [CollectionItem] = []
 
         static func asked() -> DemoTransport? {
             UserDefaults.standard.bool(forKey: "demo") ? DemoTransport() : nil
@@ -43,6 +45,8 @@
             page.texts = []
             page.highlights = []
             page.notes = []
+            page.collections = []
+            page.collectionItems = []
             page.sources = []
             page.entries = []
             answers["/sync"] = json(page)
@@ -125,8 +129,6 @@
             case ("POST", "chat", "chat"): return say(body?["body"] as? String ?? "")
             case ("POST", "chat", "page"): return savePage(of: parts[1])
             case ("POST", "pages", "comments"): return comment(on: parts[1], body ?? [:])
-            case ("PUT", "items", "collections"):
-                return (request.httpBody ?? Data(), 200)
             case ("PATCH", "drafts", _): return edit(draft: parts[1], body ?? [:])
             case ("POST", "drafts", "drafts"): return (json(start(body ?? [:])), 201)
             case ("POST", "pitches", "draft"):
@@ -147,6 +149,13 @@
                     list.drafts.removeAll { $0.id == parts[1] }
                     answers["/drafts"] = json(list)
                 }
+                return (Data(), 204)
+            case ("POST", "collections", "items"):
+                filed.append(
+                    CollectionItem(
+                        id: UUID().uuidString, collectionId: parts[1],
+                        itemId: body?["itemId"] as? String ?? "",
+                        createdAt: Date.now.timeIntervalSince1970 * 1000))
                 return (Data(), 204)
             case ("POST", "collections", "collections"), ("PATCH", "collections", _),
                 ("DELETE", "collections", _) where parts.count == 2:
@@ -169,7 +178,14 @@
             // Which version of an entry's text was asked for.
             if let query = url.query(), let data = answers["\(path)?\(query)"] { return (data, 200) }
             // The whole library the first time, and after that nothing changed elsewhere.
-            if path == "/sync", url.query() != nil { return (Data(Self.nothingNew.utf8), 200) }
+            if path == "/sync", url.query() != nil {
+                let nothing = Data(Self.nothingNew.utf8)
+                guard !filed.isEmpty, var news = try? JSONDecoder().decode(SyncPage.self, from: nothing)
+                else { return (nothing, 200) }
+                news.collectionItems = filed
+                filed = []
+                return (json(news), 200)
+            }
             if let file = files[path].flatMap({ Data(base64Encoded: $0) }) { return (file, 200) }
             if let data = answers[path] ?? answers["/\(parts[0])/*/\(parts.last ?? "")"]
             {
@@ -205,7 +221,7 @@
         }
 
         private static let nothingNew =
-            #"{"items":[],"texts":[],"highlights":[],"notes":[],"sources":[],"entries":[],"gone":[],"first":false,"last":false,"cursor":"demo","more":false}"#
+            #"{"items":[],"texts":[],"highlights":[],"notes":[],"collections":[],"collectionItems":[],"sources":[],"entries":[],"gone":[],"first":false,"last":false,"cursor":"demo","more":false}"#
 
         private func change(_ ids: [String], _ how: (inout Entry) -> Void) -> (Data, Int) {
             guard var page else { return (Data(), 404) }
@@ -391,11 +407,12 @@
             }
             let old = list.collections.first { $0.id == id }
             if id != nil, old == nil { return (Data(), 404) }
+            made += 1
             var one =
                 old
                 ?? ListedCollection(
-                    id: "made", name: "", notForPublication: false, createdAt: 1, updatedAt: 1,
-                    itemCount: 0)
+                    id: "made-\(made)", name: "", notForPublication: false,
+                    createdAt: Date.now.timeIntervalSince1970 * 1000, updatedAt: 1, itemCount: 0)
             one.name = body["name"] as? String ?? one.name
             one.notForPublication = body["notForPublication"] as? Bool ?? one.notForPublication
             list.collections.removeAll { $0.id == one.id }

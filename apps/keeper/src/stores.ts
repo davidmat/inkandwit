@@ -162,14 +162,18 @@ export async function isOwn(db: D1Database, member: string): Promise<boolean> {
   );
 }
 
-/** Which of these members have their library in a store of its own now. */
-export async function ownAmong(db: D1Database, members: string[]): Promise<Set<string>> {
-  if (!members.length) return new Set();
+/** Those of these members whose account stays, with where the library of each is now. */
+export async function membersAmong(
+  db: D1Database,
+  members: string[],
+): Promise<{ id: string; store: string }[]> {
+  if (!members.length) return [];
   const { results } = await db
     .prepare(
-      "SELECT u.id FROM json_each(?) j CROSS JOIN users u ON u.id = j.value WHERE u.store = 'own'",
+      `SELECT u.id, u.store FROM json_each(?) j CROSS JOIN users u ON u.id = j.value
+       WHERE u.removal_at IS NULL OR u.removal_at > ?`,
     )
-    .bind(JSON.stringify(members))
-    .all<{ id: string }>();
-  return new Set(results.map((row) => row.id));
+    .bind(JSON.stringify(members), Date.now())
+    .all<{ id: string; store: string }>();
+  return results;
 }

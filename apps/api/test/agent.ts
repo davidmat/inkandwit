@@ -29,6 +29,13 @@ agentHost.env = {
   },
 };
 
+/** Has the model answer this many requests with one sentence, for a test of what is around it. */
+export const answersPlainly = (times = 20) =>
+  faux.setResponses(Array.from({ length: times }, () => fauxAssistantMessage("Nothing yet.")));
+// The daily review looks for a feed where a member's saves come from. No test reads the web: one
+// that is about this puts its own look here.
+agentHost.findSources = async () => [];
+
 /** One recorded model turn: tool calls, or a final answer. */
 export type RecordedTurn =
   | { tools: { name: string; arguments: Record<string, unknown> }[] }

@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import type { SourceIo } from "../src";
+import { type SourceIo, withScheme } from "../src";
 import { feedConnector } from "../src/feed/connector";
 import { MAX_FOUND, MAX_READS } from "../src/feed/discover";
 import { hostFeeds, youTubePageFeed } from "../src/feed/hosts";
@@ -205,10 +205,10 @@ describe("discovery", () => {
     });
     expect(asked.some((a) => a.includes("169.254"))).toBe(false);
     expect((await discover("https://refuses.example.org/")).problem).toBe(
-      "The site refused to show this page (403).",
+      "The site refused to show this page.",
     );
     expect((await discover("https://gone.example.org/x")).problem).toBe(
-      "There is no page at this address (404).",
+      "There is no page at this address.",
     );
     // A page that was read and names nothing is no problem: there is only nothing to offer.
     expect(await discover("https://quiet.example.org/")).toEqual({ found: [], problem: null });
@@ -261,6 +261,81 @@ describe("discovery", () => {
     expect(found[0]?.detail).toBe("JSON Feed");
     expect(found[0]?.latest.length).toBeGreaterThan(0);
     for (const entry of found[0]?.latest ?? []) expect(entry.title).toMatch(/\S/);
+  });
+});
+
+describe("feeds named in an unusual way (#1170)", () => {
+  const SITE = "https://site.example.org/";
+  const FEED = rss("Posts", SITE, 3);
+  const recognise = (html: string) =>
+    feedConnector.recognise?.(`${SITE}post/`, {
+      now: 0,
+      fetch: async () => new Response(html, { headers: { "Content-Type": "text/html" } }),
+    });
+
+  it.each([
+    ["typed as plain XML", '<link rel="alternate" type="text/xml" title="RSS" href="/posts.xml">'],
+    ["with no type", '<link rel="alternate" title="RSS feed" href="/posts.xml">'],
+    ["by rel=feed", '<link rel="feed" type="application/xml" href="/posts.xml">'],
+    ["under the page's base", `<base href="/static/">${named("../posts.xml")}`],
+  ])("finds one %s", async (_what, head) => {
+    const { discover } = web({ [SITE]: page("", head), [`${SITE}posts.xml`]: FEED });
+    expect(addresses((await discover(SITE)).found)).toEqual([`${SITE}posts.xml`]);
+  });
+
+  it("takes no JSON document for a feed, and no comments for the site", async () => {
+    const data = '<link rel="alternate" type="application/json" title="Metadata" href="/api/a">';
+    expect(await recognise(page("", data))).toBeNull();
+    const json = '<link rel="alternate" type="application/json" title="JSON Feed" href="/f.json">';
+    expect(await recognise(page("", json))).toMatchObject({
+      settings: { address: `${SITE}f.json` },
+    });
+    const comments =
+      '<link rel="alternate" type="application/rss+xml" title="A post Comments Feed" href="/post/feed/">';
+    expect(await recognise(page("", comments))).toBeNull();
+    expect(await recognise(page("", comments + named("/feed/")))).toMatchObject({
+      settings: { address: `${SITE}feed/` },
+    });
+  });
+});
+
+describe("what is offered (#1175)", () => {
+  const SITE = "https://site.example.org/";
+
+  it("puts a feed with nothing in it after the others", async () => {
+    const { discover } = web({
+      [SITE]: page("", named("/releases.xml") + named("/commits.xml")),
+      [`${SITE}releases.xml`]: rss("Releases", SITE, 0),
+      [`${SITE}commits.xml`]: rss("Commits", SITE, 2),
+    });
+    expect((await discover(SITE)).found.map((f) => f.title)).toEqual(["Commits", "Releases"]);
+  });
+
+  it("keeps the address that lasts: the one asked, or where it moved for good", async () => {
+    const signed = "https://cdn.example.net/f.xml?sig=abc";
+    const { discover } = web({
+      [`${SITE}feed`]: { status: 302, location: signed },
+      [signed]: rss("Posts", SITE),
+      "http://site.example.org/rss/": { status: 301, location: `${SITE}rss/` },
+      [`${SITE}rss/`]: rss("News", SITE),
+      [SITE]: page("", named("http://site.example.org/rss/")),
+    });
+    expect(addresses((await discover(`${SITE}feed`)).found)).toEqual([`${SITE}feed`]);
+    for (const from of [SITE, `${SITE}rss/`, "http://site.example.org/rss/"])
+      expect(addresses((await discover(from)).found), from).toEqual([`${SITE}rss/`]);
+  });
+
+  it("says that Spotify names no feed, and asks it nothing", async () => {
+    const { asked, discover } = web({});
+    expect((await discover("https://open.spotify.com/show/abc")).problem).toContain("Spotify");
+    expect(asked).toEqual([]);
+  });
+
+  it("reads an address with a port, and one a browser's feed link gives", () => {
+    expect(withScheme("example.com:8080/feed")).toBe("https://example.com:8080/feed");
+    expect(withScheme("feed://example.com/rss")).toBe("https://example.com/rss");
+    expect(withScheme("feed:https://example.com/rss")).toBe("https://example.com/rss");
+    expect(withScheme("mailto:a@example.com")).toBe("mailto:a@example.com");
   });
 });
 

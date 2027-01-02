@@ -9,13 +9,13 @@ struct KeepButton: View {
         if item.type == .audio, item.status == .ready {
             switch app.library.recordings.states[item.id] {
             case nil:
-                Button("Keep on this iPhone", systemImage: "arrow.down.circle") { keep() }
+                Button("Keep on this \(ThisDevice.name)", systemImage: "arrow.down.circle") { keep() }
             case .coming:
                 Button("Stop the download", systemImage: "stop.circle") {
                     app.library.recordings.remove(item.id)
                 }
             case .kept:
-                Button("Remove from this iPhone", systemImage: "iphone.slash") {
+                Button("Remove from this \(ThisDevice.name)", systemImage: ThisDevice.isPad ? "minus.circle" : "iphone.slash") {
                     app.library.recordings.remove(item.id)
                 }
             }
@@ -28,6 +28,24 @@ struct KeepButton: View {
         }
         Task {
             do { try await app.library.keepRecording(item) } catch { app.say(error) }
+        }
+    }
+}
+
+extension Item {
+    /// The same three, for a key.
+    func keeping(_ app: AppModel) -> Keys.Act? {
+        guard type == .audio, status == .ready else { return nil }
+        let recordings = app.library.recordings
+        let words: String? =
+            switch recordings.states[id] {
+            case nil: nil
+            case .coming: "Stop the Download"
+            case .kept: "Remove from This \(ThisDevice.name)"
+            }
+        return Keys.Act(words: words) {
+            if words != nil { return recordings.remove(id) }
+            Task { do { try await app.library.keepRecording(self) } catch { app.say(error) } }
         }
     }
 }
@@ -55,7 +73,7 @@ struct KeptSign: View {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.meta)
                     .foregroundStyle(Ink.inkMuted)
-                    .accessibilityLabel("On this iPhone")
+                    .accessibilityLabel("On this \(ThisDevice.name)")
             }
         }
     }

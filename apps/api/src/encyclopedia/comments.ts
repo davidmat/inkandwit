@@ -16,6 +16,7 @@ import type {
   PageComment,
 } from "@library/schema";
 import { changeRow } from "../changes";
+import { dayStart } from "../fair-use";
 import { newId, now } from "../util";
 
 interface CommentRow {
@@ -30,12 +31,29 @@ interface CommentRow {
   author: "owner" | "assistant";
   origin: string | null;
   state: CommentState;
+  tried_at: number | null;
+  tries: number;
+  rested_at: number | null;
   created_at: number;
   updated_at: number;
 }
 
 const COLUMNS =
-  "id, page_id, kind, mark, quote, prefix, suffix, body, author, origin, state, created_at, updated_at";
+  "id, page_id, kind, mark, quote, prefix, suffix, body, author, origin, state, tried_at, tries, rested_at, created_at, updated_at";
+
+/** A comment nobody answered is asked about again after this long. */
+export const ASK_AGAIN_MS = 3600_000;
+/** While fair use holds the Librarian back, once a day is enough to see whether it does still. */
+export const REST_MS = 24 * 3600_000;
+/** How often the Librarian is asked about one comment before its thread says it did not manage. */
+export const MAX_TRIES = 3;
+/** A run asked for less than this ago may still be writing its answer. */
+const ANSWERING_MS = 15 * 60_000;
+
+/** SQL: when a comment that waits is to be asked about again. */
+export const askAgainAt = (alias: string) =>
+  `CASE WHEN COALESCE(${alias}.rested_at, 0) > COALESCE(${alias}.tried_at, 0) THEN ${alias}.rested_at + ${REST_MS}
+     ELSE COALESCE(${alias}.tried_at, ${alias}.updated_at) + ${ASK_AGAIN_MS} END`;
 
 export interface NewComment {
   kind: CommentKind;
@@ -43,6 +61,14 @@ export interface NewComment {
   body: string;
   passage?: { quote: string; prefix: string; suffix: string } | undefined;
 }
+
+/**
+ * What outside assistants may comment in a day, all of them together (decision 1816): each comment
+ * is a run the owner pays for. The owner's own are not counted.
+ */
+export const ASSISTANT_COMMENTS_A_DAY = 40;
+/** An assistant's comment past that number: nothing of it was written. */
+export class EnoughComments extends Error {}
 
 export class Comments {
   constructor(
@@ -178,11 +204,17 @@ export class Comments {
     const at = now();
     const id = newId();
     const mark = input.kind === "mark" ? (input.mark ?? "key") : null;
-    await this.db.batch([
+    const writes = this.db.batch([
       this.db
         .prepare(
+          // An assistant's comments are counted in the statement that stores one (decision 1816).
+          // Past the day's number the row has no state, which the table refuses, and with it all
+          // the batch would write.
           `INSERT INTO page_comments (id, user_id, page_id, kind, mark, quote, prefix, suffix, body, author, origin, state, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
+             CASE WHEN ?10 = 'owner' OR (SELECT COUNT(*) FROM page_comments
+               WHERE user_id = ?2 AND author = 'assistant' AND created_at >= ?13) < ?14 THEN 'open' END,
+             ?12, ?12`,
         )
         .bind(
           id,
@@ -197,7 +229,8 @@ export class Comments {
           author,
           origin ? JSON.stringify(origin) : null,
           at,
-          at,
+          dayStart(at),
+          ASSISTANT_COMMENTS_A_DAY,
         ),
       this.message(id, author, input.body, null, at),
       changeRow(this.db, this.userId, "page_comment", id, {
@@ -213,6 +246,13 @@ export class Comments {
       }),
       ...(extra?.(id, at) ?? []),
     ]);
+    try {
+      await writes;
+    } catch (error) {
+      if (/NOT NULL constraint failed: page_comments\.state/.test(String(error)))
+        throw new EnoughComments();
+      throw error;
+    }
     return (await this.get(id)) as PageComment;
   }
 
@@ -261,24 +301,68 @@ export class Comments {
   private setState(commentId: string, state: CommentState, at: number): D1PreparedStatement[] {
     return [
       this.db
-        .prepare("UPDATE page_comments SET state = ?, updated_at = ? WHERE user_id = ? AND id = ?")
+        .prepare(
+          // New words, or an answer: what was tried before them no longer counts.
+          "UPDATE page_comments SET state = ?, updated_at = ?, tried_at = NULL, tries = 0, rested_at = NULL WHERE user_id = ? AND id = ?",
+        )
         .bind(state, at, this.userId, commentId),
       changeRow(this.db, this.userId, "page_comment", commentId, { state, updatedAt: at }),
     ];
   }
 
-  /** Open comments on any of these pages, oldest first (for the runs that answer them). */
-  async open(pageIds: string[]): Promise<CommentRow[]> {
-    if (!pageIds.length) return [];
+  /** The Librarian was asked about the comment at `at`. A try counted since then is not counted again. */
+  async tried(id: string, at = now()): Promise<void> {
+    await this.db
+      .prepare(
+        "UPDATE page_comments SET tried_at = ?, tries = tries + 1 WHERE user_id = ? AND id = ? AND COALESCE(tried_at, -1) < ?",
+      )
+      .bind(at, this.userId, id, at)
+      .run();
+  }
+
+  /** Fair use put the answer off, which is no failed try. */
+  async rested(id: string, at = now()): Promise<void> {
+    await this.db
+      .prepare("UPDATE page_comments SET rested_at = ? WHERE user_id = ? AND id = ?")
+      .bind(at, this.userId, id)
+      .run();
+  }
+
+  /** The comments to ask about again, the one that waits longest first (decision 1836). */
+  async due(at: number, limit = 5): Promise<{ id: string; tries: number }[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT ${COLUMNS} FROM page_comments WHERE user_id = ? AND deleted_at IS NULL AND state <> 'answered'
-           AND page_id IN (${pageIds.map(() => "?").join(", ")}) ORDER BY created_at LIMIT 20`,
+        `SELECT c.id, c.tries FROM page_comments c INDEXED BY page_comments_waiting
+         WHERE c.user_id = ? AND c.state <> 'answered' AND c.deleted_at IS NULL AND ${askAgainAt("c")} <= ?
+         ORDER BY c.updated_at LIMIT ?`,
       )
-      .bind(this.userId, ...pageIds)
-      .all<CommentRow>();
+      .bind(this.userId, at, limit)
+      .all<{ id: string; tries: number }>();
     return results;
   }
+
+  /**
+   * Closes a comment whose run ended without answering it, unless somebody wrote in the thread
+   * since the run began: those words have a run of their own.
+   */
+  async closeUnanswered(id: string, since: number, reply: string): Promise<void> {
+    const row = await this.row(id);
+    if (!row || row.state === "answered") return;
+    const newer = await this.db
+      .prepare(
+        "SELECT 1 FROM page_comment_messages WHERE user_id = ? AND comment_id = ? AND author <> 'librarian' AND created_at > ? LIMIT 1",
+      )
+      .bind(this.userId, id, since)
+      .first();
+    if (!newer) await this.answer(id, reply);
+  }
+}
+
+/** Why a comment still has no answer (decision 1836). */
+function waits(row: CommentRow, at: number): PageComment["waits"] {
+  if (row.state === "answered") return null;
+  if ((row.rested_at ?? 0) > (row.tried_at ?? 0)) return "resting";
+  return (row.tried_at ?? row.updated_at) > at - ANSWERING_MS ? "answering" : "again";
 }
 
 function toComment(
@@ -304,6 +388,7 @@ function toComment(
     author: row.author,
     origin: row.origin ? (JSON.parse(row.origin) as ActivityOrigin) : null,
     state: row.state,
+    waits: waits(row, now()),
     messages,
     moves,
     createdAt: row.created_at,

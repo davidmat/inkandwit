@@ -9,27 +9,36 @@ import {
   type ActivityAbout,
   type Card,
   type CardRef,
+  CHAT_MOST,
   type ChatMessage,
   type Citation,
+  UNDO_REFUSED,
   WEBMCP_AGENT_NAME,
 } from "@library/schema";
 import {
   type FormEvent,
   Fragment,
   useCallback,
+  useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { Account } from "./account";
+import { useAction } from "./action";
 import { type ActivityGroup, activityDays } from "./activity-days";
-import type { Api } from "./api";
+import { type Api, ApiError } from "./api";
 import { ChatText } from "./ChatText";
+import { keepUnsentWords, unsentWords } from "./chat-words";
 import { cardsChanged } from "./events";
+import { useGrowingField } from "./growing-field";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
 import { hostOf } from "./Library";
+import { notify } from "./notify";
+import { appendNew, usePages } from "./paging";
 import { useCardsSeen } from "./seen";
+import { NO_HOVER, useMedia } from "./use-media";
 import { dayHeading, Time, timeOfDay } from "./when";
 
 export const KIND_LABEL: Record<Card["kind"], string> = {
@@ -52,18 +61,12 @@ const ORIGIN_LABEL: Record<NonNullable<Card["acquisition"]>["origin"], string> =
   web_search: "Found on the web",
 };
 
-/** Runs an action and keeps its error for the page to show. */
-function useAction(): [string | null, (action: () => Promise<unknown>) => Promise<void>] {
-  const [error, setError] = useState<string | null>(null);
-  const run = useCallback(async (action: () => Promise<unknown>) => {
-    try {
-      setError(null);
-      await action();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-  return [error, run];
+/**
+ * What was pressed under a list that is there and did not work: said in a notice, in sight from
+ * wherever the page is scrolled to (#918, as decision 907 has it for the reader).
+ */
+function sayFailure(error: unknown) {
+  notify({ name: "librarian-failed", text: (error as Error).message, stays: true });
 }
 
 function refHref(ref: CardRef): string | null {
@@ -79,14 +82,22 @@ function refHref(ref: CardRef): string | null {
 /** A highlight quoted on a card is cut to this many characters until the owner asks for all of it. */
 const QUOTE_SHOWN = 220;
 
-/** A highlight a card quotes: a quotation, never a button-like chip (Bulletin round 2). */
-function Quote({ text }: { text: string }) {
+/**
+ * A passage a card quotes: a quotation, never a button-like chip (Bulletin round 2), with where it
+ * is from when the card sets two against each other.
+ */
+function Quote({ text, from }: { text: string; from?: { href: string | null; title: string } }) {
   const [whole, setWhole] = useState(false);
   const long = text.length > QUOTE_SHOWN;
   const shown = long && !whole ? `${text.slice(0, QUOTE_SHOWN).replace(/\s+\S*$/, "")}…` : text;
   return (
     <li>
       <blockquote>{shown}</blockquote>
+      {from ? (
+        <small className="card-quote-from">
+          {from.href ? <a href={from.href}>{from.title}</a> : from.title}
+        </small>
+      ) : null}
       {long ? (
         <button type="button" className="quiet-action" onClick={() => setWhole(!whole)}>
           {whole ? "Show less" : "Show the whole passage"}
@@ -112,6 +123,37 @@ const REF_KIND: Partial<Record<CardRef["type"], string>> = {
  * (acceptance round 1).
  */
 function Refs({ refs }: { refs: CardRef[] }) {
+  // A contradiction or a connection quotes each side, which is what the card is judged by: the
+  // two quotes stand under each other, each with its source (decision 1824).
+  const sides = refs.filter((ref) => ref.quote);
+  if (sides.length) return <Sides sides={sides} others={refs.filter((ref) => !ref.quote)} />;
+  return <About refs={refs} />;
+}
+
+function Sides({ sides, others }: { sides: CardRef[]; others: CardRef[] }) {
+  // What a quote names already is not named again.
+  const named = new Set(sides.map((ref) => ref.from?.itemId ?? ref.id));
+  return (
+    <>
+      <ul aria-label="What each says" className="card-quotes">
+        {sides.map((ref) => {
+          const title = ref.from?.title ?? (ref.type === "highlight" ? null : ref.label);
+          const href = ref.from ? refHref({ type: "item", id: ref.from.itemId }) : refHref(ref);
+          return (
+            <Quote
+              key={`${ref.type}:${ref.id}`}
+              text={ref.quote ?? ""}
+              {...(title ? { from: { href, title } } : {})}
+            />
+          );
+        })}
+      </ul>
+      <About refs={others.filter((ref) => ref.type !== "highlight" && !named.has(ref.id))} />
+    </>
+  );
+}
+
+function About({ refs }: { refs: CardRef[] }) {
   const fold = refs.some((ref) => ref.type === "item");
   const quotes = fold ? [] : refs.filter((ref) => ref.type === "highlight" && ref.label);
   const links = refs.filter(
@@ -171,21 +213,58 @@ export function CardView({
   const [note, setNote] = useState<string | null>(null);
   // A recall card keeps its answer, and the highlight it names, hidden until asked (decision 328).
   const [revealed, setRevealed] = useState(false);
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
+  const frame = useRef<HTMLElement>(null);
+  /** What came of a button, said to a screen reader: the button that was pressed is gone. */
+  const [said, setSaid] = useState("");
+  // The button whose action is on its way. The others wait for it, and a second press of it in
+  // the same moment, before it is drawn so, is no second request (#920).
+  const [busy, setBusy] = useState<string | null>(null);
+  const acting = useRef(false);
   const update = (next: Card) => {
     setShown(next);
     onChange?.(next);
     // A card that left the board is new no longer: the sidebar's count follows.
     cardsChanged();
+    const end = outcomeOf(next);
+    setSaid(`${KIND_LABEL[next.kind]}: ${end ? end.label : "Undone"}.`);
   };
+  async function press(key: string, action: () => Promise<void>) {
+    if (acting.current) return;
+    acting.current = true;
+    setBusy(key);
+    // The keyboard stays on the card, whose buttons go once it is answered.
+    const here = frame.current?.contains(document.activeElement) ?? false;
+    await run(action);
+    acting.current = false;
+    setBusy(null);
+    if (here) keepPlace.current = true;
+  }
+  const keepPlace = useRef(false);
+  useEffect(() => {
+    if (!keepPlace.current || busy !== null) return;
+    keepPlace.current = false;
+    const now = document.activeElement;
+    if (!now || now === document.body) frame.current?.focus({ preventScroll: true });
+  });
   const act = (key: string) =>
-    run(async () => {
-      const result = await api.actOnCard(shown.id, key);
-      update(result.card);
-      if (result.itemId) setNote(`/items/${encodeURIComponent(result.itemId)}`);
+    press(key, async () => {
+      try {
+        const result = await api.actOnCard(shown.id, key);
+        update(result.card);
+        if (result.itemId) setNote(`/items/${encodeURIComponent(result.itemId)}`);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 409) throw error;
+        // Answered meanwhile in another window or on the phone: the card says how it ended, and
+        // that is no failure. A refusal of any other kind is said.
+        const now = await api.card(shown.id).catch(() => null);
+        const undone = now?.lines.some((l) => l.undone && `undo:${l.activityId}` === key);
+        if (!now || (stands(now) && !undone)) throw error;
+        update(now);
+      }
     });
-  const dismiss = () => run(async () => update(await api.dismissCard(shown.id)));
-  const onBoard = shown.state === "new" || shown.state === "seen";
+  const dismiss = () => press("dismiss", async () => update(await api.dismissCard(shown.id)));
+  const onBoard = stands(shown);
   const lineActions = new Map(
     shown.actions.filter((a) => a.key.startsWith("undo:")).map((a) => [a.key.slice(5), a]),
   );
@@ -195,6 +274,8 @@ export function CardView({
   const informs = shown.actions.some((a) => a.key === "noted");
   return (
     <article
+      ref={frame}
+      tabIndex={-1}
       aria-label={KIND_LABEL[shown.kind]}
       className={
         newest && shown.state === "new" ? "card bulletin-card focal" : "card bulletin-card"
@@ -252,6 +333,8 @@ export function CardView({
                     type="button"
                     className="small"
                     aria-label={`Undo: ${line.summary}`}
+                    aria-busy={busy === undo.key || undefined}
+                    disabled={busy !== null}
                     onClick={() => void act(undo.key)}
                   >
                     Undo
@@ -274,7 +357,14 @@ export function CardView({
       {onBoard ? (
         <div className="row-actions">
           {hidden ? (
-            <button type="button" className="primary small" onClick={() => setRevealed(true)}>
+            <button
+              type="button"
+              className="primary small"
+              onClick={() => {
+                keepPlace.current = true;
+                setRevealed(true);
+              }}
+            >
               Show the answer
             </button>
           ) : null}
@@ -286,6 +376,8 @@ export function CardView({
                 type="button"
                 // A filled button decides something; Noted only says the card was read.
                 className={i === 0 && a.key !== "noted" ? "primary small" : "small"}
+                aria-busy={busy === a.key || undefined}
+                disabled={busy !== null}
                 onClick={() => void act(a.key)}
               >
                 {a.label}
@@ -299,7 +391,13 @@ export function CardView({
                 </a>
               )}
               {informs ? null : (
-                <button type="button" className="quiet-action" onClick={() => void dismiss()}>
+                <button
+                  type="button"
+                  className="quiet-action"
+                  aria-busy={busy === "dismiss" || undefined}
+                  disabled={busy !== null}
+                  onClick={() => void dismiss()}
+                >
                   Dismiss
                 </button>
               )}
@@ -314,9 +412,15 @@ export function CardView({
         </p>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
+      <p className="visually-hidden" role="status">
+        {said}
+      </p>
     </article>
   );
 }
+
+/** Whether a card still waits on the board. */
+const stands = (card: Card) => card.state === "new" || card.state === "seen";
 
 type Tone = "yes" | "no" | "noted" | "set-aside";
 const OUTCOME_MARK: Record<Tone, string> = { yes: "✓", no: "✕", noted: "•", "set-aside": "–" };
@@ -328,6 +432,7 @@ const OUTCOMES: Record<string, [Tone, string]> = {
   add: ["yes", "Added to the Collection"],
   keep: ["yes", "Kept"],
   noted: ["noted", "Noted"],
+  not_useful: ["set-aside", "Not useful"],
   remembered: ["yes", "Remembered"],
   forgot: ["no", "Forgotten"],
 };
@@ -470,7 +575,7 @@ function BulletinCards({ api, history }: { api: Api; history: boolean }) {
   );
   useCardsSeen(api, board, fresh);
   const [next, setNext] = useState<string | null>(null);
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   const pages = usePages();
   const load = useCallback(
     async (before?: string) => {
@@ -506,8 +611,6 @@ function BulletinCards({ api, history }: { api: Api; history: boolean }) {
         ) : (
           <Loading rows={4} />
         )
-      ) : error ? (
-        <p role="alert">{error}</p>
       ) : null}
       {cards?.length === 0 ? (
         <Empty>
@@ -522,7 +625,7 @@ function BulletinCards({ api, history }: { api: Api; history: boolean }) {
         ))}
       </div>
       {next ? (
-        <button type="button" onClick={() => void run(() => load(next))}>
+        <button type="button" onClick={() => void load(next).catch(sayFailure)}>
           More
         </button>
       ) : null}
@@ -574,16 +677,28 @@ function plain(text: string): string {
   return text.replace(/\s*\[(item|highlight|page):[A-Za-z0-9-]+\]/g, "");
 }
 
+const isOpen = (message: ChatMessage) =>
+  message.status === "pending" || message.status === "answering";
+
+/**
+ * The sentences the API puts in place of an answer that failed before its first word. They are
+ * why there is no answer, not the beginning of one (#995 gives the reason a field of its own).
+ */
+const WHY_NONE = /^(The Librarian (could not|took \d+ rounds|is resting)|The model returned an)/;
+
 function Message({
   message,
   api,
   onChange,
+  onAskAgain,
 }: {
   message: ChatMessage;
   api: Api;
   onChange: (message: ChatMessage) => void;
+  /** Sends the question of an answer that failed once more; absent where there is none to send. */
+  onAskAgain?: (() => void) | undefined;
 }) {
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   const author =
     message.author === "owner"
       ? "You"
@@ -593,8 +708,10 @@ function Message({
           ? `${WEBMCP_AGENT_NAME} (WebMCP)`
           : `${message.authorName ?? "An assistant"} (connected assistant)`;
   const save = () => run(async () => onChange((await api.saveAnswer(message.id)).message));
-  const working = message.status === "pending" || message.status === "answering";
-  const body = useRevealed(message.body, working);
+  const working = isOpen(message);
+  const failed = message.status === "failed";
+  const why = failed && WHY_NONE.test(message.body) ? message.body : null;
+  const body = useRevealed(why ? "" : message.body, working);
   return (
     <li className={`chat-message from-${message.author}`} aria-label={`${author} said`}>
       <div className="chat-author">
@@ -617,7 +734,11 @@ function Message({
       ) : null}
       {body ? (
         <div aria-busy={working || undefined}>
-          <ChatText className="prose chat-text" text={plain(body)} />
+          <ChatText
+            className="prose chat-text"
+            text={plain(body)}
+            places={message.author === "librarian"}
+          />
         </div>
       ) : null}
       {working ? (
@@ -626,14 +747,26 @@ function Message({
           {message.body ? "Writing…" : "Thinking…"}
         </p>
       ) : null}
-      {message.status === "failed" && !message.body ? (
-        <p role="alert">The Librarian could not answer. Try again.</p>
+      {failed ? (
+        <div className="chat-failed">
+          <p>
+            {why ??
+              (message.body
+                ? "The Librarian stopped before the end of this answer."
+                : "The Librarian could not answer.")}
+          </p>
+          {onAskAgain ? (
+            <button type="button" className="small" onClick={onAskAgain}>
+              Ask again
+            </button>
+          ) : null}
+        </div>
       ) : null}
       <CitationList citations={message.citations} />
       {message.outside ? (
         <aside className="chat-outside" aria-label="From outside the library">
           <strong>From outside the library</strong>
-          <p className="prose">{message.outside}</p>
+          <ChatText className="prose chat-text" text={message.outside} />
         </aside>
       ) : null}
       {message.cards.length ? (
@@ -662,6 +795,10 @@ function Message({
   );
 }
 
+/** Where the field begins to count what is written in it. */
+const COUNT_FROM = CHAT_MOST - 500;
+const counted = new Intl.NumberFormat("en");
+
 /**
  * Chat: the one conversation with the Librarian, 7 days of it. Answers stream in as the Librarian
  * works and are stored, so a reload shows them; `cardId` opens it about a card (Discuss).
@@ -681,7 +818,12 @@ export function ChatPage({
 }) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [subject, setSubject] = useState<Card | null>(null);
-  const [draft, setDraft] = useState("");
+  // What is written and not sent is there again after a look at something else (#923).
+  const user = useContext(Account)?.id ?? "";
+  const [draft, setDraft] = useState(() => unsentWords(user));
+  const written = useRef(draft);
+  written.current = draft;
+  useEffect(() => keepUnsentWords(user, draft), [user, draft]);
   const input = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the words are taken once, as they arrive.
   useEffect(() => {
@@ -690,24 +832,13 @@ export function ChatPage({
     input.current?.focus();
     onAsk?.();
   }, [ask]);
-  // The field is as tall as what is written in it (#388), up to the height its rule allows, where
-  // it scrolls: it was two lines with the browser's grip for dragging it taller.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the words change.
-  useLayoutEffect(() => {
-    const field = input.current;
-    if (!field) return;
-    const grow = () => {
-      field.style.height = "auto";
-      // Where nothing is laid out (a test without a browser) the rule's own height stands.
-      if (!field.scrollHeight) return;
-      field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
-    };
-    grow();
-    window.addEventListener("resize", grow);
-    return () => window.removeEventListener("resize", grow);
-  }, [draft]);
+  useGrowingField(input, draft);
   const [busy, setBusy] = useState(false);
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
+  // Why a message was not sent, or a card is not there to discuss: said over the field (#918).
+  const [refused, setRefused] = useState<string | null>(null);
+  /** Said to a screen reader once an answer ends; its words are never read out as they come. */
+  const [said, setSaid] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const put = useCallback((message: ChatMessage) => {
     setMessages((shown) => {
@@ -719,36 +850,86 @@ export function ChatPage({
   }, []);
   /** Bumped by Try again when the conversation could not be loaded. */
   const [attempt, setAttempt] = useState(0);
-  // Answers followed while the page is open; leaving it closes their streams (#275).
-  const following = useRef<AbortController | null>(null);
+  // The answers followed while the page is open; leaving it ends every request for them (#275).
+  const following = useRef(new Map<string, AbortController>());
+  const follow = useCallback(
+    (id: string) => {
+      following.current.get(id)?.abort();
+      const controller = new AbortController();
+      following.current.set(id, controller);
+      const show = (message: ChatMessage) => {
+        put(message);
+        if (!isOpen(message))
+          setSaid(
+            message.status === "done"
+              ? "The Librarian answered."
+              : message.body && !WHY_NONE.test(message.body)
+                ? "The Librarian stopped before the end of the answer."
+                : "The Librarian could not answer.",
+          );
+      };
+      api
+        .followAnswer(id, show, controller.signal)
+        // Left, or refused: it is followed again when the page is looked at again.
+        .catch(() => {})
+        .finally(() => {
+          if (following.current.get(id) === controller) following.current.delete(id);
+        });
+    },
+    [api, put],
+  );
   useEffect(() => {
-    const controller = new AbortController();
-    following.current = controller;
-    return () => controller.abort();
+    const all = following.current;
+    return () => {
+      for (const controller of all.values()) controller.abort();
+    };
   }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt asks for the load again.
   useEffect(() => {
     void run(async () => {
       const history = await api.chat();
       setMessages(history.messages);
-      // An answer still being written when the page opened is followed from where it is; one
-      // that cannot be followed is read again with the conversation.
-      for (const m of history.messages)
-        if (m.status === "pending" || m.status === "answering")
-          api.followAnswer(m.id, put, following.current?.signal).catch(() => {});
+      // An answer still being written when the page opened is followed from where it is.
+      for (const m of history.messages) if (isOpen(m)) follow(m.id);
     });
-  }, [api, run, put, attempt]);
+  }, [api, run, follow, attempt]);
+  // A phone that slept or a network that changed may leave a stream that says nothing more. So
+  // what is open is followed anew when the page is looked at again or the network is back (#917).
+  const open = useRef<string[]>([]);
+  open.current = messages?.filter(isOpen).map((m) => m.id) ?? [];
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === "visible") for (const id of open.current) follow(id);
+    };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("online", again);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("online", again);
+    };
+  }, [follow]);
   useEffect(() => {
     // Chat opened without a card is about no card (#275).
-    if (!cardId) {
-      setSubject(null);
-      return;
-    }
-    void run(async () => {
-      const card = (await api.bulletin()).cards.find((c) => c.id === cardId);
-      setSubject(card ?? null);
-    });
-  }, [api, run, cardId]);
+    setSubject(null);
+    setRefused(null);
+    if (!cardId) return;
+    let current = true;
+    api.card(cardId).then(
+      (card) => current && setSubject(card),
+      (e: unknown) => {
+        if (!current) return;
+        const gone = e instanceof ApiError && e.status === 404;
+        setRefused(
+          gone
+            ? "That card is no longer there. What you write here is about no card."
+            : `The card could not be read: ${(e as Error).message}`,
+        );
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, cardId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls when the conversation grows.
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
@@ -756,8 +937,7 @@ export function ChatPage({
   // While an answer is written, the page follows it, unless the owner scrolled up to read. The
   // effect depends on whether an answer is being written, not on each update to it, so where the
   // owner scrolled to is kept across updates (`atEnd`).
-  const writing =
-    messages?.some((m) => m.status === "pending" || m.status === "answering") ?? false;
+  const writing = messages?.some(isOpen) ?? false;
   const atEnd = useRef(true);
   useEffect(() => {
     if (!writing || typeof ResizeObserver === "undefined") return;
@@ -780,28 +960,48 @@ export function ChatPage({
   }, [writing]);
   // One message at a time: a second Enter while one is sent is not a second message (#275).
   const sending = useRef(false);
-  async function send(event: FormEvent) {
-    event.preventDefault();
-    const body = draft.trim();
-    if (!body || sending.current) return;
+  /** Sends a message and follows its answer; false when it was not sent, with the reason said. */
+  async function say(body: string, card?: string): Promise<boolean> {
+    if (sending.current) return false;
     sending.current = true;
     setBusy(true);
+    setRefused(null);
+    setSaid("");
     try {
-      await run(async () => {
-        const sent = await api.sendChat(body, subject?.id);
-        setDraft("");
-        setSubject(null);
-        put(sent.message);
-        put(sent.answer);
-        await api.followAnswer(sent.answer.id, put, following.current?.signal).catch((error) => {
-          if ((error as Error).name !== "AbortError") throw error;
-        });
-      });
+      const sent = await api.sendChat(body, card);
+      put(sent.message);
+      put(sent.answer);
+      if (isOpen(sent.answer)) follow(sent.answer.id);
+      return true;
+    } catch (e) {
+      setRefused((e as Error).message);
+      return false;
     } finally {
       sending.current = false;
       setBusy(false);
     }
   }
+  const length = draft.trim().length;
+  const over = length > CHAT_MOST;
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (!length || over) return;
+    if (!(await say(draft.trim(), subject?.id))) return;
+    // What was typed while it was on its way stays. Kept here too: the page may have been left.
+    const now = written.current;
+    const rest = now.startsWith(draft) ? now.slice(draft.length).trimStart() : now;
+    keepUnsentWords(user, rest);
+    setDraft(rest);
+    setSubject(null);
+  }
+  /** The question an answer was to, for asking it again: the member's own, never an assistant's. */
+  const questionOf = (answer: ChatMessage) =>
+    answer.status === "failed"
+      ? messages?.find((m) => m.id === answer.replyTo && m.author === "owner")
+      : undefined;
+  // A device with nothing that hovers has no Shift+Return worth the name: there Return makes a
+  // line, and the button beside the field sends (#923).
+  const returnIsLine = useMedia(NO_HOVER);
   return (
     <div className="chat">
       <PageHeader title="Chat" tab />
@@ -812,8 +1012,6 @@ export function ChatPage({
         ) : (
           <Loading rows={4} />
         )
-      ) : error ? (
-        <p role="alert">{error}</p>
       ) : null}
       {messages?.length === 0 ? (
         <Empty>
@@ -827,6 +1025,7 @@ export function ChatPage({
           // A day is said once, over its first message (#388): each message then says its time.
           const day = dayHeading(m.createdAt);
           const before = messages[i - 1];
+          const question = questionOf(m);
           return (
             <Fragment key={m.id}>
               {!before || dayHeading(before.createdAt) !== day ? (
@@ -834,13 +1033,22 @@ export function ChatPage({
                   <h2 className="day-label">{day}</h2>
                 </li>
               ) : null}
-              <Message message={m} api={api} onChange={put} />
+              <Message
+                message={m}
+                api={api}
+                onChange={put}
+                onAskAgain={question && (() => void say(question.body, question.subject?.id))}
+              />
             </Fragment>
           );
         })}
       </ol>
       <div ref={end} className="chat-end" />
+      <p className="visually-hidden" role="status">
+        {said}
+      </p>
       <form className="chat-compose" onSubmit={send}>
+        {refused ? <p role="alert">{refused}</p> : null}
         {subject ? (
           <p className="chat-subject">
             <small>Discussing the card: </small>
@@ -859,6 +1067,8 @@ export function ChatPage({
             ref={input}
             rows={1}
             placeholder="What have I saved about…"
+            enterKeyHint={returnIsLine ? "enter" : "send"}
+            aria-describedby={length > COUNT_FROM ? "chat-count" : undefined}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -867,6 +1077,7 @@ export function ChatPage({
               if (
                 e.key === "Enter" &&
                 !e.shiftKey &&
+                (!returnIsLine || e.metaKey || e.ctrlKey) &&
                 !e.nativeEvent.isComposing &&
                 e.nativeEvent.keyCode !== 229
               ) {
@@ -875,10 +1086,16 @@ export function ChatPage({
               }
             }}
           />
-          <button type="submit" className="primary" disabled={busy || !draft.trim()}>
+          <button type="submit" className="primary" disabled={busy || !length || over}>
             {busy ? "Sending…" : "Send"}
           </button>
         </div>
+        {length > COUNT_FROM ? (
+          <p id="chat-count" className={over ? "chat-count over" : "chat-count"}>
+            {counted.format(length)} of {counted.format(CHAT_MOST)} characters
+            {over ? ": too long for Chat. Save a longer text with Add and ask about it here." : ""}
+          </p>
+        ) : null}
       </form>
     </div>
   );
@@ -961,40 +1178,6 @@ export function ActivityPage({ api }: { api: Api }) {
 }
 
 /**
- * Loads of a paged list (#275): a fresh load makes every load before it stale, so a Board list
- * that comes after History was chosen is not shown; More does nothing while a More is loading.
- */
-function usePages() {
-  return useMemo(() => {
-    let generation = 0;
-    let more = false;
-    return {
-      start(before?: string) {
-        if (before && more) return null;
-        if (before) more = true;
-        else {
-          generation++;
-          more = false;
-        }
-        const mine = generation;
-        return {
-          current: () => mine === generation,
-          done: () => {
-            if (before && mine === generation) more = false;
-          },
-        };
-      },
-    };
-  }, []);
-}
-
-/** A later page added to a list, without what the list already shows. */
-function appendNew<T extends { id: string }>(shown: T[], page: T[]): T[] {
-  const ids = new Set(shown.map((x) => x.id));
-  return [...shown, ...page.filter((x) => !ids.has(x.id))];
-}
-
-/**
  * One change: what was done, when and by whom with the reason, and Undo. `folded` is a change
  * shown under its row of several: its Undo is named with its time, since its line may be the
  * same as its neighbours'.
@@ -1002,16 +1185,20 @@ function appendNew<T extends { id: string }>(shown: T[], page: T[]): T[] {
 function ActivityRow({
   activity,
   onUndo,
+  final,
   folded = false,
 }: {
   activity: Activity;
-  onUndo: (id: string) => void;
+  onUndo: (id: string) => Promise<void>;
+  /** The changes that can no longer be undone. */
+  final: ReadonlySet<string>;
   folded?: boolean;
 }) {
+  const [busy, setBusy] = useState(false);
   return (
     <li className={activity.undoneAt ? "activity-row undone" : "activity-row"}>
       <div className="grow">
-        <div className="activity-summary">{activity.summary}</div>
+        <ActivitySummary activity={activity} summary={activity.summary} />
         <small className="meta">
           {/* Under its day's heading a change says its time of day (decision 824). */}
           <Time at={activity.createdAt} say="time" />
@@ -1021,12 +1208,20 @@ function ActivityRow({
       </div>
       {activity.undoneAt ? (
         <small className="muted">Undone</small>
+      ) : final.has(activity.id) ? (
+        <small className="muted">Cannot be undone</small>
       ) : (
         <button
           type="button"
           className="small"
+          disabled={busy}
+          aria-busy={busy || undefined}
           aria-label={`Undo: ${activity.summary}${folded ? `, ${timeOfDay(activity.createdAt)}` : ""}`}
-          onClick={() => onUndo(activity.id)}
+          onClick={async () => {
+            setBusy(true);
+            await onUndo(activity.id);
+            setBusy(false);
+          }}
         >
           Undo
         </button>
@@ -1035,11 +1230,39 @@ function ActivityRow({
   );
 }
 
+/** Where what a change was made to is opened, by the kind of thing. */
+const OPENED_AT: Record<string, string> = {
+  item: "/items/",
+  page: "/encyclopedia/",
+  draft: "/desk/drafts/",
+};
+
+/**
+ * What was changed, in one line, which leads to the thing itself while it is there to be opened
+ * (#926): whether a change was right is judged on the thing.
+ */
+function ActivitySummary({ activity, summary }: { activity: Activity; summary: string }) {
+  const place = activity.there ? OPENED_AT[activity.targetType] : undefined;
+  return (
+    <div className="activity-summary">
+      {place ? <a href={`${place}${encodeURIComponent(activity.targetId)}`}>{summary}</a> : summary}
+    </div>
+  );
+}
+
 /**
  * Several changes of one kind to one thing on one day, as one row (decision 824): what they have
  * in common, how many and between when, and each of them with its own reason and Undo when asked.
  */
-function ActivityFold({ group, onUndo }: { group: ActivityGroup; onUndo: (id: string) => void }) {
+function ActivityFold({
+  group,
+  onUndo,
+  final,
+}: {
+  group: ActivityGroup;
+  onUndo: (id: string) => Promise<void>;
+  final: ReadonlySet<string>;
+}) {
   const { changes } = group;
   const [newest, oldest] = [changes[0], changes.at(-1)];
   if (!newest || !oldest) return null;
@@ -1048,7 +1271,7 @@ function ActivityFold({ group, onUndo }: { group: ActivityGroup; onUndo: (id: st
   return (
     <li className={undone ? "activity-row activity-fold undone" : "activity-row activity-fold"}>
       <div className="grow">
-        <div className="activity-summary">{group.summary}</div>
+        <ActivitySummary activity={newest} summary={group.summary} />
         <small className="meta">
           {changes.length} times, {timeOfDay(oldest.createdAt)} to {timeOfDay(newest.createdAt)}
           {" · "}
@@ -1058,7 +1281,7 @@ function ActivityFold({ group, onUndo }: { group: ActivityGroup; onUndo: (id: st
           <summary>Show each of the {changes.length}</summary>
           <ul className="activity-rows" aria-label={`Each: ${group.summary}`}>
             {changes.map((change) => (
-              <ActivityRow key={change.id} activity={change} onUndo={onUndo} folded />
+              <ActivityRow key={change.id} activity={change} onUndo={onUndo} final={final} folded />
             ))}
           </ul>
         </details>
@@ -1079,7 +1302,7 @@ function ActivityLog({ api }: { api: Api }) {
   const [role, setRole] = useState<Activity["role"] | "">("");
   // The filters are offered once the log is known to hold something.
   const [any, setAny] = useState(false);
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   const pages = usePages();
   const load = useCallback(
     async (before?: string) => {
@@ -1104,11 +1327,23 @@ function ActivityLog({ api }: { api: Api }) {
     setActivities(null);
     void run(() => load());
   }, [run, load]);
-  const undo = (id: string) =>
-    run(async () => {
+  /** Changes whose Undo was refused for good: nothing is left to bring back. */
+  const [final, setFinal] = useState<ReadonlySet<string>>(new Set());
+  const undo = async (id: string) => {
+    const put = (change: (a: Activity) => Activity) =>
+      setActivities((shown) => shown?.map((a) => (a.id === id ? change(a) : a)) ?? null);
+    try {
       const undone = await api.undo(id);
-      setActivities((shown) => shown?.map((a) => (a.id === id ? undone : a)) ?? null);
-    });
+      put(() => undone);
+    } catch (error) {
+      const { message } = error as Error;
+      // Undone in another window or on the phone: the row says so, and nothing went wrong.
+      if (message === UNDO_REFUSED.already) return put((a) => ({ ...a, undoneAt: Date.now() }));
+      if (message === UNDO_REFUSED.gone || message === UNDO_REFUSED.unsourced)
+        setFinal((ids) => new Set([...ids, id]));
+      sayFailure(error);
+    }
+  };
   const days = useMemo(() => (activities ? activityDays(activities) : []), [activities]);
   const filtered = about !== "" || role !== "";
   return (
@@ -1142,11 +1377,11 @@ function ActivityLog({ api }: { api: Api }) {
           </select>
         </div>
       ) : null}
-      {error ? (
+      {activities !== null ? null : error ? (
         <Failure message={error} onRetry={() => void run(() => load())} />
-      ) : activities === null ? (
+      ) : (
         <Loading />
-      ) : null}
+      )}
       {activities?.length === 0 && !filtered ? (
         <Empty>
           Everything the Librarian, the Publicist and connected assistants change appears here, with
@@ -1165,16 +1400,25 @@ function ActivityLog({ api }: { api: Api }) {
           <ul className="activity-rows" aria-label={`Changes, ${day.label}`}>
             {day.groups.map((group) =>
               group.changes.length === 1 && group.changes[0] ? (
-                <ActivityRow key={group.key} activity={group.changes[0]} onUndo={undo} />
+                <ActivityRow
+                  key={group.key}
+                  activity={group.changes[0]}
+                  onUndo={undo}
+                  final={final}
+                />
               ) : (
-                <ActivityFold key={group.key} group={group} onUndo={undo} />
+                <ActivityFold key={group.key} group={group} onUndo={undo} final={final} />
               ),
             )}
           </ul>
         </section>
       ))}
       {next ? (
-        <button type="button" className="quiet-action" onClick={() => void run(() => load(next))}>
+        <button
+          type="button"
+          className="quiet-action"
+          onClick={() => void load(next).catch(sayFailure)}
+        >
           Show earlier changes
         </button>
       ) : null}
