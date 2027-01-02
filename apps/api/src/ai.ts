@@ -13,6 +13,7 @@ import {
   parseWorkloadConfig,
   type Runner,
   replyOf,
+  settingOf,
   WORKLOADS,
   type Workload,
   type WorkloadConfig,
@@ -53,6 +54,18 @@ function atListPrice(setting: WorkloadSetting): WorkloadSetting {
   if (listed?.input !== setting.price.input || listed.output !== setting.price.output)
     return setting;
   return { ...setting, price: { ...listed, ...setting.price } };
+}
+
+/**
+ * An admin's setting of the default's own model that names no level of thinking takes the
+ * default's (decision 1981): most were stored before a level could be named, and a level that
+ * was measured would otherwise never reach them.
+ */
+function atDefaultLevel(setting: WorkloadSetting, standard: WorkloadSetting): WorkloadSetting {
+  if (setting.kind !== "chat" || standard.kind !== "chat") return setting;
+  if (setting.model !== standard.model || setting.effort || setting.chatEffort) return setting;
+  const { effort, chatEffort } = standard;
+  return { ...setting, ...(effort ? { effort } : {}), ...(chatEffort ? { chatEffort } : {}) };
 }
 
 let settingsCache: { db: D1Database; at: number; settings: WorkloadSettings } | null = null;
@@ -114,7 +127,7 @@ export async function effectiveConfig(
   ) {
     const settings: WorkloadSettings = {};
     for (const [workload, stored] of await storedSettings(env.DB))
-      settings[workload] = atListPrice(stored.setting);
+      settings[workload] = atDefaultLevel(atListPrice(stored.setting), settingOf(base, workload));
     settingsCache = { db: env.DB, at: now, settings };
   }
   return applySettings(base, settingsCache.settings);

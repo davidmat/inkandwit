@@ -2676,6 +2676,7 @@ export interface components {
             dimensions?: number;
             minSimilarity?: number;
             queryInstruction?: string;
+            queryMinSimilarity?: number;
             chunkBytes?: number;
             limit?: number;
         };
@@ -2702,6 +2703,8 @@ export interface components {
             /** Format: date */
             date: string;
             version: string;
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
             older?: boolean;
         };
         AiSetting: {
@@ -2730,6 +2733,7 @@ export interface components {
             dimensions: number;
             minSimilarity: number;
             queryInstruction?: string;
+            queryMinSimilarity?: number;
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */

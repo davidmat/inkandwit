@@ -3,7 +3,7 @@ import { Me, SearchResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as changes from "../src/admin";
 import { actorOf } from "../src/admin-audit";
-import { forgetSettings, workloadConfig } from "../src/ai";
+import { effectiveConfig, forgetSettings, workloadConfig } from "../src/ai";
 import { forgetSessions } from "../src/auth";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { STALLED_AFTER_MS } from "../src/pipeline";
@@ -81,6 +81,27 @@ function viewOf(answer: Awaited<ReturnType<typeof put>>) {
 const CHAT_PRICE = { input: 2, output: 10 };
 
 describe("the admin's AI settings", () => {
+  it("gives a stored setting of the default's model the default's levels (decision 1981)", async () => {
+    const { id } = await createAdmin();
+    const standard = workloadConfig(testEnv).agent;
+    const store = async (setting: object) => {
+      await env.DB.prepare(
+        "INSERT OR REPLACE INTO ai_settings (workload, setting, updated_by, updated_at) VALUES ('agent', ?, ?, 1)",
+      )
+        .bind(JSON.stringify({ kind: "chat", price: CHAT_PRICE, ...setting }), id)
+        .run();
+      return (await effectiveConfig(testEnv, { fresh: true })).agent;
+    };
+    expect(standard?.chatEffort).toBeDefined();
+    expect(await store({ model: standard?.model })).toMatchObject({
+      effort: standard?.effort,
+      chatEffort: standard?.chatEffort,
+    });
+    // A level that was chosen stands, and another model keeps its own.
+    expect(await store({ model: standard?.model, effort: "max" })).not.toHaveProperty("chatEffort");
+    expect(await store({ model: "anthropic/another" })).not.toHaveProperty("effort");
+  });
+
   it("/me says who is an admin", async () => {
     const member = await createUser();
     expect(Me.parse(await (await call("/me", { cookie: member.cookie })).json()).admin).toBe(false);

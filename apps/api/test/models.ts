@@ -53,7 +53,7 @@ export class FakeGateway {
     const b = body as Record<string, unknown>;
     this.calls.push({ model, body: b, workload });
     if (workload === "embed") {
-      const texts = (b.text ?? b.input) as string[];
+      const texts = (b.text ?? b.queries ?? b.input) as string[];
       return {
         shape: [texts.length, DIMENSIONS],
         data: texts.map((t) => fakeEmbedding(t, this.synonyms)),

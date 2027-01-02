@@ -163,9 +163,15 @@ export class Models {
     return this.config.embed.dimensions;
   }
 
-  /** The least similarity a meaning-based match needs with the configured embedding model. */
+  /** The least similarity two kept texts need to be called near, with the configured model. */
   get minSimilarity(): number {
     return this.config.embed.minSimilarity;
+  }
+
+  /** The least similarity a text needs to a search's words (decision 1980). */
+  get queryMinSimilarity(): number {
+    const { queryInstruction, queryMinSimilarity, minSimilarity } = this.config.embed;
+    return queryInstruction ? (queryMinSimilarity ?? minSimilarity) : minSimilarity;
   }
 
   private async call<T>(

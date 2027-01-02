@@ -90,7 +90,7 @@ describe("a run's report (#1048, #990)", () => {
     workloads: {
       summarise: [
         { key: "a/in-use", baseline: true },
-        { key: "b/new", baseline: false },
+        { key: "b/new (low)", baseline: false },
       ],
     },
     datasets: { summarise: { version: "v7", prompt: "p1", cases: 20 } },
@@ -109,7 +109,7 @@ describe("a run's report (#1048, #990)", () => {
     budget_micro_eur: 2,
     note: null,
   };
-  const rows = ["a/in-use", "b/new"].flatMap((key) =>
+  const rows = ["a/in-use", "b/new (low)"].flatMap((key) =>
     Array.from({ length: 20 }, (_, i) => ({
       workload: "summarise",
       model_key: key,
@@ -133,7 +133,7 @@ describe("a run's report (#1048, #990)", () => {
     expect(text).toContain("no verdict on 20 of 40 answers");
     expect(text).toContain("tied: these 20 cases show no difference");
     expect(text).toContain(
-      'b/new: "summarise": {"score":0.9,"cases":20,"failed":0,"run":"01234567","date":"2027-01-01","version":"v7+p1"}',
+      'b/new (low): "summarise": {"score":0.9,"cases":20,"failed":0,"run":"01234567","date":"2027-01-01","version":"v7+p1","effort":"low"}',
     );
   });
 
