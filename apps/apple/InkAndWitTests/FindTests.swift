@@ -228,7 +228,7 @@ struct FindTests {
         let kept = Kept.inMemory()
         try kept.take(
             SyncPage(
-                items: Array(server.items.values), texts: [], highlights: [], notes: [],
+                items: Array(server.items.values), texts: [], highlights: [], notes: [], collections: [], collectionItems: [],
                 sources: Array(server.sources.values), entries: Array(server.entries.values),
                 gone: [], first: true, last: true, cursor: "log.1", more: false))
 

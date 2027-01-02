@@ -23,7 +23,7 @@ describe("a Chat message's version", () => {
   it("moves with its steps, status and cards; its text is carried in the same query", async () => {
     const { id: userId } = await createUser();
     const chat = new Chat(env.DB, userId);
-    const { answer } = await chat.send("owner", "What did I save on retries?");
+    const { answer } = await chat.send("What did I save on retries?");
     const keys = [(await chat.version(answer.id))?.key];
     expect((await chat.version(answer.id))?.key).toBe(keys[0]);
 
@@ -31,7 +31,10 @@ describe("a Chat message's version", () => {
     keys.push((await chat.version(answer.id))?.key);
     // Text written as it is generated changes the text, not the key.
     await chat.writePartial(answer.id, "You saved one");
-    expect(await chat.version(answer.id)).toEqual({ key: keys[1], body: "You saved one" });
+    expect(await chat.version(answer.id)).toMatchObject({
+      key: keys[1],
+      body: "You saved one",
+    });
     await new Cards(env.DB, userId).post({
       kind: "insight",
       body: "Two of your saves disagree on backoff.",
@@ -57,7 +60,7 @@ describe("words written before a tool call", () => {
   it("are taken back, and a finished answer is never cleared (acceptance round 1)", async () => {
     const { id: userId } = await createUser();
     const chat = new Chat(env.DB, userId);
-    const { answer } = await chat.send("owner", "What's the bitter lesson about again?");
+    const { answer } = await chat.send("What's the bitter lesson about again?");
     await chat.writePartial(answer.id, "The search failed, let me try again");
     await chat.clearPartial(answer.id);
     expect((await chat.version(answer.id))?.body).toBe("");
@@ -134,8 +137,8 @@ describe("an answer being written", () => {
       .filter((e) => e.startsWith("event: message"))
       .map((e) => ChatMessage.parse(JSON.parse(e.split("data: ")[1] ?? "{}")));
     const partial = messages.filter((m) => m.status === "answering" && m.body);
-    // Some of the answer arrived before it was finished, and it only grew.
-    expect(partial.length).toBeGreaterThan(0);
+    // The answer came in pieces before it was finished, and it only grew.
+    expect(partial.length).toBeGreaterThanOrEqual(3);
     for (const m of partial) expect(words.startsWith(m.body)).toBe(true);
     expect(messages.at(-1)).toMatchObject({ status: "done", body: `${words}.` });
   }, 30_000);

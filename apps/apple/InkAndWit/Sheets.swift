@@ -5,10 +5,11 @@ import SwiftUI
 struct AccountSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var path = MorePlace.first
+    @State private var path: NavigationPath
     @State private var membership: MembershipModel
 
-    init(library: Library) {
+    init(library: Library, at place: MorePlace? = nil) {
+        _path = State(wrappedValue: place.map { NavigationPath([$0]) } ?? MorePlace.first)
         _membership = State(wrappedValue: MembershipModel(library: library))
     }
 
@@ -52,7 +53,8 @@ struct AccountSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+                        .barSign().keyboardShortcut(.cancelAction)
                 }
             }
             .navigationDestination(for: MorePlace.self) { $0.screen }

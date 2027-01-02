@@ -23,9 +23,18 @@ struct LibrarianScreen: View {
             }
             .onPaper()
             .navigationTitle("Librarian")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .tabTitle(hasSwitch: true)
             .toolbar { LibraryToolbar() }
+            .keys(keys)
             .libraryPlaces()
         }
+    }
+
+    private var keys: [Key: Keys.Act] {
+        var keys: [Key: Keys.Act] = [:]
+        for (key, place) in zip(Key.views, LibrarianModel.Place.allCases) {
+            keys[key] = .init(words: place.words, isOn: place != librarian.place) { librarian.place = place }
+        }
+        return keys
     }
 }

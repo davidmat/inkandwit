@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
-import { describe as said, saveAll, sharedText } from "./capture";
+import { linksIn, onlyItem, describe as said, saveAll, sharedText, typedLinks } from "./capture";
 import { WAITING } from "./outbox";
 
 const shared = (query: string) => sharedText(new URLSearchParams(query));
@@ -109,5 +109,107 @@ describe("a link already kept, saved again", () => {
     );
     expect(api.moveToShelf).not.toHaveBeenCalled();
     expect(outcome.reference).toBe(0);
+  });
+});
+
+describe("the links in a text (#882)", () => {
+  it("keeps a bracket of the address's own, and takes off what the sentence puts after it", () => {
+    const planet = "https://en.wikipedia.org/wiki/Mercury_(planet)";
+    for (const text of [planet, `I read ${planet}.`, `(see ${planet})`, `(${planet}), and more`])
+      expect(linksIn(text)).toEqual([planet]);
+    expect(linksIn("(see https://example.com/a)")).toEqual(["https://example.com/a"]);
+    expect(linksIn("[1]: https://example.com/a]")).toEqual(["https://example.com/a"]);
+    expect(linksIn("https://example.com/a?x=[1]")).toEqual(["https://example.com/a?x=[1]"]);
+  });
+
+  it("takes an address typed without its https://", () => {
+    expect(typedLinks("example.com/a")).toEqual(["https://example.com/a"]);
+    expect(typedLinks("www.example.com")).toEqual(["https://www.example.com"]);
+    expect(typedLinks("bücher.example\nlocalfirst.fm")).toEqual([
+      "https://bücher.example",
+      "https://localfirst.fm",
+    ]);
+    expect(typedLinks("Read example.com, then (go.dev/blog/errors). https://a.example/b")).toEqual([
+      "https://example.com",
+      "https://go.dev/blog/errors",
+      "https://a.example/b",
+    ]);
+    // In full and without: one link.
+    expect(typedLinks("https://example.com/a example.com/a")).toEqual(["https://example.com/a"]);
+  });
+
+  it("takes no prose, file, number or e-mail address for one", () => {
+    for (const text of [
+      "I read it. Then I slept.",
+      "It was good.Then it was not.",
+      "We went there.it rained",
+      "e.g. this, i.e. that",
+      "Mr.Smith",
+      "README.md",
+      "Node.js",
+      "chapter.pdf",
+      "version 2.0.1",
+      "3.14",
+      "someone@example.com",
+      "The U.S. and the E.U.",
+      "A thought worth keeping",
+      "...",
+    ])
+      expect(typedLinks(text), text).toEqual([]);
+  });
+});
+
+describe("a link that is in the library already (#881)", () => {
+  const api = (answer: object) =>
+    ({
+      save: vi.fn(async () => ({ id: "i1", type: "article", status: "ready", ...answer })),
+    }) as unknown as Api;
+
+  it("is said to be there, and where; a new one is saved, and both can be opened", async () => {
+    const link = "https://example.com/a";
+    const kept = await saveAll(api({ keptBefore: true, shelf: "stacks" }), [link], []);
+    expect(said(kept)).toBe("Already in your library, in the Archive.");
+    expect(onlyItem(kept)).toBe("/items/i1");
+    const fresh = await saveAll(api({ shelf: "reading" }), [link], []);
+    expect(said(fresh)).toBe("Saved 1 item.");
+    expect(onlyItem(fresh)).toBe("/items/i1");
+    const again = await saveAll(api({ keptBefore: true, status: "queued" }), [link], []);
+    expect(said(again)).toBe("Already in your library. Its page is read again.");
+  });
+
+  it("is not sent when the check said so", async () => {
+    const some = api({});
+    const item = { id: "i9", title: "Kept", shelf: "done" as const };
+    const outcome = await saveAll(
+      some,
+      ["https://example.com/a", "https://example.com/b"],
+      [],
+      undefined,
+      new Map([["https://example.com/a", { what: "kept", item }]]),
+    );
+    expect(some.save).toHaveBeenCalledTimes(1);
+    expect(said(outcome)).toBe("Saved 1 item.");
+  });
+});
+
+describe("files that are sent (#885)", () => {
+  it("are named as each goes, and one that cannot be sent is not", async () => {
+    const steps: string[] = [];
+    const api = {
+      upload: vi.fn(async (file: File) => ({ id: file.name, type: "pdf", status: "queued" })),
+    } as unknown as Api;
+    const pdf = (name: string, size = 1) =>
+      Object.defineProperty(new File(["x"], name, { type: "application/pdf" }), "size", {
+        value: size,
+      });
+    const files = [pdf("a.pdf"), pdf("huge.pdf", 120 * 1024 * 1024), pdf("b.pdf")];
+    const outcome = await saveAll(api, [], files, undefined, undefined, (...step) =>
+      steps.push(step.join(" ")),
+    );
+    expect(steps).toEqual(["1 2 a.pdf", "2 2 b.pdf"]);
+    expect(api.upload).toHaveBeenCalledTimes(2);
+    expect(said(outcome)).toBe(
+      "Saved 2 items. Too large, a file can be at most 95 MB; skipped huge.pdf.",
+    );
   });
 });

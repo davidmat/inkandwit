@@ -119,14 +119,14 @@ describe("keeping a deleted account", () => {
 
   it("shows any other refusal as it is, with no offer", async () => {
     const signIn = vi.fn(async () => {
-      throw new ApiError(403, "This account is paused. Ask the person who invited you.");
+      throw new ApiError(403, "This account is paused. Get help at inkandwit.app/support.");
     });
     render(<SignIn api={{ ...emptyApi(), signIn }} next={null} />);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
     });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "This account is paused. Ask the person who invited you.",
+      "This account is paused. Get help at inkandwit.app/support.",
     );
     expect(screen.queryByRole("button", { name: "Keep my account" })).toBeNull();
   });

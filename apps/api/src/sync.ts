@@ -6,7 +6,8 @@
  * one the API does not know starts from the beginning.
  */
 
-import type { SyncGone, SyncPage, SyncText } from "@library/schema";
+import type { CollectionItem, SyncGone, SyncPage, SyncText } from "@library/schema";
+import { COLLECTION_COLUMNS, type CollectionRow, toCollection } from "./collections";
 import type { HighlightRow, NoteRow } from "./highlights";
 import { HIGHLIGHT_COLUMNS, NOTE_COLUMNS, toHighlight, toNote } from "./highlights";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
@@ -25,7 +26,15 @@ export const WHOLE_PAGE = 200;
 export const LOG_PAGE = 500;
 
 /** What the first reading reads, in this order: a list can be drawn from its first page on. */
-const PARTS = ["item", "highlight", "note", "source", "entry"] as const;
+const PARTS = [
+  "item",
+  "highlight",
+  "note",
+  "collection",
+  "collection_item",
+  "source",
+  "entry",
+] as const;
 type Part = (typeof PARTS)[number];
 type Row = { id: string };
 
@@ -33,7 +42,8 @@ const prefixed = (columns: string) => columns.replace(/\w+/g, "t.$&");
 /** Still in Feeds (at `?`). One that expires is not said again: a phone knows when it does. */
 const THERE = "t.state != 'expired' AND t.expires_at > ?";
 
-/** Where the things of a part are, as `t`, and by what they are read, the newest first. */
+/** Where the things of a part are, as `t`, and by what they are read, the newest first.
+ * A partial index is named, not left to the planner (decision 997). */
 const READ: Record<
   Part,
   { columns: string; table: string; index?: string; also?: string; where?: string; by: string }
@@ -41,11 +51,18 @@ const READ: Record<
   item: { columns: prefixed(ITEM_COLUMNS), table: "items", by: "created_at" },
   highlight: { columns: prefixed(HIGHLIGHT_COLUMNS), table: "highlights", by: "created_at" },
   note: { columns: prefixed(NOTE_COLUMNS), table: "notes", by: "created_at" },
+  collection: { columns: prefixed(COLLECTION_COLUMNS), table: "collections", by: "created_at" },
+  collection_item: {
+    columns:
+      't.id, t.collection_id AS "collectionId", t.item_id AS "itemId", t.created_at AS "createdAt"',
+    table: "collection_items",
+    index: "INDEXED BY collection_items_made",
+    by: "created_at",
+  },
   source: { columns: prefixed(SOURCE_COLUMNS), table: "sources", by: "created_at" },
   entry: {
     columns: ENTRY_COLUMNS.replace(/\be\./g, "t."),
     table: "entries",
-    // A partial index is named, not left to the planner (decision 997).
     index: "INDEXED BY entries_there",
     also: "CROSS JOIN sources s ON s.id = t.source_id AND s.deleted_at IS NULL",
     where: THERE,
@@ -67,17 +84,23 @@ const START = Number.MAX_SAFE_INTEGER;
 function parse(cursor: string | undefined): Whole | number | null {
   const log = /^log\.(\d{1,15})$/.exec(cursor ?? "");
   if (log) return Number(log[1]);
-  const whole = /^whole\.(\d{1,15})\.(item|highlight|note|source|entry)\.(\d{1,16})\.(.*)$/.exec(
-    cursor ?? "",
-  );
-  if (!whole) return null;
+  const whole = /^whole\.(\d{1,15})\.([a-z_]+)\.(\d{1,16})\.(.*)$/.exec(cursor ?? "");
+  if (!whole || !PARTS.includes(whole[2] as Part)) return null;
   const [, head, part, at, id] = whole as unknown as [string, string, Part, string, string];
   return { head: Number(head), part, at: Number(at), id };
 }
 
 type Things = Pick<
   SyncPage,
-  "items" | "texts" | "highlights" | "notes" | "sources" | "entries" | "gone"
+  | "items"
+  | "texts"
+  | "highlights"
+  | "notes"
+  | "collections"
+  | "collectionItems"
+  | "sources"
+  | "entries"
+  | "gone"
 >;
 
 /** These rows as the API gives the things they are. */
@@ -92,6 +115,11 @@ async function things(
     texts: await textsOf(db, userId, texts),
     highlights: ((rows.highlight ?? []) as HighlightRow[]).map((row) => toHighlight(row)),
     notes: ((rows.note ?? []) as NoteRow[]).map((row) => toNote(row)),
+    collections: ((rows.collection ?? []) as CollectionRow[]).map(toCollection),
+    // Named one by one: the first reading's rows carry the place in it as well.
+    collectionItems: ((rows.collection_item ?? []) as CollectionItem[]).map(
+      ({ id, collectionId, itemId, createdAt }) => ({ id, collectionId, itemId, createdAt }),
+    ),
     sources: ((rows.source ?? []) as SourceRow[]).map((row) => {
       const { unreadCount: _count, ...source } = toSource(row);
       return source;

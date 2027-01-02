@@ -9,6 +9,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { USER_AGENT } from "../packages/schema/src/robot.ts";
 import { MAX_BYTES, scrub, trimJson, trimXml } from "./capture-feeds.ts";
 import { checkAddress, checkSlug, fetchPublic } from "./capture-rules.ts";
 
@@ -16,7 +17,6 @@ const CORPUS = new URL("../listing-corpus/", import.meta.url).pathname;
 /** A listing often shows twenty or thirty entries, so more of the feed is kept than for the feed corpus. */
 const KEEP_ENTRIES = 30;
 const FEWER_ENTRIES = 6;
-const USER_AGENT = "Mozilla/5.0 (compatible; LibraryBot/1.0; feed reader)";
 
 export interface ListingToCapture {
   slug: string;

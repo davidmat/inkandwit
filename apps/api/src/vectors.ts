@@ -1,6 +1,7 @@
 /**
  * Vectors in Vectorize (docs/architecture.md, "Search": vector entries are namespaced per user).
- * Each vector's ID is `<kind>:<id>` so one index holds items, highlights, notes and pages.
+ * Each vector's ID is `<kind>:<id>` so one index holds items, highlights, notes and pages. The
+ * passages of long texts are beside them in a namespace of their own (`passages.ts`).
  */
 
 /** `concept_page` names vectors written before milestone 12; they are pages now. */

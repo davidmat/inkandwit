@@ -50,8 +50,9 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `auth_challenges` | A sign-in under way (5 minutes) | Until it expires or is used, then a day at most |
 | `sign_in_flows` | A round trip to Google under way (10 minutes) | Until it expires or is used, then a day at most |
 | `assistant_sign_ins` | Connecting an assistant, under way (10 minutes) | Until it expires or is used, then a day at most |
+| `assistant_connections` | An assistant connected to the account: the name it gave, and when it connected and was last used | Until 45 days after its last use, or after it was disconnected; at most as long as the account |
 | `extension_sign_ins` | Connecting the extension or the iPhone app, under way (2 minutes) | Until it expires or is used, then a day at most |
-| `bench_sign_ins` | The admin's way into the test bench (2 minutes) | Until it expires or is used, then a day at most |
+| `bench_sign_ins` | The admin's way into the test bench (2 minutes), then the 12 hours it is open | Until it expires or is used, then a day at most |
 | `admin_sign_ins` | The admin's way into the portal (2 minutes) | Until it expires or is used, then a day at most |
 | `admin_sessions` | The admin's session in the portal | 12 hours |
 | `email_confirmations` | A link that confirms an e-mail address | A day |
@@ -87,7 +88,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `page_comment_messages` | The answers to it | As long as the comment |
 | `encyclopedia_pending` | What waits to go into a page | Until it is written up |
 | `sources` | Subscriptions | Until its member deletes it, then 30 days; at most as long as the account |
-| `entries` | What a subscription brought. The title and address stay so that the feed does not bring it again | Content 30 days unless saved; title and address as long as the subscription, then 30 days |
+| `entries` | What a subscription brought. Its title, address and short description stay while the feed may bring it again | Content 30 days unless saved; title, address and short description until the feed has not listed it for a month or the subscription ends, then 30 days |
 | `entry_contents` | The text of an entry | 30 days |
 | `owner_memories` | What the Librarian remembers about its member | The words until its member deletes it, and not a day longer; at most as long as the account |
 | `interests` | The interest profile: Topics, authors and sites by weight | As long as the account |
@@ -130,7 +131,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | Place | What it is | How long it is kept |
 |---|---|---|
 | Files (R2) | Saved copies, uploads, recordings, captures and a book's pictures | As long as the item or the highlight; at most as long as the account |
-| Search by meaning (Vectorize) | Numbers made from the text of items, highlights, notes and pages | As long as what it finds |
+| Search by meaning (Vectorize) | Numbers made from the text of items and their passages, highlights, notes and pages | As long as what it finds |
 | The Librarian's own memory (Durable Object) | What the Librarian needs to go on where it stopped | Notes on a run 90 days; its conversations as long as the account |
 | A member's own store (Durable Object, in the European Union) | The library of a member whose library has moved there. Nobody's has yet: it holds no row of a library | As long as the account |
 | The connector's grants (Workers KV) | Which assistant may read the library | Until the assistant is disconnected, or 30 days without use |
@@ -142,8 +143,8 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | The AI Gateway's log | Its logs are off since 25/12/2026. A call paid from the gateway's credits, as a web search is, still leaves its provider, time and cost, and never its text. Of calls before that day: which model, when, how much text and what it cost | Until the owner deletes it, or its room is full |
 | The mail service's log | For each message the address it went to, its subject, which is the app's own words, and what became of it. Never its text, which holds a link | 31 days; an address that mail could not reach, or whose holder reported a message as unwanted, a day, seven days or until the owner removes it, by the reason |
 | The model test bench's database | Runs on the project's own test pages. Nothing of a library | As long as the service runs |
-| The database of the feeds made from pages | Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it | Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries |
+| The database of the feeds made from pages | Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it | Until the owner deletes the feed, two days when nobody ever read it, or a year after it was last read; each feed's newest 100 entries |
 | The shared work Worker's database and bucket | Work on public pages, done once for everybody, under a hash of the address or of the text. Never the address, who asked for it or who holds a copy | A page as our servers read it one day; what was made from it 30 days after it was last asked for |
-| The member's own devices | Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read | Until signing out, or removing the offline copies; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does |
+| The member's own devices | Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, the titles its widgets show, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read | Until signing out, or removing the offline copies; in the browser the oldest also go at the ceilings in [Web standards](web-standards.md), and what was deleted goes once the app finds it gone; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does |
 
 <!-- the lists end -->

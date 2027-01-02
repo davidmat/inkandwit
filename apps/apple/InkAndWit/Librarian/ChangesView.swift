@@ -44,6 +44,7 @@ private struct Changes: View {
                 }
                 rest
             }
+            .readableRows()
             .onPaper()
             .overlay { state }
             .refreshable { await model.load() }

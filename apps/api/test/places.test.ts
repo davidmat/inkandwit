@@ -56,7 +56,7 @@ function across(): string[] {
 const ACROSS: Record<string, keyof typeof SPLITS> = {
   "store/moves.ts: INSERT OR REPLACE INTO report_marks (id, user_id, expires_at) SELECT id, user_id, expires_ #cf271a06":
     "mover",
-  'agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store = \'shar #f0d81216':
+  'agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store = \'shar #d7b8d72f':
     "alarm",
   "agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_activity_at #4b274011":
     "alarm",
@@ -69,6 +69,8 @@ const ACROSS: Record<string, keyof typeof SPLITS> = {
   "reports.ts: SELECT r.id, r.user_id, r.item_id, u.name AS member_name, r.note, r.created_at, r.expires_ #c24f7722":
     "portal",
   "reports.ts: SELECT r.id, r.user_id, r.item_id, u.name AS member_name, r.note, r.created_at, r.expires_ #6782fe64":
+    "portal",
+  "reports.ts: SELECT r.id, r.user_id, r.item_id, u.name AS member_name, r.note, r.created_at, r.expires_ #a162eaf7":
     "portal",
   'statistics.ts: SELECT (SELECT COUNT(*) FROM users WHERE ${IN_DAY("created_at")}) AS joined, (SELECT COUNT #4a6de66e':
     "statistics",

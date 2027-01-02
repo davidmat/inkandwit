@@ -62,6 +62,7 @@ nonisolated struct Activity: Codable, Hashable, Sendable, Identifiable {
     var reason: String
     var undoneAt: Double?
     var createdAt: Double
+    var there: Bool?
 }
 
 nonisolated struct ActivityList: Codable, Hashable, Sendable {
@@ -222,6 +223,13 @@ nonisolated struct CardRef: Codable, Hashable, Sendable, Identifiable {
     var type: String
     var id: String
     var label: String?
+    var quote: String?
+    var from: CardRefFrom?
+}
+
+nonisolated struct CardRefFrom: Codable, Hashable, Sendable {
+    var itemId: String
+    var title: String
 }
 
 nonisolated struct CardState: RawRepresentable, Codable, Hashable, Sendable {
@@ -278,6 +286,10 @@ nonisolated struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
     var subject: Card?
     var cards: [Card]
     var pageId: String?
+    var failure: String?
+    var cut: Bool?
+    var outsideSources: [OutsideSource]?
+    var changes: [Activity]?
     var createdAt: Double
 }
 
@@ -339,6 +351,11 @@ nonisolated struct CitationType: RawRepresentable, Codable, Hashable, Sendable {
     }
 }
 
+nonisolated struct CitedPassage: Codable, Hashable, Sendable {
+    var quote: String
+    var verbatim: Bool
+}
+
 nonisolated struct ClaimVerdict: Codable, Hashable, Sendable {
     var claim: Int
     var supported: Bool
@@ -356,6 +373,13 @@ nonisolated struct LibraryCollection: Codable, Hashable, Sendable, Identifiable 
 nonisolated struct CollectionDetail: Codable, Hashable, Sendable {
     var collection: LibraryCollection
     var items: [Item]
+}
+
+nonisolated struct CollectionItem: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var collectionId: String
+    var itemId: String
+    var createdAt: Double
 }
 
 nonisolated struct CollectionList: Codable, Hashable, Sendable {
@@ -567,6 +591,8 @@ nonisolated struct Enclosure: Codable, Hashable, Sendable {
     var url: String
     var type: String?
     var length: Double?
+    var duration: Double?
+    var transcript: String?
 }
 
 nonisolated struct EncyclopediaIndex: Codable, Hashable, Sendable {
@@ -632,6 +658,7 @@ nonisolated struct Entry: Codable, Hashable, Sendable, Identifiable {
     var expiresAt: Double
     var createdAt: Double
     var updatedAt: Double
+    var sortAt: Double?
 }
 
 nonisolated struct EntryContent: Codable, Hashable, Sendable {
@@ -743,6 +770,7 @@ nonisolated struct Item: Codable, Hashable, Sendable, Identifiable {
     var enrichment: EnrichmentStatus
     var createdAt: Double
     var updatedAt: Double
+    var deletedAt: Double?
 }
 
 nonisolated struct ItemCollections: Codable, Hashable, Sendable {
@@ -1065,6 +1093,11 @@ nonisolated struct NoteTarget: RawRepresentable, Codable, Hashable, Sendable {
     }
 }
 
+nonisolated struct OutsideSource: Codable, Hashable, Sendable {
+    var title: String?
+    var url: String
+}
+
 nonisolated struct OwnerMemory: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var kind: OwnerMemoryKind
@@ -1138,6 +1171,7 @@ nonisolated struct Page: Codable, Hashable, Sendable, Identifiable {
     var item: Item?
     var topicItems: [Item]
     var mergedInto: String?
+    var mergedIntoTitle: String?
     var generatedAt: Double?
     var createdAt: Double
 }
@@ -1151,7 +1185,7 @@ nonisolated struct PageCitation: Codable, Hashable, Sendable, Identifiable {
     var shelf: Shelf?
     var asOf: CitationAsOf?
     var capture: PageCitationCapture?
-    // passages: not read by the app.
+    var passages: [CitedPassage]?
 }
 
 nonisolated struct PageCitationCapture: Codable, Hashable, Sendable {
@@ -1239,6 +1273,7 @@ nonisolated struct PageRevision: Codable, Hashable, Sendable {
     var cause: PageRevisionCause
     var activityId: String?
     var reason: String?
+    var undone: Bool?
     var createdAt: Double
 }
 
@@ -1423,6 +1458,7 @@ nonisolated struct SaveResponse: Codable, Hashable, Sendable, Identifiable {
     var type: ItemType
     var status: ItemStatus
     var shelf: Shelf?
+    var keptBefore: Bool?
 }
 
 nonisolated struct SearchKind: RawRepresentable, Codable, Hashable, Sendable {
@@ -1455,6 +1491,7 @@ nonisolated struct SearchResult: Codable, Hashable, Sendable, Identifiable {
     var title: String?
     var snippet: String
     var pageKind: String?
+    var pageId: String?
     var matchedBy: [String]
     var score: Double
     var withheld: Bool?
@@ -1580,6 +1617,8 @@ nonisolated struct SyncPage: Codable, Hashable, Sendable {
     var texts: [SyncText]
     var highlights: [Highlight]
     var notes: [Note]
+    var collections: [LibraryCollection]
+    var collectionItems: [CollectionItem]
     var sources: [SyncSource]
     var entries: [Entry]
     var gone: [SyncGone]
@@ -1627,6 +1666,7 @@ nonisolated struct Topic: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
     var description: String
+    var pageId: String?
 }
 
 nonisolated struct TopicList: Codable, Hashable, Sendable {
@@ -1637,6 +1677,7 @@ nonisolated struct TopicListTopics: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
     var description: String
+    var pageId: String?
     var items: Int
 }
 

@@ -683,7 +683,7 @@ describe("a Topic's page is an overview (decision 1594)", () => {
   });
 
   it("is turned into one by upkeep, two a run, and by a compile that touches it", async () => {
-    const { id, itemId, actions } = await setUp("topic-long");
+    const { id, cookie, itemId, actions } = await setUp("topic-long");
     for (const name of ["One", "Two", "Three"]) {
       const topic = await topicPage(id, actions, name);
       done(await topic.write(long(itemId, 3_100).replaceAll("readers", `${name} readers`)));
@@ -709,5 +709,10 @@ describe("a Topic's page is an overview (decision 1594)", () => {
     expect(told(prompt)).toBe(1);
     expect(prompt).toContain("A Topic page is an overview, under 3,000 characters");
     expect(prompt).toContain("even from one source");
+    // What was saved is a stranger's words: it stands in the prompt as material (decision 1812).
+    await highlightPassage(cookie, itemId, TEXT[1] ?? "");
+    const taken = compilePrompt(await planCompile(env.DB, id));
+    const inside = taken.slice(taken.indexOf("<material"), taken.indexOf("</material>"));
+    expect(inside).toContain("Archiving a snapshot of every saved page");
   });
 });

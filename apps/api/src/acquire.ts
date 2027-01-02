@@ -3,10 +3,10 @@
  * pipeline. The web app's routes and an outside assistant (over MCP) share them; an assistant's
  * call passes `extra`, which logs the item's creation in the same transaction.
  */
-import type { Acquisition, Enclosure, Entry, Item } from "@library/schema";
+import type { Acquisition, Entry, Item } from "@library/schema";
 import { retryIfFailed, startProcessing } from "./actions";
 import { Acquisitions } from "./bulletin";
-import { episodeHtml, isAudioEnclosure } from "./episode-page";
+import { pageOfEntry } from "./from-feed";
 import { Library } from "./library";
 import { Periodicals } from "./periodicals";
 import { newId } from "./util";
@@ -36,7 +36,9 @@ export async function saveEntry(
   if (entry.itemId && (await library.getItem(entry.itemId)))
     return { entry, itemId: entry.itemId, created: false };
   // An entry whose page the owner already keeps is saved as that item, not a copy (#340).
-  const kept = await library.savedPage(entry.url, false);
+  // One without an address of its own opens its source's site, and is none of what is kept there.
+  const page = await pageOfEntry(env.DB, userId, entry.id);
+  const kept = page.ownAddress ? await library.savedPage(entry.url, false) : null;
   if (kept) {
     await retryIfFailed(env, library, kept);
     const saved = await periodicals.markSaved(entry.id, kept.item.id, made);
@@ -65,44 +67,9 @@ export async function saveEntry(
     return { entry: taken, itemId: taken.itemId, created: false };
   }
   const saved = await periodicals.markSaved(entry.id, item.id, made);
-  // An episode whose audio the feed attaches is kept as audio, whatever its web page plays
-  // (decision 852): the feed's own text and the file are written as its page.
-  const episode = await episodeOfEntry(env.DB, userId, entry);
-  const failed = await startProcessing(env, library, item.id, episode ?? undefined);
+  const failed = await startProcessing(env, library, item.id, page.html ?? undefined);
   if (failed) return { error: failed, itemId: item.id };
   return { entry: saved ?? entry, itemId: item.id, created: true };
-}
-
-/** An entry with an audio enclosure, as an episode's page; null for any other entry. */
-async function episodeOfEntry(
-  db: D1Database,
-  userId: string,
-  entry: Entry,
-): Promise<string | null> {
-  const row = await db
-    .prepare("SELECT enclosures, content, image FROM entries WHERE user_id = ? AND id = ?")
-    .bind(userId, entry.id)
-    .first<{ enclosures: string | null; content: string | null; image: string | null }>();
-  let enclosures: Enclosure[] = [];
-  try {
-    enclosures = JSON.parse(row?.enclosures ?? "[]") as Enclosure[];
-  } catch {
-    return null;
-  }
-  const audio = enclosures.find(isAudioEnclosure);
-  if (!audio) return null;
-  return episodeHtml(
-    {
-      title: entry.title,
-      show: entry.sourceTitle,
-      author: entry.author,
-      audio: audio.url,
-      image: row?.image ?? entry.image,
-      published: entry.publishedAt ? new Date(entry.publishedAt).toISOString() : null,
-      notes: row?.content ?? entry.summary,
-    },
-    entry.url,
-  );
 }
 
 /** Accepts a pending suggestion: its entry or address is saved and the suggestion is decided. */

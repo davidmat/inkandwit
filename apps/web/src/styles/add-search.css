@@ -96,6 +96,11 @@
   grid-column: 1 / -1;
 }
 
+/* One that is kept already has no choice beside it, so its address has the width. */
+.is-kept > .link-plan-link {
+  grid-column: 1 / -1;
+}
+
 /* On a phone each link has a line and its choice the next, both the dialog's width. */
 @media (max-width: 480px) {
   .link-plan {
@@ -197,6 +202,18 @@
 
 .result-row:first-child {
   border-top: 1px solid var(--hairline);
+}
+
+/* How many were found, or that it is still looking: one line that is always there. */
+.search-state {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  margin: 0 0 8px;
+}
+
+/* The results of the search before, until this one's are here. */
+.result-rows.stale {
+  opacity: 0.55;
 }
 
 .search-ask {

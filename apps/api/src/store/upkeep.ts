@@ -16,6 +16,7 @@ import { askAgain } from "../encyclopedia/ask";
 import { askAgainAt } from "../encyclopedia/comments";
 import { backfillPending } from "../encyclopedia/pending";
 import { rewriteOldSummaries } from "../enrichment";
+import { backfillPassages } from "../passages";
 import { runSchedule } from "../periodicals";
 import { stalledStages } from "../pipeline";
 import { memberPush } from "../push";
@@ -46,6 +47,9 @@ export async function memberUpkeep(
   id: string,
   at = now(),
   asked?: JobName,
+  /** Told the name of a part that failed. */
+  failed: (part: string, error: unknown) => void = (part, error) =>
+    console.error("A store's housekeeping failed", part, error),
 ): Promise<number | null> {
   const library = env.DB;
   const account = await registerOf(library)
@@ -59,7 +63,7 @@ export async function memberUpkeep(
     try {
       await work();
     } catch (error) {
-      console.error("A store's housekeeping failed", name, error);
+      failed(name, error);
     }
   };
 
@@ -102,8 +106,10 @@ export async function memberUpkeep(
   });
   // "Run now" of the summaries' step rewrites them for a member who is away too, as the shared
   // step does for every library.
-  if (seen || asked === "summaries")
+  if (seen || asked === "summaries") {
     await part("summaries", () => rewriteOldSummaries(env, (userId) => modelsFor(env, userId)));
+    await part("passages", () => backfillPassages(env, (userId) => modelsFor(env, userId)));
+  }
   // A comment the Librarian has not answered yet, whoever is away: it was asked for.
   await part("comments", () => askAgain(env, id, at));
   // Items saved before the Encyclopedia existed, a batch a look.

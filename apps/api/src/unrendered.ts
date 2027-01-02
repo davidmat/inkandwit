@@ -103,9 +103,9 @@ export async function retryUnrendered(
     const library = new Library(env.DB, item.user_id);
     if (!(await library.takeUnrendered(item.id, item.unrendered_at))) continue;
     try {
-      const html = await fetchPage(env, item.url, fetchImpl, () =>
-        library.markUnrendered(item.id, now()),
-      );
+      const html = await fetchPage(env, item.url, fetchImpl, async (why) => {
+        if (why === "off") await library.markUnrendered(item.id, now());
+      });
       // A page that is short in a browser too: the item has what there is.
       if (visibleTextLength(html) < MIN_FETCHED_TEXT) continue;
       if (await captureAgain(env, item, html)) reread++;

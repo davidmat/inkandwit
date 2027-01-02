@@ -7,7 +7,7 @@
  *
  * Each task gets its own Pi session, so runs do not grow one endless transcript: what the
  * Librarian remembers between runs lives in the library (Membership and the Notes to the Librarian,
- * the profile, declined Acquisitions), loaded on every request. A Chat message is a run too, shown
+ * the profile), loaded on every request. A Chat message is a run too, shown
  * the recent conversation from the stored messages (decision 268).
  */
 
@@ -25,10 +25,11 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
 import type { Priority } from "@library/ai";
-import type { Draft, LibrarianAnswer } from "@library/schema";
+import type { Draft } from "@library/schema";
+import { isRunFault, logEvent } from "@library/schema/logs";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
-import { Chat } from "../chat";
+import { type Asker, Chat } from "../chat";
 import { UNANSWERED } from "../encyclopedia/ask";
 import { Comments } from "../encyclopedia/comments";
 import { giveBackUnfinishedStyle, givePendingBack } from "../encyclopedia/pending";
@@ -39,6 +40,7 @@ import { registerOf } from "../store/database";
 import { closed, MOVING } from "../store/moving";
 import { libraryOf } from "../store/remote";
 import { newId, now } from "../util";
+import { LiveAnswers } from "./answering";
 import { cardTools, instructionOf } from "./cards";
 import { encyclopediaTools } from "./encyclopedia";
 import { oneAtATime, questionOnly } from "./gate";
@@ -52,7 +54,12 @@ import {
 } from "./host";
 import { agentModels, meter, traced } from "./metering";
 import { withOutputLimit } from "./output-limit";
-import { contextSections, LIBRARIAN_INSTRUCTIONS, OWNER_INSTRUCTIONS } from "./prompts";
+import {
+  contextSections,
+  LIBRARIAN_INSTRUCTIONS,
+  OWNER_INSTRUCTIONS,
+  todaySection,
+} from "./prompts";
 import {
   GROUNDING_INSTRUCTIONS,
   groundingTools,
@@ -60,13 +67,29 @@ import {
   publicistSections,
   publicistTools,
 } from "./publicist";
-import { migrateRunNotes, noteShown, storedRunNotes } from "./run-notes";
+import { migrateRunNotes, noteShown, shownAddresses, storedRunNotes } from "./run-notes";
 import { type AgentTask, type RunReceipt, storeFlag } from "./runtime";
-import { answerChat, ask, chatFailure, writeAnswer } from "./tasks/chat";
-import { answerComment, compile, upkeep } from "./tasks/encyclopedia";
-import { discover, followReferences, readPeriodicals } from "./tasks/feeds";
-import { type ReviewRecord, review } from "./tasks/insights";
-import { draft, ground, pitches } from "./tasks/publicist";
+import {
+  type Asked,
+  answerChat,
+  answerOf,
+  chatFailure,
+  type OutsideAnswer,
+  startAsk,
+  streamAnswer,
+  writeAnswer,
+} from "./tasks/chat";
+import { answerComment, compile, upkeep, upkeepAgain } from "./tasks/encyclopedia";
+import {
+  discover,
+  feedsAgain,
+  followReferences,
+  markEntries,
+  readPeriodicals,
+  type Taken,
+} from "./tasks/feeds";
+import { type ReviewRecord, review, reviewAgain } from "./tasks/insights";
+import { draft, ground, pitches, pitchesAgain } from "./tasks/publicist";
 import { librarianTools } from "./tools";
 
 const NoArgs = obj({});
@@ -104,8 +127,20 @@ const PRIORITY: Record<string, Priority> = {
 /** Runs that answer the owner's own words, which get the owner memory section and tools. */
 const OWNER_RUNS = new Set<RunKind>(["chat", "comment"]);
 const OWNER_TOOLS = new Set(["remember_about_owner", "complete_task"]);
-/** Recall cards are only posted by the daily insights run (decision 328). */
-const RECALL_TOOLS = new Set(["post_recall"]);
+/**
+ * The runs of the schedule that are made once in their period, and are started once more when they
+ * failed for a reason that can pass (decision 1811). A compile is asked for every minute there is
+ * something to take in, and a pitch's check has tries of its own.
+ */
+const SCHEDULED = new Set<RunKind>(["insights", "periodicals", "discover", "upkeep", "pitches"]);
+/** What stands behind the operation id of a run that gave it up, before the run's own id. */
+const GIVEN_UP = { failed: ":failed:", again: ":again:" } as const;
+/** The operation id a run was submitted under. */
+const submittedAs = (operationId: string, runId: string): string =>
+  Object.values(GIVEN_UP).reduce(
+    (id, mark) => (id.endsWith(mark + runId) ? id.slice(0, -(mark + runId).length) : id),
+    operationId,
+  );
 
 /** The role whose instructions and tools a run uses (decision 45: two roles on one runtime). */
 const ROLE_OF: Record<RunKind, "librarian" | "publicist" | "grounding"> = {
@@ -177,10 +212,46 @@ export function migrateRuns(sql: SqlStorage): void {
     sql.exec("UPDATE librarian_runs SET scored_at = created_at WHERE scored_at IS NULL");
 }
 
+/**
+ * What several sections show of one read (#993). Pi renders the sections of a request one after
+ * another: the first reads, and the others show what it read. So every request sees what the one
+ * before it changed (decision 153), and reads it once.
+ */
+function oncePerRequest<T>(read: (input: { conversationId: unknown }) => Promise<T>) {
+  const last = new Map<string, Promise<T>>();
+  return {
+    first(input: { conversationId: unknown }): Promise<T> {
+      const reading = read(input);
+      // A read that fails is told to the section that waits for it.
+      reading.catch(() => {});
+      // One request's read is kept until the next: of the runs under way, and of no more.
+      if (last.size >= 20) last.clear();
+      last.set(String(input.conversationId), reading);
+      return reading;
+    },
+    same(input: { conversationId: unknown }): Promise<T> {
+      return last.get(String(input.conversationId)) ?? this.first(input);
+    },
+  };
+}
+
+/**
+ * Says in the log that a run failed through a fault of ours, for the keeper to count (decision
+ * 1810): its kind and the runtime's name for why, and never the error's own words.
+ */
+function runFault(kind: RunKind, reason: string): void {
+  logEvent({
+    message: `A run failed through a fault of ours (${kind}: ${reason})`,
+    "event.name": "run.failed",
+    run: kind,
+    reason,
+  });
+}
+
 export class Librarian extends DurableObject<Env> {
   private readonly registry = createRegistry();
   private extensions: Record<
-    "metering" | "librarian" | "owner" | "recall" | "publicist" | "grounding",
+    "metering" | "librarian" | "owner" | "publicist" | "grounding" | "today",
     Extension
   > | null = null;
   private readonly models = agentModels(() => this.env);
@@ -203,7 +274,11 @@ export class Librarian extends DurableObject<Env> {
   /** When this object woke: runs created since are watched by their own wait. */
   private wokeAt = now();
   /** What the stream of each Chat answer and the end of its turns tell each other. */
-  private readonly answering: Answering = { toolTurnsEnded: new Map(), partialWrites: new Map() };
+  private readonly answering: Answering = {
+    live: new LiveAnswers(),
+    toolTurnsEnded: new Map(),
+    partialWrites: new Map(),
+  };
 
   /** What the task of every kind of run is handed. */
   private readonly tasks: TaskHost = {
@@ -217,6 +292,8 @@ export class Librarian extends DurableObject<Env> {
     submittedFor: (operationId) => this.submittedFor(operationId),
     submit: (...run) => this.submit(...run),
     sessionOf: (runId) => this.sessionOf(runId),
+    notes: storedRunNotes(this.ctx.storage.sql),
+    settled: (runId) => this.settle(runId),
   };
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -409,7 +486,8 @@ export class Librarian extends DurableObject<Env> {
         return null;
       return contextSections(db(), this.userId());
     };
-    const publicist = async () => publicistSections(db(), this.userId());
+    const context = oncePerRequest(sections);
+    const publicist = oncePerRequest(() => publicistSections(db(), this.userId()));
     const runOf = (session: string) => {
       const run = this.runFor(session);
       return run
@@ -467,7 +545,7 @@ export class Librarian extends DurableObject<Env> {
                 );
               // A Chat answer is written as the run goes, so it streams and survives a reload.
               if (run?.kind === "chat" && run.chat_message_id)
-                await writeAnswer(this.tasks, run.chat_message_id, message);
+                await writeAnswer(this.tasks, run.id, run.chat_message_id, message);
             },
           }),
         ],
@@ -476,22 +554,17 @@ export class Librarian extends DurableObject<Env> {
         name: "librarian",
         sections: [
           role,
-          { key: "membership", render: async (input) => (await sections(input))?.membership },
+          { key: "membership", render: async (input) => (await context.first(input))?.membership },
           {
             key: "notes_to_the_librarian",
-            render: async (input) => (await sections(input))?.notes,
+            render: async (input) => (await context.same(input))?.notes,
           },
-          { key: "interest_profile", render: async (input) => (await sections(input))?.profile },
+          {
+            key: "interest_profile",
+            render: async (input) => (await context.same(input))?.profile,
+          },
         ],
-        tools: librarianToolset.filter(
-          (t) => !OWNER_TOOLS.has(t.name) && !RECALL_TOOLS.has(t.name),
-        ),
-      }),
-      // Recall questions (decision 328): only the daily insights run posts them, so other runs,
-      // compile above all, carry no tool for them.
-      recall: defineExtension({
-        name: "recall",
-        tools: librarianToolset.filter((t) => RECALL_TOOLS.has(t.name)),
+        tools: librarianToolset.filter((t) => !OWNER_TOOLS.has(t.name)),
       }),
       // What the owner said about themselves (decision 325): only on runs that answer the owner's
       // own words, so compile and upkeep runs pay nothing for it and it never feeds a page.
@@ -513,9 +586,9 @@ export class Librarian extends DurableObject<Env> {
         name: "publicist",
         sections: [
           { key: "publicist_role", render: () => PUBLICIST_INSTRUCTIONS, tag: false },
-          { key: "publicist_membership", render: async () => (await publicist()).settings },
-          { key: "published_topics", render: async () => (await publicist()).published },
-          { key: "pitched_topics", render: async () => (await publicist()).pitched },
+          { key: "publicist_membership", render: async (i) => (await publicist.first(i)).settings },
+          { key: "published_topics", render: async (i) => (await publicist.same(i)).published },
+          { key: "pitched_topics", render: async (i) => (await publicist.same(i)).pitched },
         ],
         tools: publicistTools(host),
       }),
@@ -526,6 +599,10 @@ export class Librarian extends DurableObject<Env> {
           { key: "grounding_check", render: () => GROUNDING_INSTRUCTIONS, tag: false },
         ],
         tools: groundingTools(host),
+      }),
+      today: defineExtension({
+        name: "today",
+        sections: [{ key: "today", render: () => todaySection(now()) }],
       }),
     };
     for (const extension of Object.values(this.extensions)) this.registry.install(extension);
@@ -558,10 +635,16 @@ export class Librarian extends DurableObject<Env> {
           console.error("closing a comment a run left open failed", runId, error),
         );
         // Giving back is best effort: a failure is logged and never keeps the run from its score.
-        await this.givePendingBack(runId, status).catch((error) =>
-          console.error("giving back a compile run's material failed", runId, error),
+        await this.givePendingBack(runId, status, reason).catch((error) =>
+          console.error("giving back a run's material failed", runId, error),
         );
-        await this.scoreRun(runId, status, reason);
+        const scored = await this.scoreRun(runId, status, reason);
+        if (scored && status !== "done" && isRunFault(reason)) {
+          runFault(scored.kind, reason);
+          await this.tryAgain(runId, reason).catch((error) =>
+            console.error("a failed run could not be made due again", runId, error),
+          );
+        }
         // What the run's tools counted is not needed once it has ended (issue #257).
         this.ctx.storage.sql.exec("DELETE FROM librarian_run_notes WHERE run_id = ?", runId);
       })().finally(() => this.scoring.delete(runId));
@@ -584,18 +667,62 @@ export class Librarian extends DurableObject<Env> {
     text?: string,
   ): Promise<void> {
     const row = this.ctx.storage.sql
-      .exec<{ chat_message_id: string | null }>(
-        "SELECT chat_message_id FROM librarian_runs WHERE id = ? AND scored_at IS NULL",
+      .exec<{ chat_message_id: string | null; cut_off: number }>(
+        "SELECT chat_message_id, cut_off FROM librarian_runs WHERE id = ? AND scored_at IS NULL",
         runId,
       )
       .toArray()[0];
     if (!row?.chat_message_id) return;
     const chat = new Chat(this.hostEnv().DB, this.userId());
-    if (status === "done" && text) return chat.finish(row.chat_message_id, text);
-    if (status !== "done")
-      console.warn("a Chat answer's run ended without an answer", { runId, reason });
-    // A no-op when the answer was written as the run went (`Chat.fail` leaves a done one alone).
-    await chat.fail(row.chat_message_id, chatFailure(reason ? { reason } : {}));
+    try {
+      if (status === "done" && text)
+        return await chat.finish(row.chat_message_id, text, {
+          cut: row.cut_off === 1,
+          found: shownAddresses(this.tasks.notes, runId),
+        });
+      // Nothing was said where an answer was due: the model thought until its limit, say.
+      if (status === "done") runFault("chat", "no_answer");
+      else console.warn("a Chat answer's run ended without an answer", { runId, reason });
+      // A no-op when the answer was written as the run went (`Chat.fail` leaves a done one alone).
+      await chat.fail(row.chat_message_id, chatFailure(reason ? { reason } : {}));
+    } finally {
+      // Whoever follows the answer reads how it ended.
+      this.answering.live.end(row.chat_message_id);
+    }
+  }
+
+  /**
+   * A run of the schedule that failed for a reason that can pass gives its operation up, once in
+   * its period, and its account is made due: the next tick starts one more (decision 1811). A
+   * second one that fails keeps the operation, and the period goes without.
+   */
+  private async tryAgain(runId: string, reason: string): Promise<void> {
+    // A model that is not set up under its name is not there at the next tick either.
+    if (reason === "no_model") return;
+    const sql = this.ctx.storage.sql;
+    const row = sql
+      .exec<{ kind: RunKind; operation_id: string; pending: string | null }>(
+        "SELECT kind, operation_id, pending FROM librarian_runs WHERE id = ?",
+        runId,
+      )
+      .toArray()[0];
+    if (!row || !SCHEDULED.has(row.kind)) return;
+    const given = row.operation_id + GIVEN_UP.again;
+    const before = sql
+      .exec(
+        "SELECT 1 FROM librarian_runs WHERE substr(operation_id, 1, ?) = ?",
+        given.length,
+        given,
+      )
+      .toArray();
+    if (before.length) return;
+    sql.exec("UPDATE librarian_runs SET operation_id = ? WHERE id = ?", given + runId, runId);
+    if (row.kind === "insights" || row.kind === "discover")
+      await reviewAgain(this.tasks, row.pending);
+    if (row.kind === "upkeep") await upkeepAgain(this.tasks, row.pending);
+    if (row.kind === "pitches") await pitchesAgain(this.tasks, row.pending);
+    // Its entries are unread again already, and have waited long enough to be read.
+    if (row.kind === "periodicals") await feedsAgain(this.tasks);
   }
 
   /**
@@ -676,17 +803,24 @@ export class Librarian extends DurableObject<Env> {
   /**
    * A compile run that did not end done, or whose reply was cut off at the output limit, gives
    * back the material it took in, so the next compile run takes it in again (issue #142). Marks
-   * set again since the run took them are left as they are.
+   * set again since the run took them are left as they are. A feeds run that failed through a
+   * fault of ours gives back the entries it marked read; one that ran out of turns judged them.
    */
-  private async givePendingBack(runId: string, status: string): Promise<void> {
+  private async givePendingBack(runId: string, status: string, reason?: string): Promise<void> {
     const row = this.ctx.storage.sql
       .exec<{ kind: string; cut_off: number; pending: string | null; scored_at: number | null }>(
         "SELECT kind, cut_off, pending, scored_at FROM librarian_runs WHERE id = ?",
         runId,
       )
       .toArray()[0];
-    if (!row || row.scored_at || row.kind !== "compile" || !row.pending) return;
-    const { ids, at } = JSON.parse(row.pending) as { ids: string[]; at: number };
+    if (!row || row.scored_at || !row.pending) return;
+    if (row.kind !== "compile" && row.kind !== "periodicals") return;
+    const { ids, at } = JSON.parse(row.pending) as Taken;
+    if (row.kind === "periodicals") {
+      if (status !== "done" && isRunFault(reason))
+        await markEntries(this.hostEnv().DB, this.userId(), ids, at, "unread");
+      return;
+    }
     if (status === "done" && !row.cut_off) {
       // A house-style rewrite that left the page talking about the library comes back.
       const pages = await giveBackUnfinishedStyle(this.hostEnv().DB, this.userId(), ids, at);
@@ -757,13 +891,23 @@ export class Librarian extends DurableObject<Env> {
   private async watchUnfinished(): Promise<void> {
     await this.placed();
     const rows = this.ctx.storage.sql
-      .exec<{ id: string; session: string; operation_id: string }>(
-        "SELECT id, session, operation_id FROM librarian_runs WHERE scored_at IS NULL AND created_at < ? ORDER BY created_at DESC LIMIT 20",
+      .exec<{
+        id: string;
+        session: string;
+        operation_id: string;
+        chat_message_id: string | null;
+      }>(
+        "SELECT id, session, operation_id, chat_message_id FROM librarian_runs WHERE scored_at IS NULL AND created_at < ? ORDER BY created_at DESC LIMIT 20",
         this.wokeAt,
       )
       .toArray();
     await Promise.all(
       rows.map(async (row) => {
+        // Whoever follows the answer is given it from here again.
+        if (row.chat_message_id)
+          this.ctx.waitUntil(
+            streamAnswer(this.tasks, row.session, row.operation_id, row.chat_message_id),
+          );
         try {
           const end = await this.harness.session(row.session).wait(row.operation_id);
           await this.finishRun(row.id, end.status, end.reason, end.text);
@@ -775,10 +919,15 @@ export class Librarian extends DurableObject<Env> {
     );
   }
 
-  private async scoreRun(runId: string, status: string, reason?: string): Promise<void> {
+  /** Writes a run's score, and gives its kind; null when it was scored before. */
+  private async scoreRun(
+    runId: string,
+    status: string,
+    reason?: string,
+  ): Promise<{ kind: RunKind } | null> {
     const row = this.ctx.storage.sql
       .exec<{
-        kind: string;
+        kind: RunKind;
         model: string | null;
         items: number;
         model_calls: number;
@@ -794,7 +943,7 @@ export class Librarian extends DurableObject<Env> {
         runId,
       )
       .toArray()[0];
-    if (!row || row.scored_at) return;
+    if (!row || row.scored_at) return null;
     const env = this.hostEnv();
     const userId = this.userId();
     const scores = await scoreRun(
@@ -860,6 +1009,7 @@ export class Librarian extends DurableObject<Env> {
       "library.churn": scores.churn ?? undefined,
       "library.contradictions": scores.contradictions,
     });
+    return { kind: row.kind };
   }
 
   /** Whether the budget admits a run of this kind now. */
@@ -930,7 +1080,8 @@ export class Librarian extends DurableObject<Env> {
           extensions.metering,
           extensions[ROLE_OF[kind]],
           ...(forOwner ? [extensions.owner] : []),
-          ...(kind === "insights" ? [extensions.recall] : []),
+          // Last, so that what stands before it is the same from day to day and can be cached.
+          extensions.today,
         ],
       },
     });
@@ -962,7 +1113,8 @@ export class Librarian extends DurableObject<Env> {
       // Nothing was queued: the row gives up the operation id, so the operation may be tried
       // again instead of being taken as already submitted.
       this.ctx.storage.sql.exec(
-        "UPDATE librarian_runs SET operation_id = operation_id || ':failed:' || id, scored_at = ? WHERE id = ?",
+        "UPDATE librarian_runs SET operation_id = operation_id || ? || id, scored_at = ? WHERE id = ?",
+        GIVEN_UP.failed,
         now(),
         runId,
       );
@@ -1018,7 +1170,7 @@ export class Librarian extends DurableObject<Env> {
       case "chat":
         return answerChat(this.tasks, opId, task.answerId);
       case "pitches":
-        return pitches(this.tasks, opId);
+        return pitches(this.tasks, opId, task.always === true);
       case "grounding":
         return ground(this.tasks, opId, task.pitchId);
       case "compile":
@@ -1048,17 +1200,39 @@ export class Librarian extends DurableObject<Env> {
 
   /**
    * An outside assistant asks the Librarian (decision 221). The exchange goes into the owner's
-   * Chat under the assistant's name, as a question only, and the answer is awaited.
+   * Chat under the assistant's name, as a question only. The answer is awaited for a while, and
+   * after that asked for with the `questionId` that came back (decision 1816).
    */
-  async ask(
-    userId: string,
-    question: string,
-    asker: { name: string },
-  ): Promise<LibrarianAnswer | { refused: string }> {
+  async ask(userId: string, asked: Asked, asker: Asker): Promise<OutsideAnswer> {
     this.remember(userId);
     await this.place(userId);
     if (this.moving) return { refused: MOVING };
-    return ask(this.tasks, userId, question, asker);
+    // One question is taken at a time, so the same one sent twice finds the first.
+    const started = await this.serially("ask", () => startAsk(this.tasks, asked, asker));
+    return "answerId" in started ? answerOf(this.tasks, started.answerId) : started;
+  }
+
+  /** An answer as it is written, from now on, or null when no run here is writing it. */
+  async follow(answerId: string): Promise<ReadableStream<Uint8Array> | null> {
+    return this.answering.live.follow(answerId);
+  }
+
+  /**
+   * Whether the run that writes this answer is still going. One that ended without this object
+   * seeing it is settled now.
+   */
+  async writes(answerId: string): Promise<boolean> {
+    const row = this.ctx.storage.sql
+      .exec<{ id: string; session: string }>(
+        "SELECT id, session FROM librarian_runs WHERE chat_message_id = ? AND scored_at IS NULL",
+        answerId,
+      )
+      .toArray()[0];
+    if (!row) return false;
+    await this.placed();
+    if (await this.harness.session(row.session).busy()) return true;
+    await this.settle(row.id);
+    return false;
   }
 
   /** For tests and diagnostics: the latest 200 runs this object started, and whether each is busy. */
@@ -1084,7 +1258,9 @@ export class Librarian extends DurableObject<Env> {
       )
       .toArray()[0];
     if (!row) return { status: "missing" };
-    const result = await this.harness.session(row.session).wait(row.operation_id);
+    const result = await this.harness
+      .session(row.session)
+      .wait(submittedAs(row.operation_id, runId));
     // Scoring is a side record: a failure is logged and leaves the run for scoreFinished.
     await this.finishRun(runId, result.status, result.reason, result.text).catch((e) =>
       console.error("scoring a run failed", runId, e),

@@ -56,6 +56,13 @@ say() {
   run "The app was not prepared for signing" codesign --force --sign - --entitlements "$asks" "$bundle"
 }
 say "$app/PlugIns/InkAndWitShare.appex" Share.entitlements
+# The widgets have an App ID of their own, which the owner gives the App Group at Apple. Until then a
+# version goes up without them (decision 1584).
+if [ "${APP_WIDGETS:-}" = on ]; then
+  say "$app/PlugIns/InkAndWitWidgets.appex" Widgets.entitlements
+else
+  rm -rf "$app/PlugIns/InkAndWitWidgets.appex"
+fi
 say "$app" Push.entitlements
 
 # The staging app is for testers alone, which Apple is told, so that it can never be sent to the App

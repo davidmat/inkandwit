@@ -49,9 +49,9 @@ export function InvitationsSection({ api }: { api: Api }) {
     <section aria-labelledby="invitations" id="invitations-section" className="settings-section">
       <h2 id="invitations">Invitations</h2>
       <p className="muted">
-        Membership is by invitation. An invitation is e-mailed to the address you give, with your
-        name. It works once and stays open for {INVITE_DAYS} days; one that expires, or that you
-        withdraw, comes back to you.
+        An invitation lets somebody make an account at once, also while sign-up is closed. It is
+        e-mailed to the address you give, with your name. It works once and stays open for{" "}
+        {INVITE_DAYS} days; one that expires, or that you withdraw, comes back to you.
       </p>
       {mine ? (
         <p className="invitations-left">

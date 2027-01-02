@@ -46,10 +46,23 @@ export const CARDS: Card[] = [
     kind: "contradiction",
     body: "Two of your sources disagree on whether agent scaffolding lasts. Sutton's revisit calls it temporary; the undo thread says the log is the part that stays.",
     refs: [
-      { type: "item", id: "a1", label: "The bitter lesson, revisited" },
-      { type: "item", id: "t1", label: "Thread: why every agent needs an undo button" },
+      {
+        type: "item",
+        id: "a1",
+        label: "The bitter lesson, revisited",
+        quote: "The scaffolding we build around agents is temporary",
+      },
+      {
+        type: "item",
+        id: "t1",
+        label: "Thread: why every agent needs an undo button",
+        quote: "the log is the part of an agent that stays",
+      },
     ],
-    actions: [{ key: "noted", label: "Noted" }],
+    actions: [
+      { key: "noted", label: "Noted" },
+      { key: "not_useful", label: "Not useful" },
+    ],
     state: "seen",
   }),
   card({
@@ -123,15 +136,23 @@ export const QUOTED_CARD: Card = card({
       type: "highlight",
       id: "h1",
       label: "Building in how we think we think does not work in the long run",
+      quote: "Building in how we think we think does not work in the long run",
+      from: { itemId: "a1", title: "The bitter lesson, revisited" },
     },
     {
       type: "highlight",
       id: "h9",
       label:
         "To get there, some people like to call this a software factory, but I like to keep it simple: it is all about trust. Not blind trust, but investing in your agent's environment so you can trust that your agents are going to do the right thing. It took quite a lot of effort to get there, and it took six months to get to a point where I could ship thousands of pull requests.",
+      quote:
+        "it is all about trust. Not blind trust, but investing in your agent's environment so you can trust that your agents are going to do the right thing",
+      from: { itemId: "v1", title: "Building durable agents on Workers" },
     },
   ],
-  actions: [{ key: "noted", label: "Noted" }],
+  actions: [
+    { key: "noted", label: "Noted" },
+    { key: "not_useful", label: "Not useful" },
+  ],
   createdAt: NOW - 2 * HOUR,
 });
 
@@ -225,7 +246,7 @@ export const CHAT: ChatMessage[] = [
       },
     ],
     outside:
-      "Event sourcing is the usual name for keeping every change as a record you can replay.",
+      "Event sourcing is the usual name for keeping every change as a record you can replay: see [Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html).\n\n| Way of keeping | What undo costs |\n|---|---|\n| Every change as a record | One step back |\n| Only the last state | A copy from before |\n\n```\nundo(change.before)\n```",
     steps: ["Searched the library for “undo agents”", "Read Agent scaffolding"],
     createdAt: NOW - DAY - 2 * HOUR + 30_000,
   }),
@@ -270,7 +291,25 @@ export const CHAT: ChatMessage[] = [
 ];
 
 /** What Send gives in the screen harness: the owner's message and an answer being written. */
+/** A question the Librarian refuses, and what it says then. */
+export const ASKED_WHILE_RESTING = "What did I save about sleep?";
+export const RESTING = "The Librarian is resting until 1 August. Your library works as always.";
+/** A question whose answer stops before its end. */
+export const CUT_SHORT = "List what I have read about undo.";
+
 export function chatSent(body: string): ChatSent {
+  if (body === CUT_SHORT)
+    return {
+      message: msg({ id: "m7", author: "owner", body, createdAt: NOW }),
+      answer: msg({
+        id: "m8",
+        author: "librarian",
+        replyTo: "m7",
+        status: "failed",
+        body: "You have read four pieces about undo:\n\n- The thread on why every agent needs an undo button\n- Your note on Sutton's revisit, which reads it as a case for",
+        createdAt: NOW + 2_000,
+      }),
+    };
   return {
     message: msg({ id: "m7", author: "owner", body, createdAt: NOW }),
     answer: msg({
@@ -294,6 +333,7 @@ const activity = (
   targetId: "s1",
   undoneAt: null,
   createdAt: NOW - 3 * HOUR,
+  there: true,
   ...over,
 });
 
@@ -364,6 +404,8 @@ export const ACTIVITY: Activity[] = [
     action: "tag",
     summary: "Tagged 3 items “local-first”",
     reason: "They share the Topic",
+    // One of them was deleted since: its row leads nowhere (#926).
+    there: false,
     undoneAt: NOW - 12 * HOUR,
     createdAt: NOW - 14 * HOUR,
   }),

@@ -51,6 +51,14 @@ it("gives a selected passage with the words around it", () => {
   expect(pagePassage(BODY, "says so.\nAnother does")?.prefix).not.toBe("");
   // The space before a citation is not drawn.
   expect(pageWords("In a decade [item:a1] [note:n1]. Then")).toBe("In a decade. Then");
+  // Of the same words twice, the ones that were selected.
+  const twice = "It lasts. [item:a1] So they say. [item:a2] It lasts. [item:a3] Or not.";
+  expect(pagePassage(twice, "It lasts.")?.suffix).toBe(" So they say. It lasts. Or not.");
+  expect(pagePassage(twice, "It lasts.", 23)?.suffix).toBe(" Or not.");
+  // A passage longer than a comment takes is its beginning, still found in the page.
+  const long = "A long sentence. ".repeat(200);
+  expect(pagePassage(long, long)?.quote.length).toBeLessThanOrEqual(2000);
+  expect(pageWords(long)).toContain(pagePassage(long, long)?.quote);
   // Words the page does not hold are still what was selected.
   expect(pagePassage(BODY, "zebra")).toEqual({ quote: "zebra", prefix: "", suffix: "" });
 });

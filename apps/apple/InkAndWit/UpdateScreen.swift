@@ -43,7 +43,7 @@ struct UpdateView: View {
                 Button {
                     dismiss()
                 } label: {
-                    Text(app.isSignedIn ? "Read what is on this iPhone" : "Not now")
+                    Text(app.isSignedIn ? "Read what is on this \(ThisDevice.name)" : "Not now")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PaleButton())
@@ -59,7 +59,7 @@ struct UpdateView: View {
         let count = app.library.unsent
         guard app.isSignedIn, count > 0 else { return start }
         let what = count == 1 ? "1 change you made waits" : "\(count) changes you made wait"
-        return "\(start) \(what) on this iPhone, and will be sent after the update."
+        return "\(start) \(what) on this \(ThisDevice.name), and will be sent after the update."
     }
 }
 

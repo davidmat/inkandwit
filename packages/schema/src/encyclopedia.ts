@@ -50,6 +50,10 @@ export const CitationAsOf = z.object({
 });
 export type CitationAsOf = z.infer<typeof CitationAsOf>;
 
+/** The passage of an item a sentence rests on (decision 1838). */
+export const CitedPassage = z.object({ quote: z.string(), verbatim: z.boolean() });
+export type CitedPassage = z.infer<typeof CitedPassage>;
+
 /** One source a page cites, with what to show for it. */
 export const PageCitation = z.object({
   type: CitationType,
@@ -83,7 +87,7 @@ export const PageCitation = z.object({
    * highlight or note, which is its own passage, and for a page written before this.
    * Missing in an answer kept from before the field was there, as `doubts` is.
    */
-  passages: z.array(z.object({ quote: z.string(), verbatim: z.boolean() }).nullable()).optional(),
+  passages: z.array(CitedPassage.nullable()).optional(),
 });
 export type PageCitation = z.infer<typeof PageCitation>;
 
@@ -142,6 +146,8 @@ export const PageRevision = z.object({
    * is for an answer a browser kept from before the field was there.
    */
   reason: z.string().nullable().default(null),
+  /** That record was undone since. */
+  undone: z.boolean().optional(),
   createdAt: z.number(),
 });
 export type PageRevision = z.infer<typeof PageRevision>;
@@ -253,6 +259,8 @@ export const Page = PageSummary.extend({
   topicItems: z.array(Item),
   /** The page another was merged into, for a retired page. */
   mergedInto: z.string().nullable(),
+  /** That page's title; absent or null where there is none to open. */
+  mergedIntoTitle: z.string().nullable().optional(),
   generatedAt: z.number().nullable(),
   createdAt: z.number(),
 });
@@ -286,6 +294,13 @@ export const PageListQuery = z.object({
   topic: z.string().optional(),
   /** `1`: only pages with a sentence to check (`Page.doubts`). */
   doubted: z.literal("1").optional(),
+  /** A Topic's own id, as an item and a card name it: its page alone. */
+  topicId: z.string().optional(),
+  /**
+   * Words of a page's name, each from its start: the names that begin with them come first, then
+   * the latest changed. Such a list has no next page; more of the name narrows it.
+   */
+  q: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   before: z.string().optional(),
 });

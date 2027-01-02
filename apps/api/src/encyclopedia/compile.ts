@@ -6,9 +6,10 @@
  * rest. Every bound here is fixed, so the work for one new item does not grow with the library.
  */
 import type { CitationAsOf, Shelf } from "@library/schema";
+import { material } from "../agent/prompts";
 import { changeRow } from "../changes";
 import { reembedding } from "../reembed";
-import { ftsQuery, unindexStatement } from "../search";
+import { ftsQuery, reindexPageStatements, unindexStatement } from "../search";
 import { newId } from "../util";
 import { deleteVectors, pagesNear } from "../vectors";
 import { asOfLabel, asOfOf, SPREAD_DAYS, spread } from "./dates";
@@ -128,6 +129,8 @@ export async function syncTopicPages(
           "upsert",
           { sql: "EXISTS (SELECT 1 FROM pages WHERE id = ?)", bind: [id] },
         ),
+        // Found by its name from the start, before anything is written on it (#932).
+        ...reindexPageStatements(db, userId, id),
       );
     } else if (topic.deleted_at !== null) {
       statements.push(
@@ -146,6 +149,7 @@ export async function syncTopicPages(
           .prepare("UPDATE pages SET title = ?, updated_at = ? WHERE user_id = ? AND id = ?")
           .bind(topic.name, at, userId, topic.page_id),
         changeRow(db, userId, "page", topic.page_id, { title: topic.name, updatedAt: at }),
+        ...reindexPageStatements(db, userId, topic.page_id),
       );
     }
   }
@@ -532,7 +536,7 @@ function standing(e: Evidence): string {
 }
 
 export function compilePrompt(plan: CompilePlan): string {
-  const material = plan.items
+  const given = plan.items
     .map(
       (item) =>
         `[item:${item.id}] “${item.title}” (${item.reason}; ${weightLabel(item)}${item.asOf && item.asOf.basis !== "saved" ? `; ${asOfLabel(item.asOf)}` : ""}${item.topics.length ? `; Topics: ${item.topics.join(", ")}` : ""})\n${item.evidence
@@ -559,7 +563,7 @@ export function compilePrompt(plan: CompilePlan): string {
   return `Compile the Encyclopedia: take in new material.
 
 New material: what is on no page yet first, then the strongest evidence first. After each title stands why it is here:
-${material || "(none: only the pages below need attention)"}
+${given ? material(given, "the library") : "(none: only the pages below need attention)"}
 
 Pages this material touches, each section with its length:
 ${pageLines || "(none yet)"}

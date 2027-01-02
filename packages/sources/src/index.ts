@@ -8,6 +8,7 @@ import type { Connector, Recognised, SourceIo } from "./connector";
 import { feedConnector } from "./feed/connector";
 
 export * from "./connector";
+export * from "./failures";
 export { parseFeed } from "./feed/parse";
 export { hashText } from "./text";
 
@@ -93,8 +94,11 @@ export function readFields(
   return settings;
 }
 
-/** "example.com/feed" means https://example.com/feed. */
-export function withScheme(value: string): string {
+/** "example.com/feed" means https://example.com/feed, and so does "feed:" as browsers once wrote it. */
+export function withScheme(given: string): string {
+  const value = given.replace(/^feed:(?:\/\/)?/i, "");
+  // A name and a port look like a scheme.
+  if (/^[\w.-]+:\d{1,5}(?:[/?#]|$)/.test(value)) return `https://${value}`;
   return /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`;
 }
 

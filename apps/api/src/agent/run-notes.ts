@@ -11,7 +11,7 @@ export interface RunNotes {
   add(runId: string, what: string, values: string[]): void;
   /** Whether a value of `what` was noted for a run. */
   has(runId: string, what: string, value: string): boolean;
-  /** The values of `what` noted for a run. */
+  /** The values of `what` noted for a run, in the order they were noted. */
   all(runId: string, what: string): string[];
 }
 
@@ -90,7 +90,7 @@ export function storedRunNotes(sql: SqlStorage): RunNotes {
     all(runId, what) {
       return sql
         .exec<{ value: string }>(
-          "SELECT value FROM librarian_run_notes WHERE run_id = ? AND what = ?",
+          "SELECT value FROM librarian_run_notes WHERE run_id = ? AND what = ? ORDER BY rowid",
           runId,
           what,
         )

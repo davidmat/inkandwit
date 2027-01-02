@@ -23,6 +23,9 @@ private struct PageReader: View {
     @State private var model: PageModel
     @State private var page: ReaderPage
     @State private var sheet: Sheet?
+    @Environment(\.hasRoom) private var hasRoom
+    /// The heading a key went to last.
+    @State private var headingAt: Int?
     /// The figure that was pressed.
     @State private var picture: PressedPicture?
     /// What a sheet leads to, once it is out of the way.
@@ -42,9 +45,10 @@ private struct PageReader: View {
             .navigationTitle(isTitleAway ? model.page?.title ?? "" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { bars }
-            .toolbarVisibility(.hidden, for: .tabBar)
-            .navigationDestination(item: $led) { $0.screen }
-            .sheet(item: $sheet) { sheet in
+            .putsTabBarAway()
+            .keys(keys, follows: headingAt)
+            .navigationDestination(item: $led) { $0.screen.environment(\.closes, nil) }
+            .sheet(item: sheets) { sheet in
                 NavigationStack { content(of: sheet) }
                     .partSheet()
             }
@@ -102,6 +106,39 @@ private struct PageReader: View {
         }
     }
 
+    /// Its details stand beside their button where there is room, and the rest is a sheet.
+    private var sheets: Binding<Sheet?> {
+        Binding { hasRoom && sheet == .details ? nil : sheet } set: { sheet = $0 }
+    }
+
+    private var beside: Binding<Bool> {
+        Binding { hasRoom && sheet == .details } set: { if !$0, sheet == .details { sheet = nil } }
+    }
+
+    private var keys: [Key: Keys.Act] {
+        guard let found = model.page else { return [:] }
+        var keys = page.keys(finds: true)
+        let isOpen = sheet == .details
+        keys[.details] = .init(words: isOpen ? "Hide Details" : nil, closes: isOpen) {
+            sheet = sheet == .details ? nil : .details
+        }
+        if !found.headings.isEmpty {
+            keys[.contents] = .init {
+                let next = ((headingAt ?? -1) + 1) % found.headings.count
+                headingAt = next
+                page.show(heading: next)
+            }
+        }
+        if found.mergedInto == nil { keys[.comment] = .init { page.view.onComment() } }
+        keys[.comments] = .init(isOn: !found.comments.isEmpty) { sheet = .comments }
+        keys[.original] = .init(words: "Open on the Web") { openOnTheWeb() }
+        return keys
+    }
+
+    private func openOnTheWeb() {
+        openURL(AppEnvironment.web.appending(path: "encyclopedia").appending(path: model.id))
+    }
+
     private func go(_ place: LibraryPlace) {
         sheet = nil
         led = place
@@ -113,12 +150,12 @@ private struct PageReader: View {
             Button("Details", systemImage: "info") { sheet = .details }
                 .barSign()
                 .disabled(model.page == nil)
+                .popoverBeside(beside) {
+                    NavigationStack { content(of: .details) }.partSheet()
+                }
             Menu("More", systemImage: "ellipsis") {
                 if model.page != nil { FindButton(page: page) }
-                Button("Open on the web", systemImage: "safari") {
-                    openURL(
-                        AppEnvironment.web.appending(path: "encyclopedia").appending(path: model.id))
-                }
+                Button("Open on the web", systemImage: "safari") { openOnTheWeb() }
             }
             .barSign()
         }
@@ -244,7 +281,7 @@ private struct PageSheet<Content: View>: View {
                 Button("Close", systemImage: "xmark", role: .close) {
                     if isUnsaved { asksToDiscard = true } else { dismiss() }
                 }
-                .barSign()
+                .barSign().keyboardShortcut(.cancelAction)
                 .confirmationDialog(
                     "What you wrote is not kept.", isPresented: $asksToDiscard,
                     titleVisibility: .visible
