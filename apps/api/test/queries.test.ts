@@ -254,8 +254,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "cards.ts: EXISTS (SELECT 1 FROM cards WHERE id = ? AND data = ?) #12500275": "part",
   "cards.ts: SELECT DISTINCT user_id FROM activities WHERE card_id IS NULL AND role = 'librarian' AND o #486d1748":
     "everyone",
-  "collections.ts: INSERT INTO collection_items (id, user_id, collection_id, item_id, created_at, updated_at) #ff2723d2":
-    "parent",
   "collections.ts: EXISTS (SELECT 1 FROM collection_items WHERE id = ?) #9ca0b634": "part",
   "encyclopedia/actions.ts: SELECT MAX(revision) AS n FROM page_revisions WHERE page_id = ? #35f4d11d":
     "parent",
@@ -273,6 +271,8 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "everyone",
   "review.ts: (SELECT group_concat(t.name, char(31)) FROM item_topics it JOIN topics t ON t.id = it.topi #9cdeb1f8":
     "part",
+  "passages.ts: SELECT i.id, i.user_id FROM items i INDEXED BY items_without_passages WHERE i.passages IS  #82ee6225":
+    "everyone",
   "enrichment.ts: SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_i #6983aff2":
     "everyone",
   "enrichment.ts: UPDATE renditions SET updated_at = ?, generator = ? WHERE item_id = ? AND kind = 'summary' #44725dcf":
@@ -331,8 +331,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "part",
   // Which posts some library holds, whoever's: the kept copies are everyone's.
   "retention.ts: SELECT DISTINCT url FROM items WHERE url LIKE '%/status/%' #176226c5": "held",
-  'search.ts: SELECT i.title, i.url FROM items i WHERE ${conditions.join(" AND ")} #cd348152':
-    "built",
 };
 
 describe("queries name the person", () => {

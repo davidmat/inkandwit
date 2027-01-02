@@ -33,6 +33,7 @@ import { refreshOldXArticles } from "./integrations/x-refresh";
 import { expireRequests } from "./invite-requests";
 import { forgetUnusedInvites } from "./invites";
 import { tendFeeds } from "./made-feeds";
+import { backfillPassages } from "./passages";
 import { runSchedule } from "./periodicals";
 import { recoverStalledJobs } from "./pipeline";
 import { sendDuePushes } from "./push";
@@ -186,8 +187,14 @@ async function runShared(
       return { faded, reported, pruned: await pruneChat(env.DB, at) };
     }
     case "summaries":
-      // Rewrites a few renditions written by an older summarise prompt (decision 550).
-      return rewriteOldSummaries(env, (userId) => modelsFor(env, userId));
+      // Rewrites a few renditions written by an older summarise prompt (decision 550), and embeds
+      // the passages of a few texts that have none yet (decision 1855).
+      return {
+        ...(await rewriteOldSummaries(env, (userId) => modelsFor(env, userId))),
+        ...(await part("passages", () =>
+          backfillPassages(env, (userId) => modelsFor(env, userId)),
+        )),
+      };
     case "push":
       // At most one push a day per user, for a new card, outside the quiet hours (decision 490).
       return sendDuePushes(env, at);

@@ -792,7 +792,7 @@ extension ReaderPage: WKUIDelegate {
         })
     }
 
-    private func share(_ url: URL) {
+    func share(_ url: URL) {
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(

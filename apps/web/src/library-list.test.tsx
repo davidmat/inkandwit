@@ -164,7 +164,9 @@ describe("a long list", () => {
     await screen.findByText("Item 1");
     screen.getByRole("button", { name: "Show 50 more (1,150 left)" });
     for (;;) {
-      const more = screen.queryByRole("button", { name: /^Show \d+ more/ });
+      // By its words: by its role, the name of every button of 1,200 rows is worked out each time,
+      // which took over thirty seconds on a busy runner (#1222).
+      const more = screen.queryByText(/^Show \d+ more/, { selector: "button" });
       if (!more) break;
       // Pressed twice, the page is asked for once.
       fireEvent.click(more);
@@ -175,7 +177,7 @@ describe("a long list", () => {
     expect(titles().at(-1)).toBe("Item 1200");
     expect(api.listItems).toHaveBeenCalledTimes(24);
     for (const [page] of api.listItems.mock.calls) expect(page?.limit).toBe(PAGE_SIZE);
-  }, 30_000);
+  }, 60_000);
 
   it("changes one row for a move, and reads no page again (#869)", async () => {
     const { api } = library(many(120));

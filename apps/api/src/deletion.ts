@@ -9,6 +9,7 @@ import { passingPrefix } from "./account-removal";
 import { changeRow } from "./changes";
 import { wordsAbout } from "./forget";
 import { ITEM_COLUMNS, type ItemRow, parseCursor, rowItem, toItem } from "./library";
+import { forgetCounted, passageCount } from "./passages";
 import { addStored } from "./storage";
 import { newId, now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
@@ -353,6 +354,8 @@ export class Deletion {
         .prepare("DELETE FROM items WHERE user_id = ?1 AND id = ?2 AND deleted_at = ?3")
         .bind(u, itemId, stamp),
     ];
+    // Read while the row is there: it is all that tells how many vectors the text has.
+    const passages = await passageCount(this.db, u, itemId);
     const results = await this.db.batch(statements);
     // Restored meanwhile: nothing was deleted, and its vectors and files stay.
     if (!results.at(-1)?.meta.changes) return "not deleted";
@@ -364,6 +367,7 @@ export class Deletion {
     ];
     for (let i = 0; i < vectors.length; i += 100)
       await deleteVectors(env.VECTORS, vectors.slice(i, i + 100));
+    await forgetCounted(env.VECTORS, itemId, passages);
     // What the files held is taken off what the account stores as they go, so deleting makes
     // room at once and not at the next measurement (decision 870).
     let freed = 0;

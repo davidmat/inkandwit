@@ -20,14 +20,15 @@ final class DeskModel {
     var open: [Pitch] { pitches?.filter { $0.state == .ready } ?? [] }
 
     /// The drafts as the phone has them, with what was written here a moment ago.
-    func read() { drafts = library.kept.drafts }
+    func read() { drafts = library.kept.drafts ?? drafts }
 
     func load() async {
         // Each by itself: pitches that could not be read keep no draft from being there.
         var failed: Failure?
         do {
-            try await library.readDrafts()
-            read()
+            let found = try await library.readDrafts()
+            // Before the library was read for the first time it keeps nothing.
+            drafts = library.kept.drafts ?? found
         } catch { failed = error as? Failure ?? failed }
         do {
             let found = try await library.read("pitches") { try await library.api.pitches() }
@@ -139,11 +140,12 @@ private struct DeskPage: View {
                 }
                 .raisedRows()
             }
+            .readableRows()
             .onPaper()
             .refreshable { await model.load() }
         }
         .navigationTitle("Writing desk")
-        .navigationBarTitleDisplayMode(.inline)
+        .placeTitle()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New draft", systemImage: "square.and.pencil") { isStarting = true }
@@ -304,7 +306,8 @@ private struct NewDraftSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+                        .barSign().keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     SaveButton(words: "Start the draft", isSaving: isStarting) { begin() }

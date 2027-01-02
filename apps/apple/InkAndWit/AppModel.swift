@@ -22,6 +22,8 @@ final class AppModel {
     let library: Library
     let notifications: Notifications
     let standing = Standing()
+    /// What a keyboard can do on the screens that are shown.
+    let keys = Keys()
     private let store: SessionStore
     private let isDemo: Bool
     private let waiting: Waiting?
@@ -41,6 +43,7 @@ final class AppModel {
     private(set) var isTooOld = false
     private let permission: Permission
     let phoneSearch: PhoneSearch
+    private let glances: Glances?
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
     var notice: Notice?
@@ -58,6 +61,15 @@ final class AppModel {
     /// A sheet says the notices itself, over what it covers.
     var isCovered = false
     var showsAccount = false
+    /// The page the account's sheet opens at, in place of its first.
+    @ObservationIgnored var accountPlace: MorePlace?
+    /// Whether the window has a sidebar, or the account's sheet holds what would be in it.
+    @ObservationIgnored var hasSidebar = false
+    /// Goes up each time Search is asked for with a key, and its field is then typed in.
+    private(set) var searches = 0
+    /// Whether the field of Search is typed in, and the tab a key asked for meanwhile.
+    var isSearching = false
+    var leavesSearchFor: Standing.Tab?
 
     init(
         api: API = API(), store: SessionStore = SessionStore(), demo: Bool = false,
@@ -65,8 +77,9 @@ final class AppModel {
         waiting: Waiting? = Waiting.shared, kept: Kept = Kept.open(),
         files: Files = Files.open(), phone: Phone = SystemPhone(),
         settings: UserDefaults = .standard, permission: Permission = Permission(),
-        index: (any PhoneIndex)? = nil
+        index: (any PhoneIndex)? = nil, glances: Glances? = nil
     ) {
+        self.glances = glances
         phoneSearch = PhoneSearch(index)
         self.permission = permission
         isAllowed = permission.isGiven
@@ -121,13 +134,21 @@ final class AppModel {
         // Signing out ends the yes, also while this waited for an answer.
         guard isAllowed else { return }
         await library.refresh(toTheEnd: toTheEnd)
+        await glances?.tell(library.kept)
         await Faults.shared.send()
     }
 
     /// The same while the app is not open, in the moment iOS gives it (`Errand`). Where the phone is
     /// to be spared, only what waits is sent, and nothing is asked for when nothing does.
     func refreshUnseen(isSparing: Bool) async {
-        guard isSparing else { return await refresh(toTheEnd: true) }
+        guard isSparing else {
+            await refresh(toTheEnd: true)
+            // The widgets show its newest card.
+            guard isSignedIn, isAllowed, glances != nil else { return }
+            await BulletinModel(library: library).load()
+            await glances?.tell(library.kept)
+            return
+        }
         await saveWaiting()
         if isSignedIn, library.hasWaiting { await library.sync() }
     }
@@ -179,12 +200,16 @@ final class AppModel {
         let time = Overtime("Saving what you did")
         defer { time.end() }
         phoneSearch.tell(library.kept)
+        await glances?.tell(library.kept)
         // What the screen that is left still has to keep is kept in the same moment.
         await Task.yield()
         if library.isSyncing || library.hasWaiting {
             await library.sync()
             // Signing out may have come meanwhile.
-            if isSignedIn { phoneSearch.tell(library.kept) }
+            if isSignedIn {
+                phoneSearch.tell(library.kept)
+                await glances?.tell(library.kept)
+            }
         }
         await phoneSearch.running?.value
     }
@@ -218,11 +243,36 @@ final class AppModel {
             notice = Notice(words: "Saved to \((saved.shelf ?? .reading).place).")
             await library.sync()
         } catch let failure as Failure where failure.isOffline && keepLink(url.absoluteString) {
-            notice = Notice(words: "Kept on this iPhone. It is saved when you are online.")
+            notice = Notice(words: "Kept on this \(ThisDevice.name). It is saved when you are online.")
         } catch {
             say(error)
         }
     }
+
+    /// Saves the link that was copied, which the control asks for (`SaveCopiedIntent`). iOS gives it to
+    /// an app that is on the screen, and asks the member first.
+    func saveCopied() async {
+        for _ in 0..<30 where UIApplication.shared.applicationState != .active {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard let link = Self.copied() else {
+            notice = Notice(words: "There is no link to save. Copy one first.", kind: .failed)
+            return
+        }
+        await saveLink(link)
+    }
+
+    private static func copied() -> URL? {
+        #if DEBUG
+            if let asked = UserDefaults.standard.string(forKey: "copied") { return copied(asked) }
+        #endif
+        let board = UIPasteboard.general
+        // Asked first, which needs no permission: who copied a picture is not asked for it.
+        guard board.hasURLs || board.hasStrings else { return nil }
+        return copied(board.url?.absoluteString ?? board.string ?? "")
+    }
+
+    static func copied(_ text: String) -> URL? { links(in: text).first.flatMap(URL.init) }
 
     // MARK: What is listened to
 
@@ -249,6 +299,35 @@ final class AppModel {
     func say(_ error: Error) {
         guard !(error is CancellationError) else { return }
         notice = Notice(words: error.localizedDescription, kind: .failed)
+    }
+
+    /// Opens a place of the sidebar, or of the account's sheet where there is no sidebar.
+    func open(_ place: MorePlace, _ tab: Standing.Tab) {
+        if hasSidebar { return go(to: tab) }
+        accountPlace = place
+        showsAccount = true
+    }
+
+    /// Whether one of the app's two sheets is open. Escape closes it from the menu: a sheet hears no
+    /// keys itself before something in it was pressed.
+    var hasSheet: Bool { isAdding || showsAccount }
+
+    func closeSheet() { if isAdding { isAdding = false } else { showsAccount = false } }
+
+    /// Goes to a tab with a key. A search that is typed in ends first: an iPad keeps its tabs away while
+    /// a field is searched, and does not bring them back when the field's tab is no longer shown.
+    func go(to tab: Standing.Tab) {
+        if hasSidebar, isSearching, standing.tab == .search, tab != .search {
+            leavesSearchFor = tab
+        } else {
+            standing.tab = tab
+        }
+    }
+
+    /// Opens Search with its field ready.
+    func search() {
+        standing.tab = .search
+        searches += 1
     }
 
     // MARK: The Library's moves, the same wherever an item is listed
@@ -377,7 +456,7 @@ final class AppModel {
         await endWhatWasLeft()
         store.left.delete()
         guard store.write(session.token) else {
-            throw Failure(words: "This iPhone did not keep the sign-in. Try again.", status: 0)
+            throw Failure(words: "This \(ThisDevice.name) did not keep the sign-in. Try again.", status: 0)
         }
         // Whose library this is comes first: what another member kept here is deleted before
         // anything is shown.
@@ -462,6 +541,7 @@ final class AppModel {
         notifications.forget()
         library.leave(withChanges: false)
         phoneSearch.clear()
+        glances?.clear()
         isMeRead = false
         if !isDemo { waiting?.member = nil }
         notice = nil

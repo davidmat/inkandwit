@@ -3635,6 +3635,30 @@
         ],
         "additionalProperties": false
       },
+      "CollectionItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "collectionId": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "collectionId",
+          "itemId",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
       "CollectionList": {
         "type": "object",
         "properties": {
@@ -10038,6 +10062,8 @@
               "item",
               "highlight",
               "note",
+              "collection",
+              "collection_item",
               "source",
               "entry"
             ]
@@ -10079,6 +10105,20 @@
               "$ref": "#/components/schemas/Note"
             }
           },
+          "collections": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Collection"
+            }
+          },
+          "collectionItems": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionItem"
+            }
+          },
           "sources": {
             "type": "array",
             "items": {
@@ -10115,6 +10155,8 @@
           "texts",
           "highlights",
           "notes",
+          "collections",
+          "collectionItems",
           "sources",
           "entries",
           "gone",

@@ -174,6 +174,7 @@ import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captu
 import { leave, tellClosed, tellWays } from "./members";
 import { Members } from "./membership";
 import { OwnerMemories } from "./memories";
+import { removePassages } from "./passages";
 import { Periodicals } from "./periodicals";
 import {
   handleBatch,
@@ -201,7 +202,7 @@ import { stageFault } from "./reasons";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
-import { search } from "./search";
+import { search, TYPING_PATIENCE } from "./search";
 import { setup } from "./setup";
 import {
   addPasskey,
@@ -1105,7 +1106,11 @@ api.get("/collections/:id", async (c) => {
 api.patch("/collections/:id", async (c) => {
   const body = CollectionUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const result = await new Collections(c.env.DB, c.var.userId).update(c.req.param("id"), body.data);
+  const result = await new Collections(c.env.DB, c.var.userId).update(
+    c.req.param("id"),
+    body.data,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if (result === "taken") return c.json({ error: "another Collection has that name" }, 409);
   return c.json(result);
@@ -1134,7 +1139,11 @@ api.post("/collections/:id/items", async (c) => {
     !(await new Library(c.env.DB, c.var.userId).getItem(body.data.itemId))
   )
     return c.json({ error: "not found" }, 404);
-  await collections.addItem(c.req.param("id"), body.data.itemId);
+  await collections.addItem(
+    c.req.param("id"),
+    body.data.itemId,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   return c.body(null, 204);
 });
 
@@ -1142,6 +1151,7 @@ api.delete("/collections/:id/items/:itemId", async (c) => {
   const removed = await new Collections(c.env.DB, c.var.userId).removeItem(
     c.req.param("id"),
     c.req.param("itemId"),
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
   return removed ? c.body(null, 204) : c.json({ error: "not found" }, 404);
 });
@@ -1155,6 +1165,12 @@ api.patch("/items/:id", async (c) => {
     body.data,
     madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
+  // Its text is no longer looked through by meaning (decision 1855). Best effort: the choice is
+  // kept, and a result of such an item never shows a passage.
+  if (body.data.doNotProcess && item?.doNotProcess)
+    await removePassages(c.env.DB, c.env.VECTORS, c.var.userId, item.id).catch((error) =>
+      console.error("passages not removed", item.id, error),
+    );
   return item ? c.json(item) : c.json({ error: "not found" }, 404);
 });
 
@@ -1300,7 +1316,7 @@ api.get("/search", async (c) => {
       await modelsFor(c.env, c.var.userId),
       c.var.userId,
       q,
-      { type, topic, collection, kind },
+      { type, topic, collection, kind, patience: TYPING_PATIENCE },
       limit,
     ),
   );

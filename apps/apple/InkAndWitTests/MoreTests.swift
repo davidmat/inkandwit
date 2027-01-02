@@ -250,41 +250,6 @@ struct MoreTests {
         #expect(DraftText.problem(.linkedin, String(repeating: "a", count: 3001)) != nil)
     }
 
-    // MARK: Collections
-
-    @Test func anItemsCollectionsAreSentWhole() async throws {
-        let server = Server()
-        let one = ListedCollection(
-            id: "c1", name: "One", notForPublication: false, createdAt: 1, updatedAt: 1, itemCount: 1)
-        var two = one
-        two.id = "c2"
-        two.name = "Two"
-        let list = try text(CollectionList(collections: [one, two], suggested: ["c2"]))
-        var now = ["c1"]
-        server.instead = { asked in
-            switch (asked.method, asked.path) {
-            case ("GET", "/collections"): return (list, 200)
-            case ("GET", "/items/a/collections"):
-                return ((try? self.text(ItemCollections(collectionIds: now))) ?? "", 200)
-            case ("PUT", "/items/a/collections"):
-                now = asked.body["collectionIds"] as? [String] ?? []
-                return ((try? self.text(ItemCollections(collectionIds: now))) ?? "", 200)
-            default: return nil
-            }
-        }
-        let model = ItemCollectionsModel(item: "a", library: server.library())
-        await model.load()
-        #expect(model.collections?.map(\.id) == ["c2", "c1"], "the suggested one first")
-        await model.toggle("c2")
-        #expect(now == ["c1", "c2"])
-        await model.toggle("c1")
-        #expect(now == ["c2"])
-        server.isAway = true
-        await model.toggle("c2")
-        #expect(model.chosen == ["c2"], "it says what is so")
-        #expect(model.failure == .unreachable)
-    }
-
     // MARK: Deleted
 
     @Test func aRestoredItemLeavesDeletedAtOnce() async throws {

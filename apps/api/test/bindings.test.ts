@@ -79,6 +79,10 @@ describe("bindings", () => {
       "0080_x_read_short.sql",
       "0081_assistant_connections.sql",
       "0082_portal_finds.sql",
+      "0083_link_names.sql",
+      "0084_source_pages_in_search.sql",
+      "0085_passages.sql",
+      "0086_collections_set_at.sql",
     ]);
   });
 

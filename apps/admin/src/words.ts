@@ -144,13 +144,15 @@ export const JOBS: Record<
   },
   summaries: {
     name: "Summaries",
-    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Stops for an account at its allowance.",
+    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Also indexes the passages of long texts that have none yet, so search finds them by meaning. Stops for an account at its allowance.",
     counts: {
       stores: STORES_ASKED,
       storesLeft: STORES_LEFT,
       rewritten: ["summary rewritten", "summaries rewritten"],
       left: ["still to rewrite", "still to rewrite"],
       failed: ["rewrite failed", "rewrites failed"],
+      passages: ["text indexed by passage", "texts indexed by passage"],
+      passagesFailed: ["text not indexed", "texts not indexed"],
       refused: ["account at its allowance", "accounts at their allowance"],
     },
   },

@@ -359,6 +359,13 @@ nonisolated struct CollectionDetail: Codable, Hashable, Sendable {
     var items: [Item]
 }
 
+nonisolated struct CollectionItem: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var collectionId: String
+    var itemId: String
+    var createdAt: Double
+}
+
 nonisolated struct CollectionList: Codable, Hashable, Sendable {
     var collections: [ListedCollection]
     var suggested: [String]
@@ -1547,6 +1554,8 @@ nonisolated struct SyncPage: Codable, Hashable, Sendable {
     var texts: [SyncText]
     var highlights: [Highlight]
     var notes: [Note]
+    var collections: [LibraryCollection]
+    var collectionItems: [CollectionItem]
     var sources: [SyncSource]
     var entries: [Entry]
     var gone: [SyncGone]

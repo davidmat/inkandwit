@@ -62,7 +62,7 @@ The build reads only the repository, so it runs offline and spends nothing. Mate
 |---|---|---|
 | `summarise` | 24 corpus pages across categories and languages, plus the 15 hand cases of the old set | `corpus/<page>/expected.md` as the item's text; language from the page |
 | `repair` | 24 corpus pages that fit one reply | The page's HTML as the repair stage sends it; anchors from `expected.md` (issue #78) |
-| `relate` | 26 passage pairs and 4 concepts | `apps/bench/data/sets/relate.json` |
+| `relate` | 28 passage pairs and 4 concepts | `apps/bench/data/sets/relate.json` |
 | `decide` | 30 bounded choices | `apps/bench/data/sets/decide.json` |
 | `embed` | 46 queries over 41 passages | `apps/bench/data/sets/embed.json` |
 | `watch` | 20 public talks on YouTube | A list of addresses with phrases each talk says |
@@ -82,7 +82,7 @@ Every case scores from 0 to 1. Where the answer can be checked, it is checked; w
 |---|---|
 | `decide` | Share of questions answered right |
 | `embed` | Reciprocal rank of the first relevant passage; the run also suggests the similarity cut-off |
-| `relate` | Classification right (0.4), evidence quotes found in the passages (0.3), one sentence (0.1); concept cases: share of passages cited |
+| `relate` | Classification right (0.4), evidence quotes found in the passages (0.3), one sentence that calls neither text by a letter (0.1); a pair may have more than one right answer; concept cases: share of passages cited |
 | `repair` | Share of anchor lines found: every heading, the first paragraph and the first line of every code block |
 | `watch` | Share of the talk's phrases in the transcript |
 | `transcribe` | Paragraphs read aloud: 1 minus the word error rate against the text (at least 0). The two recordings: share of their phrases in the transcript |
