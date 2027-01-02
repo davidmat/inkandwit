@@ -3,12 +3,23 @@ import {
   FETCH_GOOD_MS,
   SHARED_KINDS,
   SHARED_MAX_BYTES,
+  SHARED_REMOVED_AT_ONCE,
   sharedKey,
   WORK_KEPT_MS,
 } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { SharedWorkService } from "../src/service";
-import { allowSource, figures, find, isRemoved, keep, removeSource, runOut } from "../src/store";
+import {
+  allowSource,
+  drop,
+  figures,
+  find,
+  isRemoved,
+  keep,
+  removeSource,
+  removeSources,
+  runOut,
+} from "../src/store";
 
 const DAY = 24 * 3600_000;
 let n = 0;
@@ -107,6 +118,25 @@ describe("a fetch", () => {
     expect((await rows(key))?.made_at).toBe(start + FETCH_GOOD_MS);
   });
 
+  it("is read again once it was dropped, and nothing else goes with it", async () => {
+    const [key, other, text] = [await fresh(), await fresh(), await fresh()];
+    await keep(env, "fetch", key, key, "<p>Access denied</p>", 1000);
+    await keep(env, "fetch", other, other, "<p>Another page</p>", 1000);
+    await keep(env, "extract", text, key, "Text", 1000);
+    await drop(env, "fetch", key);
+    expect(await find(env, "fetch", key, key, 2000)).toBeNull();
+    expect(await env.WORK.get(`fetch/${key}`)).toBeNull();
+    expect(await find(env, "fetch", other, other, 2000)).toBe("<p>Another page</p>");
+    expect(await find(env, "extract", text, key, 2000)).toBe("Text");
+    // Dropping removes no source: the page is kept again when it is read well.
+    expect(await keep(env, "fetch", key, key, "<p>The page</p>", 3000)).toBe(true);
+    expect(await find(env, "fetch", key, key, 3000)).toBe("<p>The page</p>");
+    // What is no hash, or no kind, drops nothing.
+    await drop(env, "fetch", "https://example.com/");
+    await drop(env, "page" as never, key);
+    expect(await find(env, "fetch", key, key, 3000)).toBe("<p>The page</p>");
+  });
+
   it("goes a day after it was made, asked for or not", async () => {
     const key = await fresh();
     const start = 300 * DAY;
@@ -148,6 +178,24 @@ describe("a source the admin removed", () => {
     expect(await find(env, "extract", text, mirror, 1500)).toBe("The same words");
     await removeSource(env, mirror, 2000);
     expect(await find(env, "extract", text, original, 2500)).toBeNull();
+  });
+
+  it("goes with many others in one call, and what is no hash is passed over", async () => {
+    const [one, two, other, both] = [await fresh(), await fresh(), await fresh(), await fresh()];
+    await keep(env, "fetch", one, one, "<p>One</p>", 1000);
+    await keep(env, "extract", both, one, "Both", 1000);
+    await keep(env, "extract", both, two, "Both", 1000);
+    await keep(env, "fetch", other, other, "<p>Other</p>", 1000);
+    // More than one statement could name with a parameter for each.
+    const never = await Promise.all(Array.from({ length: 300 }, () => fresh()));
+    expect(await removeSources(env, [one, two, ...never, "https://example.com/"], 2000)).toBe(2);
+    for (const source of [one, two, ...never.slice(-1)])
+      expect(await isRemoved(env.DB, source)).toBe(true);
+    expect(await isRemoved(env.DB, "https://example.com/")).toBe(false);
+    expect(await find(env, "fetch", other, other, 2500)).toBe("<p>Other</p>");
+    await expect(
+      removeSources(env, Array(SHARED_REMOVED_AT_ONCE + 1).fill(one), 2000),
+    ).rejects.toThrow("too many");
   });
 
   it("is given nothing and keeps nothing from then on, until it is let in again", async () => {
@@ -232,6 +280,15 @@ describe("the contract", () => {
     const offered = Object.getOwnPropertyNames(SharedWorkService.prototype)
       .filter((name) => name !== "constructor")
       .sort();
-    expect(offered).toEqual(["allow", "figures", "find", "keep", "remove", "removed"]);
+    expect(offered).toEqual([
+      "allow",
+      "drop",
+      "figures",
+      "find",
+      "keep",
+      "remove",
+      "removeAll",
+      "removed",
+    ]);
   });
 });

@@ -664,8 +664,8 @@ describe("the assistant's view of the Bulletin", () => {
       { waitUntil() {}, passThroughOnException() {}, props: {} } as never,
       testEnv,
     );
-    const { cards } = await service.listCards(userId, {});
-    expect(cards).toEqual([
+    const answer = await service.listCards(userId, {});
+    expect("cards" in answer && answer.cards).toEqual([
       expect.objectContaining({
         kind: "question",
         state: "new",

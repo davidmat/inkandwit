@@ -11,7 +11,16 @@ import { modelsFor } from "../ai";
 import { type Known, knownPages } from "../known-pages";
 import { LibrarianActions } from "../librarian";
 import { Members } from "../membership";
-import { anchorsOf, isPrimer, quotesPrivateText, specificity, topicNames } from "../specific";
+import {
+  addressQuotes,
+  anchorsOf,
+  isPrimer,
+  MAX_ADDRESS_TAIL,
+  quotesPrivateText,
+  specificity,
+  tailOf,
+  topicNames,
+} from "../specific";
 import { instructionOf } from "./cards";
 import { acted, text } from "./output";
 import { noteShown, shownAddresses } from "./run-notes";
@@ -208,7 +217,7 @@ export function suggestTools(host: ToolHost): ToolRegistration[] {
       if (
         !asked &&
         (tailOf(address).length > MAX_ADDRESS_TAIL ||
-          (run?.kind !== "references" && (await repeatsWords(env.DB, host.userId(), address))))
+          (run?.kind !== "references" && (await addressQuotes(env.DB, host.userId(), address))))
       )
         return text("Not done: that address carries more than an address.", true);
       // In Chat the card is the owner's request, shown in the answer as well (decision 212).
@@ -261,27 +270,6 @@ export function suggestTools(host: ToolHost): ToolRegistration[] {
   };
 
   return [searchWeb, proposeAcquisition] as ToolRegistration[];
-}
-
-/** The longest path and query, in characters, of an address the Librarian suggests by itself. */
-const MAX_ADDRESS_TAIL = 1000;
-
-/** An address's path and query; empty when it is no address, which `proposeAcquisition` says. */
-function tailOf(address: string): string {
-  if (!URL.canParse(address)) return "";
-  const { pathname, search: query } = new URL(address);
-  return pathname + query;
-}
-
-/** Whether an address repeats the owner's highlights or notes, as a web search may not either. */
-async function repeatsWords(db: D1Database, userId: string, address: string): Promise<boolean> {
-  let words = tailOf(address).replaceAll(/[+_]/g, " ");
-  try {
-    words = decodeURIComponent(words);
-  } catch {
-    // Not every address decodes; it is read as it is.
-  }
-  return quotesPrivateText(db, userId, words);
 }
 
 /** Query parameters that only track where a click came from. */

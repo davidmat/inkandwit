@@ -17,6 +17,10 @@ final class Server: Transport {
     var items: [String: Item] = [:]
     var highlights: [String: Highlight] = [:]
     var notes: [String: Note] = [:]
+    var collections: [String: LibraryCollection] = [:]
+    /// What is in them, by the Collection and the item.
+    var filed: [String: CollectionItem] = [:]
+    var suggested: [String] = []
     var sources: [String: SyncSource] = [:]
     var entries: [String: Entry] = [:]
     var gone: [SyncGone] = []
@@ -49,6 +53,21 @@ final class Server: Transport {
             readingFraction: 0, mediaPosition: nil, mediaPlaces: [], page: nil, triageScore: nil,
             notForPublication: false, doNotProcess: false, enrichment: .done, createdAt: created,
             updatedAt: created)
+    }
+
+    func collect(_ id: String, _ name: String, _ items: [String] = [], created: Double = 1) {
+        collections[id] = LibraryCollection(
+            id: id, name: name, notForPublication: false, createdAt: created, updatedAt: created)
+        for (at, item) in items.enumerated() { file(item, in: id, at: created + Double(at)) }
+    }
+
+    func file(_ item: String, in collection: String, at created: Double) {
+        filed["\(collection) \(item)"] = CollectionItem(
+            id: "\(collection) \(item)", collectionId: collection, itemId: item, createdAt: created)
+    }
+
+    private func items(in collection: String) -> [String] {
+        filed.values.filter { $0.collectionId == collection }.map(\.itemId)
     }
 
     func subscribe(_ id: String, folder: String? = nil, content: SourceContent = .auto) {
@@ -112,6 +131,7 @@ final class Server: Transport {
                     items: Array(items.values),
                     texts: items.keys.map { SyncText(itemId: $0, updatedAt: 1) },
                     highlights: Array(highlights.values), notes: Array(notes.values),
+                    collections: Array(collections.values), collectionItems: Array(filed.values),
                     sources: Array(sources.values), entries: Array(entries.values), gone: gone,
                     first: isFirst, last: isFirst, cursor: "log.\(self.asked.count)", more: false))
         case ("GET", "items", "content"): return (Data(#"{"itemId":"\#(id)"}"#.utf8), 200)
@@ -207,6 +227,47 @@ final class Server: Transport {
             entries[id]?.itemId = "saved-\(id)"
             save("saved-\(id)")
             return json(EntrySaved(entry: entries[id]!, itemId: "saved-\(id)"), 201)
+        case ("GET", "collections", _) where parts.count == 1:
+            let all = collections.values.map { one in
+                ListedCollection(
+                    id: one.id, name: one.name, notForPublication: one.notForPublication,
+                    createdAt: one.createdAt, updatedAt: one.updatedAt, itemCount: items(in: one.id).count)
+            }
+            return json(CollectionList(collections: all, suggested: suggested))
+        case ("POST", "collections", "collections"):
+            made += 1
+            collect("api-\(made)", asked.body["name"] as? String ?? "", created: 5)
+            return json(collections["api-\(made)"]!, 201)
+        case ("GET", "collections", _), ("PATCH", "collections", _), ("POST", "collections", _),
+            ("DELETE", "collections", _):
+            guard let one = collections[id] else { return (Data(#"{"error":"not found"}"#.utf8), 404) }
+            switch asked.method {
+            case "GET":
+                return json(
+                    CollectionDetail(collection: one, items: items(in: id).compactMap { self.items[$0] }))
+            case "PATCH":
+                let name = asked.body["name"] as? String
+                if collections.values.contains(where: { $0.id != id && $0.name == name }) {
+                    return (Data(#"{"error":"another Collection has that name"}"#.utf8), 409)
+                }
+                collections[id]?.name = name ?? one.name
+                if let isOn = asked.body["notForPublication"] as? Bool {
+                    collections[id]?.notForPublication = isOn
+                }
+                return json(collections[id]!)
+            case "POST":
+                let item = asked.body["itemId"] as? String ?? ""
+                guard self.items[item] != nil else { return (Data(#"{"error":"not found"}"#.utf8), 404) }
+                file(item, in: id, at: 5)
+            default:
+                if parts.count == 2 {
+                    collections[id] = nil
+                    filed = filed.filter { $0.value.collectionId != id }
+                } else {
+                    filed["\(id) \(parts[3])"] = nil
+                }
+            }
+            return (Data(), 204)
         case ("GET", "connectors", _):
             let field = SourceField(
                 name: "url", label: "Address", type: "url", required: true, placeholder: nil,

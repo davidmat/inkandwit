@@ -62,6 +62,8 @@ export const Activity = z.object({
   reason: z.string(),
   undoneAt: z.number().nullable(),
   createdAt: z.number(),
+  /** In the log: whether the item, page or draft it was made to is still there to be opened. */
+  there: z.boolean().optional(),
 });
 export type Activity = z.infer<typeof Activity>;
 
@@ -141,7 +143,7 @@ export const CardRef = z.object({
   /** What the card quotes from it, word for word: both sides of a contradiction or connection. */
   quote: z.string().nullable().optional(),
   /** For a highlight that is quoted: the item it is in. */
-  from: z.object({ itemId: z.string(), title: z.string() }).nullable().optional(),
+  from: z.object({ itemId: z.string(), title: z.string() }).optional(),
 });
 export type CardRef = z.infer<typeof CardRef>;
 
@@ -473,6 +475,19 @@ export const LibrarianAnswer = z.object({
 });
 export type LibrarianAnswer = z.infer<typeof LibrarianAnswer>;
 
+/**
+ * Why an action cannot be undone, as the API says it. The app tells by these words whether Undo is
+ * worth offering again.
+ */
+export const UNDO_REFUSED = {
+  already: "This was already undone.",
+  restore: "Restore the deleted item from Deleted first: its pages come back with it.",
+  gone: "What this would bring back was deleted for good.",
+  // A page that was written again since would lose that with it (decision 1591).
+  revised: "The page has newer changes, which this would take away too. It was left as it is.",
+  unsourced: "What this would bring back rests only on things that were deleted since.",
+} as const;
+
 /** Who wrote a Chat message: the owner, the Librarian, or an outside assistant by name. */
 export const ChatAuthor = z.enum(["owner", "librarian", "assistant"]);
 export type ChatAuthor = z.infer<typeof ChatAuthor>;
@@ -516,9 +531,12 @@ export const ChatHistory = z.object({
 });
 export type ChatHistory = z.infer<typeof ChatHistory>;
 
+/** The longest message Chat takes, in characters. */
+export const CHAT_MOST = 4000;
+
 /** Body of `POST /chat`: a message, optionally about a card (Discuss). */
 export const ChatSend = z.object({
-  body: z.string().trim().min(1).max(4000),
+  body: z.string().trim().min(1).max(CHAT_MOST),
   cardId: z.string().optional(),
 });
 export type ChatSend = z.infer<typeof ChatSend>;

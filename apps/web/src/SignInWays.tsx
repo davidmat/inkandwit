@@ -11,6 +11,7 @@ import type { AccountEmail, GoogleOutcome, Me, Passkey, SignInWays } from "@libr
 import { useEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "./api";
 import { forgetGoogleReturn, GoogleMark, googleReturn } from "./google";
+import { Said } from "./Layout";
 import { day } from "./when";
 
 /** Where a passkey is kept and when it last signed in, in words. */
@@ -197,7 +198,8 @@ export function SignInWaysSection({
                 {!several ? null : asking === passkey.id ? (
                   <span className="passkey-ask">
                     <span>
-                      Remove it? It will open nothing, and your other devices are signed out.
+                      Remove it? It will open nothing, and your other devices are signed out and
+                      assistants disconnected.
                     </span>
                     <button
                       type="button"
@@ -206,7 +208,7 @@ export function SignInWaysSection({
                       onClick={() =>
                         void act(
                           () => api.removePasskey(passkey.id),
-                          "The passkey is removed, and your other devices are signed out.",
+                          "The passkey is removed, and your other devices are signed out and assistants disconnected.",
                         )
                       }
                     >
@@ -255,7 +257,8 @@ export function SignInWaysSection({
               {!several ? null : asking === GOOGLE ? (
                 <span className="passkey-ask">
                   <span>
-                    Remove it? It will open nothing, and your other devices are signed out.
+                    Remove it? It will open nothing, and your other devices are signed out and
+                    assistants disconnected.
                   </span>
                   <button
                     type="button"
@@ -264,7 +267,7 @@ export function SignInWaysSection({
                     onClick={() =>
                       void act(
                         () => api.removeGoogle(),
-                        "The Google account is removed, and your other devices are signed out.",
+                        "The Google account is removed, and your other devices are signed out and assistants disconnected.",
                       )
                     }
                   >
@@ -347,7 +350,7 @@ export function SignInWaysSection({
         </>
       ) : null}
       {said ? <p role="status">{said}</p> : null}
-      {error ? <p role="alert">{error}</p> : null}
+      <Said message={error} />
       {ways ? (
         <p className="muted">
           {ways.check === "google"

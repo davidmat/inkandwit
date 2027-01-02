@@ -12,6 +12,7 @@ import {
   isAppDevice,
   NewPushApp,
   NewPushDevice,
+  PUSH_DEVICES_MAX,
   type PushDevice,
   type PushKey,
   type PushTest,
@@ -351,10 +352,13 @@ push.post("/devices", async (c) => {
   const body = NewPushDevice.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   const { endpoint, keys, timeZone, name } = body.data;
-  return c.json(
-    await keepDevice(c.env, c.var.userId, { endpoint, ...keys, time_zone: timeZone, name }),
-    201,
-  );
+  const kept = await keepDevice(c.env, c.var.userId, {
+    endpoint,
+    ...keys,
+    time_zone: timeZone,
+    name,
+  });
+  return kept ? c.json(kept, 201) : c.json({ error: DEVICES_FULL }, 409);
 });
 
 push.post("/apps", async (c) => {
@@ -363,19 +367,26 @@ push.post("/apps", async (c) => {
   const { timeZone, name } = body.data;
   // Apple's service takes no key of the device's.
   const row = { endpoint: appEndpoint(body.data), p256dh: "", auth: "", time_zone: timeZone, name };
-  return c.json(await keepDevice(c.env, c.var.userId, row), 201);
+  const kept = await keepDevice(c.env, c.var.userId, row);
+  return kept ? c.json(kept, 201) : c.json({ error: DEVICES_FULL }, 409);
 });
 
+const DEVICES_FULL = `An account keeps ${PUSH_DEVICES_MAX} devices for notifications at most. Remove one under This device in Membership first.`;
+
+/** Keeps the device, or answers null when the account has no room for one more. */
 async function keepDevice(
   env: Env,
   userId: string,
   given: Pick<DeviceRow, "endpoint" | "p256dh" | "auth" | "time_zone" | "name">,
-): Promise<PushDevice> {
+): Promise<PushDevice | null> {
   // A subscription belongs to the browser, and a token to the app on its phone: signing in as
-  // someone else there moves it over.
-  await env.DB.prepare(
+  // someone else there moves it over, whatever room there is: it must not go on
+  // receiving what is the other member's.
+  const done = await env.DB.prepare(
     `INSERT INTO push_devices (id, user_id, endpoint, p256dh, auth, time_zone, name, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+     WHERE (SELECT COUNT(*) FROM push_devices WHERE user_id = ?2) < ?9
+        OR EXISTS (SELECT 1 FROM push_devices WHERE endpoint = ?3)
      ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh,
        auth = excluded.auth, time_zone = excluded.time_zone, name = excluded.name`,
   )
@@ -388,8 +399,10 @@ async function keepDevice(
       given.time_zone,
       given.name,
       now(),
+      PUSH_DEVICES_MAX,
     )
     .run();
+  if (done.meta.changes !== 1) return null;
   const row = await env.DB.prepare("SELECT * FROM push_devices WHERE endpoint = ?")
     .bind(given.endpoint)
     .first<DeviceRow>();

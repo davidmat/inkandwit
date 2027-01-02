@@ -172,14 +172,17 @@ export class FakeGateway {
     } else if (workload === "summarise") {
       content = `\`\`\`json\n${JSON.stringify(this.renditions)}\n\`\`\``;
     } else if (system.includes("explain links")) {
-      const a = /^A[^:\n]*:\n([\s\S]*?)\n\nPair /m.exec(user)?.[1] ?? "";
+      const a = /^The highlight[^:\n]*:\n([\s\S]*?)\n\nPair /m.exec(user)?.[1] ?? "";
       const pairs = [
-        ...user.matchAll(/^Pair (\d+):[^\n]*\nB\d+ [^\n]*:\n([\s\S]*?)(?=\n\nPair |$)/gm),
+        ...user.matchAll(
+          /^Pair (\d+), proposed relation: ([^\n]*)\nThe other text [^\n]*:\n([\s\S]*?)(?=\n\nPair |$)/gm,
+        ),
       ];
       content = JSON.stringify({
-        links: pairs.map(([, pair, text]) => ({
+        links: pairs.map(([, pair, relation, text]) => ({
           pair: Number(pair),
           keep: true,
+          relation,
           explanation: "Both passages describe saving pages. They agree.",
           sourceQuote: a.slice(0, 30),
           targetQuote: (text as string).slice(0, 30),

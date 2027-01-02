@@ -199,7 +199,8 @@ export class EncyclopediaActions {
       );
     }
     statements.push(
-      ...(status === "active"
+      // A source page restates its item, which search finds already (decisions 256 and 1854).
+      ...(status === "active" && page.kind !== "source"
         ? indexStatements(
             this.db,
             this.userId,

@@ -279,13 +279,17 @@ describe("server fetch when Browser Rendering is unavailable", () => {
   it("keeps a short plain response when rendering throws", async () => {
     const short = "<html><body><p>A short note.</p></body></html>";
     const browser = { quickAction: vi.fn(async () => Promise.reject(new Error("rate limited"))) };
+    const unrendered = vi.fn(async () => {});
     expect(
       await fetchPage(
         { BROWSER: browser as never, DB: env.DB },
         "https://example.com/",
         async () => new Response(short),
+        unrendered,
       ),
     ).toBe(short);
+    // Whoever asked is told that the page may hold more (decision 1510).
+    expect(unrendered).toHaveBeenCalledExactlyOnceWith("failed");
   });
 
   it("fails when neither works", async () => {

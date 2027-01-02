@@ -15,6 +15,8 @@ export const KEPT = [
   // Where the extension and the connector are found: the same for every member, and what the
   // welcome of an empty library shows, also when it is opened offline.
   "/setup",
+  // The kinds of source Feeds can subscribe to, the same for every member (#953).
+  "/connectors",
   "/items",
   "/shelves",
   "/up-next",
@@ -71,7 +73,6 @@ export const NOT_KEPT = [
   "/changes",
   // The iPhone app's own copy of the library: the web app never asks for it.
   "/sync",
-  "/connectors",
   "/membership",
   "/membership/card",
   // The account's address, invitations and passkeys: read fresh, never from a kept copy.
@@ -79,6 +80,7 @@ export const NOT_KEPT = [
   "/membership/ways",
   "/membership/data-requests",
   "/membership/extensions",
+  "/membership/assistants",
   "/membership/export",
   "/membership/export/archive",
   "/invites",
@@ -106,8 +108,12 @@ function pattern(template: string): RegExp {
 const KEPT_PATTERNS = KEPT.map(pattern);
 const NOT_KEPT_PATTERNS = NOT_KEPT.map(pattern);
 
-/** Whether an API read at this path is kept: only those on `KEPT`, never one on `NOT_KEPT`. */
-export function keptRoute(path: string): boolean {
+/**
+ * Whether an API read at this path is kept: only those on `KEPT`, never one on `NOT_KEPT`, nor what
+ * was found for words typed (`q`), which would leave a copy for every few letters.
+ */
+export function keptRoute(path: string, query?: URLSearchParams): boolean {
+  if (query?.has("q")) return false;
   return !NOT_KEPT_PATTERNS.some((p) => p.test(path)) && KEPT_PATTERNS.some((p) => p.test(path));
 }
 
@@ -127,13 +133,77 @@ export function isFileRoute(path: string): boolean {
   );
 }
 
+/** Items of a list's first page: the Library's `PAGE_SIZE`, which a test compares it with. */
+export const FIRST_PAGE = 50;
 /** The newest items of the Reading shelf that are kept ahead of reading. */
 export const READING_AHEAD = 100;
+/**
+ * The ceilings of what a device keeps (decision 1645), listed in docs/web-standards.md. What is on
+ * the Reading shelf's newest `READING_AHEAD` goes last of all.
+ */
+/** API answers, by number: past this the ones kept the longest ago go. */
+export const ANSWERS_LIMIT = 2_000;
 /** The largest file kept, and how much the files may take in all. */
 export const FILE_LIMIT = 25 * 1024 * 1024;
 export const FILES_LIMIT = 500 * 1024 * 1024;
-/** How many article pictures are kept; the oldest go first. */
+/** Article pictures: how many, the largest one, and how much they may take in all. */
 export const IMAGES_LIMIT = 1500;
+export const IMAGE_LIMIT = 10 * 1024 * 1024;
+export const IMAGES_BYTES_LIMIT = 300 * 1024 * 1024;
+/** Pictures read ahead for one text, so that a gallery does not push out everything else. */
+export const PICTURES_AHEAD = 40;
+
+/**
+ * How long a read waits for the network before a kept copy is shown in its place (decision 1644),
+ * and how long the next ones wait while the network still has not answered anything.
+ */
+export const ANSWER_WAIT_MS = 4_000;
+export const STALLED_WAIT_MS = 500;
+
+/** On an answer that is a kept copy: when it was kept. */
+export const KEPT_AT = "x-library-kept-at";
+/** On an answer the worker gave from what it keeps, so that the app can say so. */
+export const KEPT_MARK = "x-library-kept";
+/** The size of a kept file or picture. */
+export const BYTES = "x-library-bytes";
+/** In place of a file that is not kept: it is too large, or there was no room (with its size). */
+export const NOT_KEPT_MARK = "x-library-not-kept";
+export const WANTED_BYTES = "x-library-wanted-bytes";
+
+/** Whether a path is about one of these items: the item itself, its text, its file. */
+export function isAbout(path: string, items: ReadonlySet<string>): boolean {
+  const id = path.match(/^\/items\/([^/]+)/)?.[1];
+  return id !== undefined && items.has(decodeURIComponent(id));
+}
+
+/**
+ * Whether an answer is not the file of the app it was asked for: Cloudflare answers a name under
+ * `/assets/` that no longer exists with the app's page and 200 (#949).
+ */
+export const notAnAsset = (path: string, response: Response): boolean =>
+  path.startsWith("/assets/") && !!response.headers.get("content-type")?.includes("text/html");
+
+/**
+ * What has to go for a file to be kept: nothing when there is room, files that are not of the
+ * newest on Reading when that makes room, the ones kept the longest ago first, and null when even
+ * that does not (#951). `kept` is in the order the files were kept.
+ */
+export function makeRoom(
+  kept: readonly { url: string; bytes: number }[],
+  wanted: number,
+  reading: ReadonlySet<string>,
+  limit = FILES_LIMIT,
+): string[] | null {
+  let over = kept.reduce((sum, file) => sum + file.bytes, 0) + wanted - limit;
+  const going: string[] = [];
+  for (const file of kept) {
+    if (over <= 0) break;
+    if (file.bytes === 0 || isAbout(new URL(file.url).pathname, reading)) continue;
+    going.push(file.url);
+    over -= file.bytes;
+  }
+  return over > 0 ? null : going;
+}
 
 /** What a screen says when the network is away and nothing is kept for it. */
 export const OFFLINE_MESSAGE = "You are offline, and this is not kept on this device.";

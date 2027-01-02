@@ -22,6 +22,7 @@ import {
   type TimeRange,
 } from "@library/schema";
 import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
+import { USER_AGENT } from "@library/schema/robot";
 import { platformVideo } from "@library/schema/urls";
 import { mediaOf } from "./body-media";
 import { pageLayout } from "./documents";
@@ -134,7 +135,7 @@ export async function fetchImage(
     if (url.protocol !== "https:" && url.protocol !== "http:")
       throw new CaptureError("only images on the web can be fetched; send the image itself", 422);
     fetched = await publicFetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)", Accept: "image/*" },
+      headers: { "User-Agent": USER_AGENT, Accept: "image/*" },
       timeoutMs: IMAGE_TIMEOUT_MS,
       fetch: fetchImpl,
     });

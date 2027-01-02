@@ -1,0 +1,39 @@
+{
+  "page": "https://museo-delta.example/exposiciones",
+  "lang": "es",
+  "kind": "cards with pictures for titles",
+  "recipe": {
+    "entry": "li.obra",
+    "link": "a",
+    "title": null,
+    "date": "time",
+    "summary": null
+  },
+  "entries": [
+    {
+      "url": "https://museo-delta.example/exposiciones/cartografias-del-agua",
+      "title": "Cartografías del agua",
+      "published": 1796860800000
+    },
+    {
+      "url": "https://museo-delta.example/exposiciones/luz-de-taller",
+      "title": "Luz de taller: fotografía 1950-1980",
+      "published": 1795651200000
+    },
+    {
+      "url": "https://museo-delta.example/exposiciones/tejidos-del-sur",
+      "title": "Tejidos del sur",
+      "published": 1793836800000
+    },
+    {
+      "url": "https://museo-delta.example/exposiciones/ceramica-viva",
+      "title": "Cerámica viva",
+      "published": 1792022400000
+    },
+    {
+      "url": "https://museo-delta.example/exposiciones/el-jardin-imaginado",
+      "title": "El jardín imaginado",
+      "published": 1790208000000
+    }
+  ]
+}

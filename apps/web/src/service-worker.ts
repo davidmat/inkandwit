@@ -34,7 +34,7 @@ let handOverTo: ((href: string) => boolean) | null = null;
 
 /**
  * Called by the app's link handling (`links.ts`) as the owner moves to another screen: when a new
- * version waits, the screen is loaded as a page of its own, whose start hands over, and this
+ * version waits, or took over in another window, the screen is loaded as a page of its own, whose start hands over, and this
  * returns true.
  */
 export function takeUpdate(href: string): boolean {
@@ -62,6 +62,11 @@ export async function registerServiceWorker(): Promise<void> {
   // A start that is controlled already: a version that takes over now replaces the one this page
   // was loaded from.
   const controlled = container.controller !== null;
+  // Another window let a newer version in while this one was in use (#949): it goes on with its
+  // own code, whose files are kept only until the version after that, so its next move to another
+  // screen loads the app anew, as for a version that waits.
+  let behind = false;
+  let had = controlled;
   // Where to load once this window has asked for the new version; null until then.
   let target: string | null = null;
   // While the app starts, until the owner presses a key, touches the page or turns its wheel,
@@ -96,6 +101,9 @@ export async function registerServiceWorker(): Promise<void> {
   container.addEventListener("controllerchange", () => {
     if (target !== null) go(target);
     else if (controlled && !used) go(location.href);
+    // The first version to take charge of a page that had none is the page's own.
+    else if (had) behind = true;
+    had = true;
   });
 
   // Only a start that an older version controls, with a version already waiting, is held back,
@@ -115,7 +123,7 @@ export async function registerServiceWorker(): Promise<void> {
   // Asked as the owner moves to another screen: the waiting version, if any, is read then. The
   // screen is loaded as a new start, which hands over before the app renders (decision 750).
   handOverTo = (href) => {
-    if (!registration.waiting || !container.controller || gone) return false;
+    if (!(registration.waiting || behind) || !container.controller || gone) return false;
     gone = true;
     location.assign(href);
     return true;

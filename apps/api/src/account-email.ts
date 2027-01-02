@@ -213,7 +213,7 @@ export async function confirmEmail(env: Env, input: unknown): Promise<EmailConfi
     return { error: "This address cannot be used for this account.", status: 409 };
   }
   if (link.had && link.had_verified !== null && link.had !== link.email)
-    await sendMail(env, addressChangedMail(link.had));
+    await sendMail(env, addressChangedMail(link.had, env.SITE_ORIGIN));
   return { email: link.email };
 }
 

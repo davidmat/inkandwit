@@ -2,7 +2,7 @@ import type { Block, Highlight, Item, ItemContent, ItemReport, Note } from "@lib
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
-import { CHANGED } from "./events";
+import { CHANGED, marked } from "./events";
 import {
   hideRepeatedTitle,
   ItemPage,
@@ -201,7 +201,10 @@ describe("item page", () => {
     expect(screen.getByRole("heading", { level: 1, name: "On sums" })).toBeTruthy();
     expect(reader.querySelector("h2")?.textContent).toBe("Why sums matter");
     expect(reader.querySelector("pre code")?.textContent).toBe(CODE);
-    expect(reader.querySelector("pre .hljs-keyword")?.textContent).toBe("def");
+    // Its colours come with the highlighter, which is loaded for a text that holds code (#896).
+    await vi.waitFor(() =>
+      expect(reader.querySelector("pre .hljs-keyword")?.textContent).toBe("def"),
+    );
     expect(within(reader).getByRole("button", { name: "Copy python code" })).toBeTruthy();
     expect(api.opened).toHaveBeenCalledWith("item1");
   });
@@ -338,6 +341,21 @@ describe("item page", () => {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
     expect(api.createHighlight).not.toHaveBeenCalled();
     expect(screen.getByRole("toolbar", { name: "Selection" })).toBeTruthy();
+  });
+
+  it("shows what the browser's agent highlighted without a reload, and drops it on undo (#1046)", async () => {
+    let highlights: Highlight[] = [];
+    const api = fakeApi({ listHighlights: vi.fn(async () => ({ highlights, notes: [] })) });
+    const reader = await open(api);
+    const drawn = () => reader.querySelector("mark")?.textContent;
+    highlights = [highlight({ id: "h1", position: { start: 38, end: 52 } })];
+    act(() => marked("another"));
+    expect(api.listHighlights).toHaveBeenCalledTimes(1);
+    act(() => marked("item1"));
+    await vi.waitFor(() => expect(drawn()).toBe("oldest program"));
+    highlights = [];
+    act(() => marked("item1"));
+    await vi.waitFor(() => expect(drawn()).toBeUndefined());
   });
 
   it("makes one highlight when the button is released twice before the first is stored", async () => {
@@ -657,7 +675,13 @@ describe("item page", () => {
 
     // What changes the row is behind More, Delete last.
     fireEvent.click(within(first).getByRole("button", { name: "More for this highlight" }));
-    expect(names(first).slice(2)).toEqual(["Edit note", "Remove note", "Delete highlight"]);
+    expect(names(first).slice(2)).toEqual([
+      "Copy",
+      "Copy with source",
+      "Edit note",
+      "Remove note",
+      "Delete highlight",
+    ]);
     fireEvent.click(within(first).getByRole("button", { name: "Edit note" }));
     const field = within(first).getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement;
     expect(field.value).toBe("First program ever");
@@ -668,7 +692,12 @@ describe("item page", () => {
     await vi.waitFor(() => expect(within(first).queryByRole("textbox")).toBeNull());
 
     fireEvent.click(within(lost).getByRole("button", { name: "More for this highlight" }));
-    expect(names(lost).slice(1)).toEqual(["Add note", "Delete highlight"]);
+    expect(names(lost).slice(1)).toEqual([
+      "Copy",
+      "Copy with source",
+      "Add note",
+      "Delete highlight",
+    ]);
     fireEvent.click(within(lost).getByRole("button", { name: "Delete highlight" }));
     await vi.waitFor(() => expect(api.deleteHighlight).toHaveBeenCalledWith("h3"));
 
@@ -753,7 +782,7 @@ describe("item page", () => {
       within(dialog)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Add note", "Delete highlight"]);
+    ).toEqual(["Add note", "Copy", "Copy with source", "Delete highlight"]);
     fireEvent.keyDown(document, { key: "Escape" });
     await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "Highlight" })).toBeNull());
 
@@ -1266,7 +1295,7 @@ describe("reader states (milestone 15)", () => {
   it("opens with the text as this browser's reader left it (#385)", async () => {
     localStorage.setItem(READING_SIZE_KEY, "small");
     localStorage.setItem(READING_WIDTH_KEY, "wide");
-    expect(readReadingText()).toEqual({ size: "small", width: "wide" });
+    expect(readReadingText()).toEqual({ size: "small", width: "wide", pages: "sheet" });
     // What `main.tsx` does at the start, before anything is drawn.
     applyReadingText(readReadingText(), { store: false });
     expect(document.documentElement.dataset).toMatchObject({
@@ -1284,7 +1313,7 @@ describe("reader states (milestone 15)", () => {
     // A value nobody offers is read as the default.
     localStorage.setItem(READING_SIZE_KEY, "huge");
     localStorage.setItem(READING_WIDTH_KEY, "");
-    expect(readReadingText()).toEqual({ size: "medium", width: "narrow" });
+    expect(readReadingText()).toEqual({ size: "medium", width: "narrow", pages: "sheet" });
   });
 
   it("names each fact under the title as a piece of its own, with no dot written between them (#385)", async () => {

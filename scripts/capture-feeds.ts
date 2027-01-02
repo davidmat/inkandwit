@@ -10,6 +10,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { USER_AGENT } from "../packages/schema/src/robot.ts";
 import { checkAddress, checkSlug, fetchPublic } from "./capture-rules.ts";
 
 const CORPUS = new URL("../feed-corpus/", import.meta.url).pathname;
@@ -17,7 +18,6 @@ const CORPUS = new URL("../feed-corpus/", import.meta.url).pathname;
 export const KEEP_ENTRIES = 8;
 export const FEWER_ENTRIES = 3;
 export const MAX_BYTES = 400_000;
-const USER_AGENT = "Mozilla/5.0 (compatible; LibraryBot/1.0; feed reader)";
 const ACCEPT =
   "application/feed+json, application/atom+xml, application/rss+xml, application/rdf+xml;q=0.9, application/xml;q=0.9, text/xml;q=0.9, application/json;q=0.8, text/html;q=0.5, */*;q=0.1";
 const HEADERS = ["content-type", "etag", "last-modified", "cache-control"];

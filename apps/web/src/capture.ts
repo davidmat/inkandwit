@@ -4,7 +4,7 @@
  * the API, which decides the shelf, unless the owner chose one in Add; Add can also subscribe to a
  * feed instead of saving the link (decision 851).
  */
-import type { LinkCheck } from "@library/schema";
+import { type LinkCheck, MAX_UPLOAD_BYTES, type SaveResponse, type Shelf } from "@library/schema";
 import { itemTypeForUrl } from "@library/schema/urls";
 import type { Api } from "./api";
 import { isWaiting } from "./outbox";
@@ -17,7 +17,18 @@ export type LinkChoice =
   /** `own` when the owner picked the shelf: only their pick moves an item, never Add's offer. */
   | { what: "reading"; own?: true }
   | { what: "reference"; own?: true }
-  | { what: "subscribe"; source: FoundSource };
+  | { what: "subscribe"; source: FoundSource }
+  /** The member has it already: Save leaves it as it is (#881). */
+  | { what: "kept"; item: KeptItem };
+
+/** The member's own item for a link, as the API's check found it. */
+export type KeptItem = NonNullable<LinkCheck["kept"]>;
+
+/** What the check says of a link: the source it is or names, and the item it is already. */
+export interface LinkFacts {
+  source: FoundSource | null;
+  kept?: KeptItem | undefined;
+}
 
 /** Where the API files a save by itself: repos and tools in Reference, the rest in Reading. */
 export function shelfOfLink(link: string): "reading" | "reference" {
@@ -41,17 +52,82 @@ export function isFrontPage(link: string): boolean {
 
 /**
  * What Add offers first for a link: a feed's own address and a site's front page that names a
- * feed are subscribed to; anything else is saved, to the shelf the API would choose.
+ * feed are subscribed to; a page that is in the library already is left as it is; anything else
+ * is saved, to the shelf the API would choose.
  */
-export function firstChoice(link: string, source: FoundSource | null | undefined): LinkChoice {
+export function firstChoice(link: string, facts: LinkFacts | undefined): LinkChoice {
+  const source = facts?.source;
   if (source && (source.self || isFrontPage(link))) return { what: "subscribe", source };
+  if (facts?.kept) return { what: "kept", item: facts.kept };
   return { what: shelfOfLink(link) };
+}
+
+/**
+ * An address without what a sentence puts after it: its full stop, and a bracket that closes one
+ * opened before the address. A bracket of the address's own (`/wiki/Mercury_(planet)`) stays.
+ */
+function trimmed(link: string): string {
+  let end = link;
+  const closes = (close: string, open: string) =>
+    end.endsWith(close) && end.split(close).length > end.split(open).length;
+  for (;;) {
+    if (/[,.;:!?]$/.test(end) || closes(")", "(") || closes("]", "[")) end = end.slice(0, -1);
+    else return end;
+  }
 }
 
 /** Every http(s) link in a pasted or dropped text, each once, in order. */
 export function linksIn(text: string): string[] {
-  const found = text.match(/https?:\/\/[^\s<>"'`]+/g) ?? [];
-  return [...new Set(found.map((link) => link.replace(/[),.;:!?\]]+$/, "")))];
+  const found = text.match(/https?:\/\/[^\s<>"'`]+/gi) ?? [];
+  return [...new Set(found.map(trimmed))];
+}
+
+/** A host with dots in it, and perhaps a port and a path. */
+const ADDRESS = /^(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+(\p{L}{2,24})(?::\d{1,5})?([/?#]\S*)?$/u;
+/** Endings that are a site's in the middle of a text. Short words (`it`, `in`, `me`) are left out. */
+const COMMON = new Set(
+  "com org net edu gov io dev app co ai eu uk de fr nl info blog news tech xyz page site wiki".split(
+    " ",
+  ),
+);
+/** Endings that are a file's or a library's, when the word stands alone: `README.md`, `Node.js`. */
+const FILES = new Set(
+  (
+    "md txt js jsx ts tsx mjs css html htm json xml yml yaml toml py rb rs go sh zip gz tar pdf epub " +
+    "doc docx xls xlsx ppt pptx csv png jpg jpeg gif svg webp mp3 mp4 mov wav swift java php sql log"
+  ).split(" "),
+);
+
+/** Whether a word is an address typed without its `https://` (#882). */
+function isAddress(word: string, alone: boolean): boolean {
+  const [, ending = "", path] = ADDRESS.exec(word) ?? [];
+  // "end.Next" is two sentences that lost their space.
+  if (!ending || (ending !== ending.toLowerCase() && ending !== ending.toUpperCase())) return false;
+  const last = ending.toLowerCase();
+  if (/^www\./i.test(word) || path) return true;
+  return COMMON.has(last) || (alone && !FILES.has(last));
+}
+
+/**
+ * The links in what was typed or pasted into Add: those in full, and addresses without their
+ * `https://`, as they are typed by hand or read off a slide. A word alone on its line is taken
+ * for one more readily than a word in a sentence; an e-mail address never is.
+ */
+export function typedLinks(text: string): string[] {
+  const links: string[] = [];
+  for (const line of text.split("\n")) {
+    const words = line.split(/[\s<>"'`]+/).filter(Boolean);
+    for (const word of words) {
+      const full = linksIn(word);
+      if (full.length) links.push(...full);
+      else {
+        const bare = trimmed(word.replace(/^[([]+/, ""));
+        if (!bare.includes("@") && isAddress(bare, words.length === 1))
+          links.push(`https://${bare}`);
+      }
+    }
+  }
+  return [...new Set(links)];
 }
 
 /**
@@ -75,13 +151,46 @@ export function isDocument(file: File): boolean {
   );
 }
 
+/** Why a file is not sent, or null when it can be: known before anything of it is (#885). */
+export function refusedFile(file: File): "kind" | "size" | null {
+  if (!isDocument(file)) return "kind";
+  return file.size > MAX_UPLOAD_BYTES ? "size" : null;
+}
+
+const MOST_MB = MAX_UPLOAD_BYTES / (1024 * 1024);
+
+/** What is said of files that are not sent, each by its name; "" when there are none. */
+export function refusedLine(wrong: string[], large: string[]): string {
+  const parts: string[] = [];
+  if (wrong.length)
+    parts.push(`Only PDF and EPUB files can be saved; skipped ${wrong.join(", ")}.`);
+  if (large.length)
+    parts.push(`Too large, a file can be at most ${MOST_MB} MB; skipped ${large.join(", ")}.`);
+  return parts.join(" ");
+}
+
+/** Where an item that was kept before is, as the end of a sentence. */
+const KEPT_WHERE: Record<Shelf, string> = {
+  reading: "in Reading",
+  reference: "in Reference",
+  done: "marked as read",
+  stacks: "in the Archive",
+};
+
+export const keptLine = (shelf: Shelf | undefined) =>
+  shelf ? `Already in your library, ${KEPT_WHERE[shelf]}.` : "Already in your library.";
+
 export interface SaveOutcome {
   saved: string[];
+  /** In the library before, so nothing was saved (#881); `again` when its page is read again. */
+  kept: { id: string; shelf: Shelf | undefined; again: boolean }[];
   /** How many of them went to Reference (repos and tools) rather than Reading. */
   reference: number;
   failed: { what: string; error: string }[];
   /** Files that are not PDF or EPUB, and so were not sent. */
   skipped: string[];
+  /** Files larger than the API takes, which were not sent either. */
+  tooLarge: string[];
   /** The names of the sources subscribed to instead of saving their links. */
   subscribed: string[];
   /** Saved, but not moved to the shelf the owner chose: they stay where the API filed them. */
@@ -97,23 +206,27 @@ export async function saveAll(
   files: File[],
   collectionId?: string,
   choices: ReadonlyMap<string, LinkChoice> = new Map(),
+  /** Called before each one that is sent: its place, how many there are, and its name. */
+  onStep: (at: number, of: number, what: string) => void = () => {},
 ): Promise<SaveOutcome> {
   const outcome: SaveOutcome = {
     saved: [],
+    kept: [],
     reference: 0,
     failed: [],
-    skipped: [],
+    skipped: files.filter((file) => refusedFile(file) === "kind").map((file) => file.name),
+    tooLarge: files.filter((file) => refusedFile(file) === "size").map((file) => file.name),
     subscribed: [],
     unmoved: [],
     uncollected: [],
   };
   const keep = async (
     what: string,
-    save: () => Promise<{ id: string; type?: string; shelf?: string | undefined }>,
+    save: () => Promise<Partial<SaveResponse> & { id: string }>,
     shelf?: "reading" | "reference",
   ) => {
     try {
-      const { id, type, shelf: on } = await save();
+      const { id, type, shelf: on, status, keptBefore } = await save();
       // The API files repos and tools in Reference (decision 205) and the rest in Reading, and
       // answers a link already kept with its item where it is. A link the owner sent to the other
       // of the two shelves (`shelf`, given only for their own pick) is moved, as their own move;
@@ -122,7 +235,9 @@ export async function saveAll(
       const filed = on ?? (type === "repo" || type === "tool" ? "reference" : "reading");
       const waiting = isWaiting(id);
       let inReference = filed === "reference";
-      outcome.saved.push(id);
+      if (keptBefore)
+        outcome.kept.push({ id, shelf: on, again: status === "queued" || status === "extracting" });
+      else outcome.saved.push(id);
       // The item is saved by now: a move or a Collection that fails is reported as such, and the
       // link is not offered to be saved again.
       if (waiting && shelf !== undefined && shelf !== shelfOfLink(what))
@@ -137,11 +252,13 @@ export async function saveAll(
         try {
           await api.moveToShelf(id, shelf);
           inReference = shelf === "reference";
+          const before = outcome.kept.find((item) => item.id === id);
+          if (before) before.shelf = shelf;
         } catch (e) {
           outcome.unmoved.push({ what, error: (e as Error).message });
         }
       }
-      if (inReference) outcome.reference++;
+      if (inReference && !keptBefore) outcome.reference++;
       if (collectionId)
         await api.addToCollection(collectionId, id).catch((e: Error) => {
           outcome.uncollected.push({ what, error: e.message });
@@ -150,7 +267,12 @@ export async function saveAll(
       outcome.failed.push({ what, error: (e as Error).message });
     }
   };
-  for (const link of links) {
+  const sent = files.filter((file) => refusedFile(file) === null);
+  const todo = links.filter((link) => choices.get(link)?.what !== "kept");
+  const of = todo.length + sent.length;
+  let at = 0;
+  for (const link of todo) {
+    onStep(++at, of, link);
     const choice = choices.get(link);
     if (choice?.what === "subscribe") {
       try {
@@ -159,12 +281,14 @@ export async function saveAll(
       } catch (e) {
         outcome.failed.push({ what: link, error: (e as Error).message });
       }
-    } else await keep(link, () => api.save(link), choice?.own ? choice.what : undefined);
+    } else
+      await keep(link, () => api.save(link), choice && "own" in choice ? choice.what : undefined);
   }
-  for (const file of files)
-    if (isDocument(file)) await keep(file.name, () => api.upload(file));
-    else outcome.skipped.push(file.name);
-  if (outcome.saved.length || outcome.subscribed.length)
+  for (const file of sent) {
+    onStep(++at, of, file.name);
+    await keep(file.name, () => api.upload(file));
+  }
+  if (outcome.saved.length || outcome.subscribed.length || outcome.kept.some((item) => item.again))
     window.dispatchEvent(new Event("library:saved"));
   return outcome;
 }
@@ -181,6 +305,17 @@ export function canSave(data: DataTransfer | null): boolean {
   if (!data) return false;
   const types = Array.from(data.types ?? []);
   return types.includes("Files") || types.includes("text/uri-list") || types.includes("text/plain");
+}
+
+/** What is said while it goes on: which one is on its way, when there is more than one. */
+export const stepLine = (at: number, of: number, what: string) =>
+  of > 1 ? `Saving ${at} of ${of}: ${what}` : "Saving…";
+
+/** The one item a save came to, new or kept before, for "Open it"; null for none or several. */
+export function onlyItem(outcome: SaveOutcome): string | null {
+  const ids = [...outcome.saved, ...outcome.kept.map((item) => item.id)];
+  const [id] = ids;
+  return ids.length === 1 && id && !isWaiting(id) ? `/items/${encodeURIComponent(id)}` : null;
 }
 
 /** A short line on what a save did, for the dialog and the drop overlay. */
@@ -201,6 +336,16 @@ export function describe(outcome: SaveOutcome): string {
           ? `Saved ${n === 1 ? "it" : `${n} items`} to Reference.`
           : `Saved ${n} items, ${outcome.reference} of them to Reference.`,
     );
+  const [before] = outcome.kept;
+  if (before && outcome.kept.length === 1)
+    parts.push(
+      outcome.saved.length
+        ? "1 was already in your library."
+        : before.again
+          ? "Already in your library. Its page is read again."
+          : keptLine(before.shelf),
+    );
+  else if (before) parts.push(`${outcome.kept.length} were already in your library.`);
   if (outcome.subscribed.length)
     parts.push(`Subscribed to ${outcome.subscribed.map((name) => `“${name}”`).join(", ")}.`);
   if (outcome.failed.length)
@@ -215,7 +360,7 @@ export function describe(outcome: SaveOutcome): string {
     parts.push(
       `Saved, but not added to the Collection: ${outcome.uncollected.map((f) => `${f.what} (${f.error})`).join(", ")}.`,
     );
-  if (outcome.skipped.length)
-    parts.push(`Only PDF and EPUB files can be saved; skipped ${outcome.skipped.join(", ")}.`);
+  const refused = refusedLine(outcome.skipped, outcome.tooLarge);
+  if (refused) parts.push(refused);
   return parts.join(" ") || "Nothing to save: paste links, or choose PDF or EPUB files.";
 }

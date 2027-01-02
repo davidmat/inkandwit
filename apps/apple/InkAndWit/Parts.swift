@@ -46,6 +46,7 @@ extension View {
         safeAreaBar(edge: .top, spacing: 0) {
             picker()
                 .pickerStyle(.segmented)
+                .frame(maxWidth: ThisDevice.isPad ? 560 : nil)
                 .padding(.horizontal, Theme.margin)
                 .padding(.vertical, 8)
         }
@@ -263,5 +264,6 @@ struct SaveButton: View {
             Label(isSaving ? "Saving…" : words, systemImage: symbol).onFill()
         }
         .prominentGlass()
+        .keyboardShortcut(.return, modifiers: .command)
     }
 }

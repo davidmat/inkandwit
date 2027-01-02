@@ -79,6 +79,11 @@ export async function launch(
     args: [`--disable-extensions-except=${outdir}`, `--load-extension=${outdir}`],
   });
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  // A fresh install opens its connect page. Waited for, or it comes to the front of a page a test
+  // has opened meanwhile, and Chrome draws and scrolls a page behind another only now and then.
+  const connectPage = (page: Page) => page.url().endsWith("/connect.html");
+  if (!context.pages().some(connectPage))
+    await context.waitForEvent("page", { predicate: connectPage });
   return {
     api,
     context,

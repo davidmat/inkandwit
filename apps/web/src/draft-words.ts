@@ -125,6 +125,9 @@ export function keep(kept: KeptDraft): boolean {
   }
 }
 
+/** The words of a page are wanted no longer: its draft was deleted from it. */
+export const forgetWords = (page: string) => drop(page);
+
 function drop(page: string) {
   try {
     if (localStorage.getItem(PREFIX + page) === null) return;

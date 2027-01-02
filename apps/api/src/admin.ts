@@ -158,10 +158,9 @@ export async function tryWebSearch(
   const config = await effectiveConfig(env, { fresh: true });
   const trial = { provider: config.websearch.model, query: query.data };
   // The search costs money, so it is recorded, and before it is made: a search never goes out
-  // without its record. Its words are the admin's own.
-  await auditRecord(env.DB, actor, "websearch.try", trial.provider, {
-    after: { query: trial.query },
-  }).run();
+  // without its record. The words searched for are not in it: the log holds nothing that a person
+  // typed (decision 800).
+  await auditRecord(env.DB, actor, "websearch.try", trial.provider).run();
   try {
     const results = await (await modelsFor(env, actor.id)).webSearch(query.data, "standard", {
       limit: 3,
@@ -263,13 +262,15 @@ type InviteRow = {
   created_at: number;
   expires_at: number;
   used_at: number | null;
+  used_by_id: string | null;
   used_by_name: string | null;
+  invited_by_id: string | null;
   invited_by_name: string | null;
   revoked_at: number | null;
 };
 
 const INVITE_ROWS = `SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_at,
-    u.name AS used_by_name, s.name AS invited_by_name
+    u.id AS used_by_id, u.name AS used_by_name, s.id AS invited_by_id, s.name AS invited_by_name
   FROM invites i LEFT JOIN users u ON u.id = i.used_by LEFT JOIN users s ON s.id = i.created_by`;
 
 function invite(row: InviteRow): Invite {
@@ -279,10 +280,12 @@ function invite(row: InviteRow): Invite {
     email: row.email,
     sent: row.sent_at !== null,
     invitedBy: row.invited_by_name,
+    invitedById: row.invited_by_id,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     usedAt: row.used_at,
     usedBy: row.used_by_name,
+    usedById: row.used_by_id,
     revoked: row.revoked_at !== null,
   };
 }

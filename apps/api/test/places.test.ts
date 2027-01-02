@@ -68,6 +68,8 @@ const ACROSS: Record<string, keyof typeof SPLITS> = {
     "portal",
   "reports.ts: SELECT r.id, r.user_id, r.item_id, u.name AS member_name, r.note, r.created_at, r.expires_ #6782fe64":
     "portal",
+  "reports.ts: SELECT r.id, r.user_id, r.item_id, u.name AS member_name, r.note, r.created_at, r.expires_ #a162eaf7":
+    "portal",
   'statistics.ts: SELECT (SELECT COUNT(*) FROM users WHERE ${IN_DAY("created_at")}) AS joined, (SELECT COUNT #4a6de66e':
     "statistics",
   "statistics.ts: SELECT (SELECT COUNT(*) FROM users WHERE created_at < ?2) AS members, (SELECT COUNT(*) FRO #aa1d3b06":

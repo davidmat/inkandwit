@@ -547,7 +547,7 @@ describe("Feeds, the feed reader", () => {
       render(
         <Periodicals
           at="/periodicals?view=all"
-          api={api({ entries, checkSource: async () => {} } as Partial<Api>)}
+          api={api({ entries, checkSources: async () => ({ sources: ["s1"] }) } as Partial<Api>)}
         />,
       );
       const list = await screen.findByRole("list", { name: "Entries" });
@@ -841,11 +841,11 @@ describe("Feeds, the feed reader", () => {
     open.mockRestore();
   });
 
-  it("marks all as read after a confirmation naming the count, up to when the list was loaded", async () => {
+  it("asks first where more than Undo can name are marked as read, and marks up to when the list was loaded", async () => {
     const markAllRead = vi.fn(async (_: { before: number; source?: string }) => ({ marked: 2 }));
     const sources = vi
       .fn()
-      .mockResolvedValueOnce({ sources: [source()] })
+      .mockResolvedValueOnce({ sources: [source({ unreadCount: 501 })] })
       .mockResolvedValue({ sources: [source({ unreadCount: 0 })] });
     render(
       <Periodicals at="/periodicals/sources/s1?view=unread" api={api({ markAllRead, sources })} />,
@@ -853,7 +853,7 @@ describe("Feeds, the feed reader", () => {
     await screen.findByRole("list", { name: "Entries" });
     key("A", { shiftKey: true });
     const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toContain("Mark 2 entries in Field Notes as read?");
+    expect(dialog.textContent).toContain("Mark 501 entries in Field Notes as read?");
     fireEvent.click(within(dialog).getByRole("button", { name: "Mark as read" }));
     await waitFor(() => expect(markAllRead).toHaveBeenCalledTimes(1));
     // The server's time of the list (500), not the newest row's (10) nor the device's clock:
@@ -880,8 +880,6 @@ describe("Feeds, the feed reader", () => {
     );
     await screen.findByRole("list", { name: "Entries" });
     key("A", { shiftKey: true });
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Mark as read" }));
     await waitFor(() => expect(markAllRead).toHaveBeenCalledTimes(1));
     expect(markAllRead).toHaveBeenCalledWith({ before: 700, source: "s1" });
   });
@@ -889,13 +887,13 @@ describe("Feeds, the feed reader", () => {
   it("checks the list's sources for new entries with r", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const checkSource = vi.fn(async () => {});
+      const checkSources = vi.fn(async () => ({ sources: ["s1", "s2"] }));
       const entries = vi.fn(async () => ({ entries: [entry()], next: null }));
       render(
         <Periodicals
           api={api({
             sources: async () => ({ sources: [source(), source({ id: "s2", title: "Other" })] }),
-            checkSource,
+            checkSources,
             entries,
           })}
         />,
@@ -904,7 +902,7 @@ describe("Feeds, the feed reader", () => {
       await screen.findByRole("link", { name: /^Other/ });
       const before = entries.mock.calls.length;
       key("r");
-      await waitFor(() => expect(checkSource).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(checkSources.mock.calls).toEqual([[{}]]));
       // The list is read again once the checks had time to run.
       await act(async () => {
         await Promise.resolve();

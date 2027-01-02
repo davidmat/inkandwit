@@ -167,8 +167,11 @@ describe("recall cards", () => {
         cookie,
         body: JSON.stringify({ action: "forgot" }),
       });
-    const statuses = (await Promise.all([tap(), tap()])).map((r) => r.status).sort();
-    expect(statuses).toEqual([200, 409]);
+    const taps = await Promise.all([tap(), tap()]);
+    expect(taps.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await taps.find((r) => r.status === 409)?.json()).toEqual({
+      error: "This card was already answered.",
+    });
     const row = await env.DB.prepare(
       "SELECT interval_days, lapses, reviews FROM recall WHERE user_id = ? AND highlight_id = ?",
     )

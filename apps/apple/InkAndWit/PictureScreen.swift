@@ -55,7 +55,8 @@ struct PictureScreen: View {
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+            Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+                .barSign().keyboardShortcut(.cancelAction)
         }
         if let image {
             ToolbarItem(placement: .topBarTrailing) {

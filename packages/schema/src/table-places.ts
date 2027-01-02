@@ -47,7 +47,12 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   // Accounts, and the ways into them.
   ...register("users", "credentials", "identities", "sessions", "invites", "invite_requests"),
   ...register("auth_challenges", "sign_in_flows", "email_confirmations"),
-  ...register("assistant_sign_ins", "bench_sign_ins", "extension_sign_ins"),
+  ...register(
+    "assistant_connections",
+    "assistant_sign_ins",
+    "bench_sign_ins",
+    "extension_sign_ins",
+  ),
   // The admin.
   ...register("admin_sessions", "admin_sign_ins", "admin_audit", "data_requests"),
   ...register("ai_settings", "ai_settings_changes", "portal_settings", "integration_state"),

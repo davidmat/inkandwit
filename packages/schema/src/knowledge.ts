@@ -19,7 +19,13 @@ export type RenditionKind = z.infer<typeof RenditionKind>;
 export const Tag = z.object({ id: z.string(), name: z.string() });
 export type Tag = z.infer<typeof Tag>;
 
-export const Topic = z.object({ id: z.string(), name: z.string(), description: z.string() });
+export const Topic = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  /** Its page in the Encyclopedia, where an item's details name it; null while it has none. */
+  pageId: z.string().nullable().optional(),
+});
 export type Topic = z.infer<typeof Topic>;
 
 /** Body of `GET /items/:id/enrichment`: what enrichment produced for an item. */
@@ -111,6 +117,8 @@ export const SearchResult = z.object({
   snippet: z.string(),
   /** A page's kind (source, Topic, concept and the rest of the catalogue); null for the rest. */
   pageKind: z.string().nullable().optional(),
+  /** The Encyclopedia page a note is on, for a note that is on no item (#883). */
+  pageId: z.string().optional(),
   /** How it matched: by keyword, by meaning, or both. */
   matchedBy: z.array(z.enum(["keyword", "meaning"])),
   score: z.number(),

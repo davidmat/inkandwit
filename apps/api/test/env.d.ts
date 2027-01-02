@@ -4,12 +4,15 @@ declare namespace Cloudflare {
     MIGRATION_DB: D1Database;
     CARDS_MIGRATION_DB: D1Database;
     RETAKE_MIGRATION_DB: D1Database;
+    LINKS_MIGRATION_DB: D1Database;
     RECALL_MIGRATION_DB: D1Database;
     STYLE_MIGRATION_DB: D1Database;
     FAIR_USE_MIGRATION_DB: D1Database;
     REPORTS_MIGRATION_DB: D1Database;
     LOAD_DB: D1Database;
     LOAD: string;
+    /** Set while the filled store is written anew (`scripts/store-pin.ts`). */
+    PIN: string;
     STORE: string;
   }
 }

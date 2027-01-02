@@ -5,20 +5,24 @@
  */
 import type { Checked, Connector, EntryDraft } from "../connector";
 import { SourceError } from "../connector";
-import { hashText, truncate } from "../text";
+import { SOURCE_FAILURES } from "../failures";
+import { boundHtml, hashText, truncate } from "../text";
 import { discoverFeeds } from "./discover";
 import { readOpml, writeOpml } from "./opml";
 import { type FeedItem, parseFeed } from "./parse";
 import { type FeedCursor, readFeedAddress as read } from "./read";
 
-export { decodeFeed, type FeedCursor, MAX_FEED_BYTES } from "./read";
+export { decodeFeed, type FeedCursor, MAX_FEED_BYTES, MAX_JSON_BYTES } from "./read";
 
 const SUMMARY_CHARS = 400;
 const CONTENT_CHARS = 100_000;
-/** An entry's HTML is cut at a block's end past this; the API turns it into blocks. */
-export const HTML_CHARS = 1_000_000;
 /** No real entry attaches more files than this. */
 const MAX_ENCLOSURES = 20;
+/**
+ * Read of an address that is only to be recognised: a page names its feeds in its head, and a feed
+ * says what it is called at its start. Add asks about several links at once.
+ */
+const RECOGNISE_BYTES = 512 * 1024;
 
 export const feedConnector: Connector<FeedItem, FeedCursor> = {
   kind: "feed",
@@ -45,15 +49,17 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
 
   async recognise(address, io) {
     try {
-      const first = await read(address, null, io);
-      if (first === "unchanged") return null;
+      const first = await read(address, null, io, undefined, RECOGNISE_BYTES);
+      if (first.unchanged) return null;
       const parsed = parseFeed(first.body, first.url);
       if (parsed.format !== "html")
-        return { settings: { address: first.url }, title: parsed.title, self: true };
+        return {
+          settings: { address: first.moved ? first.url : withoutFragment(address) },
+          title: parsed.title,
+          self: true,
+        };
       const named = parsed.feeds[0];
-      return named
-        ? { settings: { address: named }, title: pageTitle(first.body), self: false }
-        : null;
+      return named ? { settings: { address: named }, title: parsed.title, self: false } : null;
     } catch {
       return null;
     }
@@ -73,20 +79,23 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
 
   async check(source, io) {
     const first = await read(source.address, source.cursor, io);
-    if (first === "unchanged") return { unchanged: true };
+    const noFeed = () => new SourceError(SOURCE_FAILURES.page, false);
+    // Where the feed said it moved for good: later checks ask there.
+    let address = first.moved ? first.url : undefined;
+    if (first.unchanged) return { unchanged: true, ...(address ? { address } : {}) };
     let { body, response } = first;
-    let address: string | undefined;
     let feed = parseFeed(body, first.url);
+    let named: string | undefined;
     if (feed.format === "html") {
       // A site's page: follow the first feed it names, once.
-      const named = feed.feeds[0];
-      if (!named) throw new SourceError("no feed found at this address", false);
+      named = feed.feeds[0] ?? feed.comments[0];
+      if (!named) throw noFeed();
       const next = await read(named, null, io);
-      if (next === "unchanged") return { unchanged: true };
+      if (next.unchanged) return { unchanged: true };
       ({ body, response } = next);
-      address = named;
+      address = next.moved ? next.url : named;
       feed = parseFeed(body, next.url);
-      if (feed.format === "html") throw new SourceError("no feed found at this address", false);
+      if (feed.format === "html") throw noFeed();
     }
     const marker: Record<string, string> = { hash: hashText(body) };
     const etag = response.headers.get("ETag");
@@ -94,7 +103,8 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
     if (etag) marker.etag = etag;
     if (lastModified) marker.lastModified = lastModified;
     // A feed that ignores validators but sent the same bytes has not changed.
-    if (!address && source.cursor?.hash === marker.hash) return { unchanged: true };
+    if (!named && source.cursor?.hash === marker.hash)
+      return { unchanged: true, ...(address ? { address } : {}) };
     return {
       unchanged: false,
       raw: feed.items,
@@ -107,12 +117,17 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
   },
 
   map(item): EntryDraft | null {
-    if (!item.url) return null;
-    const key = item.id ?? item.url ?? hashText(`${item.title ?? ""}\n${item.published ?? ""}`);
+    // An entry without a link is kept all the same, and opens where it can be found (#1153).
+    const url = item.url ?? item.elsewhere;
+    if (!url) return null;
+    const key =
+      item.id ??
+      item.url ??
+      hashText(`${item.title ?? ""}\n${item.published ?? item.summary ?? item.content ?? ""}`);
     const summary = item.summary ?? item.content;
     return {
       key: key.length > 300 ? `hash:${hashText(key)}` : key,
-      url: item.url,
+      url,
       title: item.title,
       author: item.author,
       publishedAt: item.published,
@@ -148,21 +163,6 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
   },
 };
 
-/**
- * HTML up to `HTML_CHARS`, cut after the last closing tag of a block before the limit, so a
- * huge or hostile entry never reaches the API whole. Nothing when no block ends before it.
- */
-export function boundHtml(html: string): string | null {
-  if (html.length <= HTML_CHARS) return html;
-  const head = html.slice(0, HTML_CHARS);
-  let end = -1;
-  for (const match of head.matchAll(
-    /<\/(?:p|div|section|article|li|ul|ol|pre|blockquote|table|figure|h[1-6])\s*>/gi,
-  ))
-    end = match.index + match[0].length;
-  return end > 0 ? head.slice(0, end) : null;
-}
-
 /** The site's `/favicon.ico`, when a feed names no icon. */
 function favicon(site: string | null): string | null {
   try {
@@ -172,26 +172,8 @@ function favicon(site: string | null): string | null {
   }
 }
 
-/** A numeric entity's character; one that names no character is left as it was written. */
-function character(code: number, written: string): string {
-  if (!Number.isSafeInteger(code) || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff))
-    return written;
-  return String.fromCodePoint(code);
-}
-
-/** A page's own title, from its `<title>`, with entities decoded; null when it has none. */
-function pageTitle(html: string): string | null {
-  const raw = /<title[^>]*>([^<]*)<\/title>/i.exec(html.slice(0, 100_000))?.[1];
-  if (!raw) return null;
-  const text = raw
-    .replace(/&#(\d+);/g, (whole, n) => character(Number(n), whole))
-    .replace(/&#x([0-9a-f]+);/gi, (whole, n) => character(Number.parseInt(n, 16), whole))
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
-  return text ? truncate(text, 200) : null;
+function withoutFragment(address: string): string {
+  const url = new URL(address);
+  url.hash = "";
+  return url.href;
 }

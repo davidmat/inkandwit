@@ -99,21 +99,55 @@ const END_MATTER = new RegExp(
     "書籍",
     "関連項目",
     "外部リンク",
+    // Portuguese
+    "ver também",
+    "referências",
+    "notas e referências",
+    "ligações externas",
+    "leitura adicional",
+    // Russian
+    "см\\. также",
+    "примечания",
+    "литература",
+    "ссылки",
+    "источники",
+    // Polish
+    "zobacz też",
+    "przypisy",
+    "uwagi",
+    "linki zewnętrzne",
+    // Swedish
+    "se även",
+    "referenser",
+    "noter",
+    "fotnoter",
+    "källor",
+    "externa länkar",
+    "vidare läsning",
+    "litteratur",
   ].join("|")})$`,
   "i",
 );
 
 export const wikipedia: SiteExtractor = {
   name: "site-wikipedia",
-  version: "1",
-  matches: (url) => /(^|\.)wikipedia\.org$/.test(url.hostname) && url.pathname.startsWith("/wiki/"),
+  version: "2",
+  matches: (url) =>
+    /(^|\.)wikipedia\.org$/.test(url.hostname) &&
+    (url.pathname.startsWith("/wiki/") ||
+      // A permanent link, or one to an older version of the article.
+      (url.pathname === "/w/index.php" && url.searchParams.has("title"))),
   extract(document, url) {
     const root = document.querySelector("#mw-content-text .mw-parser-output");
     if (!root) return null;
     keepRecordings(root, document);
     keepGalleries(root, document);
+    keepInfobox(root, document);
     for (const selector of REMOVE)
       for (const el of Array.from(root.querySelectorAll(selector))) el.remove();
+    // "(d)", the French edition's way to Wikidata behind a name without an article.
+    for (const a of Array.from(root.querySelectorAll('small > a[href*="wikidata.org/wiki/Q"]')))
+      if (a.textContent?.trim() === "d") a.parentElement?.remove();
     // Definition boxes are one-cell tables holding paragraphs: keep the paragraphs.
     for (const table of Array.from(root.querySelectorAll("table"))) {
       const cells = table.querySelectorAll("td, th");
@@ -167,6 +201,59 @@ function keepRecordings(root: Element, document: Document): void {
     );
     place.after(...figures);
     box.remove();
+  }
+}
+
+/** The boxes of facts beside an article, by the names the editions give them. */
+const INFOBOX = ".infobox, .infobox_v2, .infobox_v3";
+/** The most rows of an infobox that are kept: it is an article's card, not its data. */
+const MAX_FACTS = 12;
+/** A picture narrower than this is a flag or a mark in a row. */
+const LEAD_WIDTH = 100;
+
+/**
+ * An article's infobox holds its lead picture and its facts (decision 1636). The picture opens the
+ * article, as it does on the page, and the plain facts are a table under the first paragraph.
+ */
+function keepInfobox(root: Element, document: Document): void {
+  const box = root.querySelector(INFOBOX);
+  if (!box) return;
+  for (const el of Array.from(box.querySelectorAll("style, .reference, .noprint, .navbar")))
+    el.remove();
+  const first = Array.from(root.querySelectorAll("p")).find(
+    (p) => p.textContent?.trim() && !p.closest(REMOVE.filter((s) => s !== "style").join(", ")),
+  );
+  // A name that comes again is of another part of the box, whose heading is not kept.
+  const named = new Set<string>();
+  const facts = Array.from(box.querySelectorAll("tr")).flatMap((row) => {
+    const [name, value, ...more] = Array.from(row.children);
+    const plain =
+      name?.tagName === "TH" &&
+      value?.tagName === "TD" &&
+      !more.length &&
+      !row.querySelector("table, img, ul, ol") &&
+      name.textContent?.trim() &&
+      value.textContent?.trim();
+    const label = name?.textContent?.trim() ?? "";
+    if (!plain || named.has(label)) return [];
+    named.add(label);
+    for (const cell of [name, value]) cell.removeAttribute("colspan");
+    return [row];
+  });
+  const picture = Array.from(box.querySelectorAll("img")).find(
+    (img) => Number(img.getAttribute("width")) >= LEAD_WIDTH,
+  );
+  if (facts.length > 1 && first) {
+    const table = document.createElement("table");
+    table.append(...facts.slice(0, MAX_FACTS));
+    first.after(table);
+  }
+  if (picture) {
+    const cell = picture.closest("td, .images, div");
+    const caption =
+      cell?.querySelector(".infobox-caption, .legend") ??
+      (cell?.nextElementSibling?.matches(".legend") ? cell.nextElementSibling : null);
+    root.prepend(figure(document, picture, caption));
   }
 }
 

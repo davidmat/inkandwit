@@ -2,34 +2,38 @@
  * Reads RSS (0.9x, 1.0 and 2.0), Atom and JSON Feed (1.0 and 1.1) into one shape. Feeds in the wild
  * are often malformed: undeclared HTML entities, unescaped ampersands, unclosed tags, a byte-order
  * mark or blank lines before the declaration, dates in a dozen formats. The XML parser used here
- * (linkedom's, in XML mode) recovers from all of those, and each field is read on its own, so one
- * bad entry or field never loses the rest.
+ * (`xml.ts`) recovers from all of those, and each field is read on its own, so one bad entry or
+ * field never loses the rest.
  */
 
+import { enclosureKind } from "@library/schema/enclosures";
 import { decodeHTML } from "entities";
-import { DOMParser, parseHTML } from "linkedom";
 import type { ContentKind } from "../connector";
 import { SourceError } from "../connector";
-import { decodeLeftovers, htmlToText, oneLine, textToHtml, tidy } from "../text";
+import { SOURCE_FAILURES } from "../failures";
+import {
+  boundHtml,
+  decodeLeftovers,
+  HTML_CHARS,
+  htmlToText,
+  oneLine,
+  textToHtml,
+  tidy,
+  titleLine,
+} from "../text";
+import { parseDate } from "./dates";
 import { classify } from "./kind";
+import { pageLinks } from "./links";
+import {
+  childElements,
+  elementsNamed,
+  elementText,
+  type FeedElement,
+  innerHtml,
+  readXml,
+} from "./xml";
 
-/**
- * The parts of linkedom's DOM read here. Declared locally because the API Worker compiles
- * without the DOM library.
- */
-export interface XmlElement {
-  tagName: string;
-  textContent: string | null;
-  innerHTML: string;
-  children: Iterable<XmlElement>;
-  getAttribute(name: string): string | null;
-  querySelectorAll(selector: string): Iterable<XmlElement>;
-}
-
-export interface XmlDocument {
-  getElementsByTagName(tag: string): ArrayLike<XmlElement>;
-  querySelectorAll(selector: string): Iterable<XmlElement>;
-}
+export { parseDate } from "./dates";
 
 export type FeedFormat = "rss" | "rdf" | "atom" | "json";
 
@@ -39,6 +43,10 @@ export interface Enclosure {
   type: string | null;
   /** Bytes, when the feed gives a positive number. */
   length: number | null;
+  /** How long an episode plays, in seconds, when the feed says. */
+  duration?: number;
+  /** The address of an episode's finished transcript, when the feed names one. */
+  transcript?: string;
 }
 
 /** One entry as the feed gives it, before mapping. `summary` and `content` are plain text. */
@@ -46,6 +54,11 @@ export interface FeedItem {
   /** The guid, Atom id or JSON Feed id. */
   id: string | null;
   url: string | null;
+  /**
+   * Where the entry is when it has no `url` of its own: an id that is a web address, the first
+   * file it attaches, or the feed's site.
+   */
+  elsewhere: string | null;
   title: string | null;
   author: string | null;
   published: number | null;
@@ -81,16 +94,11 @@ export interface Feed {
 /** A web page instead of a feed, and the feeds it names. */
 export interface FeedPage {
   format: "html";
+  title: string | null;
+  /** The site's own feeds, and apart from them those of its comments. */
   feeds: string[];
+  comments: string[];
 }
-
-const FEED_LINK_TYPES = new Set([
-  "application/rss+xml",
-  "application/atom+xml",
-  "application/feed+json",
-  "application/rdf+xml",
-  "application/json",
-]);
 
 /** Parses a feed; `address` is where it came from, for relative links. */
 export function parseFeed(body: string, address: string): Feed | FeedPage {
@@ -107,9 +115,12 @@ function readFeed(body: string, address: string): Feed | FeedPage {
   const text = body.replace(/^﻿/, "").trimStart();
   if (text.startsWith("{")) return parseJsonFeed(text, address);
   const start = text.indexOf("<");
-  if (start < 0) throw new SourceError("the address did not return a feed");
+  if (start < 0) throw new SourceError(SOURCE_FAILURES.page);
   const markup = text.slice(start);
-  if (isWebPage(markup)) return { format: "html", feeds: feedLinks(markup, address) };
+  if (isWebPage(markup)) {
+    const { title, feeds, comments } = pageLinks(markup, address);
+    return { format: "html", title, feeds, comments };
+  }
   return parseXmlFeed(markup, address);
 }
 
@@ -120,21 +131,18 @@ export function isWebPage(body: string): boolean {
 }
 
 function parseXmlFeed(markup: string, address: string): Feed {
-  const doc = new DOMParser().parseFromString(markup, "text/xml") as unknown as XmlDocument;
-  const root =
-    first(doc, "rss") ?? first(doc, "rdf:RDF") ?? first(doc, "feed") ?? first(doc, "atom:feed");
-  if (!root) throw new SourceError("the address did not return a feed");
-  const tag = name(root);
-  if (tag === "feed") return parseAtom(root, address);
+  const root = rootOf(readXml(markup));
+  if (!root) throw new SourceError(SOURCE_FAILURES.page);
+  if (root.name === "feed") return parseAtom(root, address);
   const channel = child(root, "channel") ?? root;
   const siteUrl = rssLink(channel, address);
   const base = siteUrl ?? address;
   // Items anywhere under the root: RSS 1.0 puts them next to the channel, and an unclosed
   // <item> makes the next one its child.
-  const items = descendants(root, "item");
+  const items = elementsNamed(root, "item");
   const image = child(channel, "image") ?? child(root, "image");
   return {
-    format: tag === "rdf:rdf" ? "rdf" : "rss",
+    format: root.name === "rss" ? "rss" : "rdf",
     title: oneLine(text(child(channel, "title"))),
     siteUrl,
     icon:
@@ -144,63 +152,111 @@ function parseXmlFeed(markup: string, address: string): Feed {
   };
 }
 
-function rssItem(item: XmlElement, base: string): FeedItem {
+const ROOTS = new Set(["rss", "rdf:rdf", "rdf", "feed"]);
+
+/** The feed's own element: the first that is one, however much was written before it. */
+function rootOf(top: FeedElement): FeedElement | null {
+  const ahead = [top];
+  for (let next = ahead.pop(); next; next = ahead.pop()) {
+    if (ROOTS.has(next.name)) return next;
+    ahead.push(...childElements(next).reverse());
+  }
+  return null;
+}
+
+function rssItem(item: FeedElement, base: string): FeedItem {
   const guid = child(item, "guid");
   const guidText = text(guid)?.trim() || null;
-  const permalink = guid?.getAttribute("isPermaLink")?.toLowerCase() !== "false";
+  const permalink = attr(guid, "isPermaLink")?.toLowerCase() !== "false";
   const url =
     rssLink(item, base) ??
     (permalink ? webAddress(guidText, base) : null) ??
     absolute(attr(item, "rdf:about"), base);
-  const description = text(child(item, "description"));
-  const encoded = text(child(item, "content:encoded"));
+  const describedAs = text(child(item, "description"));
+  const encodedAs = text(child(item, "content:encoded"));
+  const description = bounded(describedAs);
+  const encoded = bounded(encodedAs);
   const media = mediaOf(item, base);
   const summary = description
     ? htmlToText(decodeLeftovers(description)) || null
     : (media.description ?? (oneLine(text(child(item, "itunes:summary"))) || null));
   const content = encoded ? htmlToText(decodeLeftovers(encoded)) || null : null;
   const contentBase = url ?? base;
-  const fullHtml = markup(encoded, contentBase);
+  const fullHtml = markup(wholeBlocks(encodedAs), contentBase);
   const html =
-    fullHtml ?? markup(description, contentBase) ?? (summary ? textToHtml(summary) : null);
-  const enclosures = [
+    fullHtml ??
+    markup(wholeBlocks(describedAs), contentBase) ??
+    (summary ? textToHtml(summary) : null);
+  const enclosures = unique([
     ...children(item, "enclosure").map((e) => enclosure(e, "url", base)),
     ...media.enclosures,
-  ];
+  ]);
+  episodeFacts(item, enclosures, base);
   return {
     id: guidText ?? attr(item, "rdf:about") ?? null,
     url,
-    title: oneLine(text(child(item, "title"))),
+    elsewhere: elsewhere(guidText, enclosures, base),
+    title: titleLine(text(child(item, "title"))),
     author:
       authors(children(item, "dc:creator").map(text)) ??
       authors(children(item, "author").map(text)) ??
       authors([text(child(item, "itunes:author"))]),
     published: parseDate(
-      text(child(item, "pubDate")) ??
+      text(child(item, "pubdate")) ??
         text(child(item, "dc:date")) ??
         text(child(item, "published")) ??
         text(child(item, "updated")),
     ),
-    updated: parseDate(
-      text(child(item, "atom:updated")) ??
-        text(child(item, "dcterms:modified")) ??
-        text(child(item, "updated")),
-    ),
+    updated: parseDate(text(child(item, "dcterms:modified")) ?? text(child(item, "updated"))),
     summary,
     content,
     html,
     fullContent: Boolean(fullHtml),
-    image: media.image ?? imageEnclosure(enclosures),
-    enclosures: unique(enclosures),
+    image:
+      media.image ??
+      imageEnclosure(enclosures) ??
+      absolute(attr(child(item, "itunes:image"), "href"), base),
+    enclosures,
     kind: "full",
   };
+}
+
+/** Where an entry without a link is: its id, its first file, or the site it is from. */
+function elsewhere(id: string | null, enclosures: Enclosure[], site: string): string | null {
+  return webAddress(id, site) ?? enclosures[0]?.url ?? absolute(site, site);
+}
+
+/** Transcripts that say when each thing was said come first. */
+const TRANSCRIPTS = [/vtt/i, /srt|subrip/i];
+
+/** What a podcast's feed says of its episode goes with the recording. */
+function episodeFacts(item: FeedElement, enclosures: Enclosure[], base: string): void {
+  const recording = enclosures.find((e) => /^(?:audio|video)$/.test(enclosureKind(e)));
+  if (!recording) return;
+  const seconds = duration(text(child(item, "itunes:duration")));
+  if (seconds) recording.duration = seconds;
+  const named = children(item, "podcast:transcript");
+  const timed = TRANSCRIPTS.map((format) =>
+    named.find((t) => format.test(attr(t, "type") ?? "") || format.test(attr(t, "url") ?? "")),
+  ).find((t) => t);
+  const transcript = absolute(attr(timed ?? null, "url"), base);
+  if (transcript) recording.transcript = transcript;
+}
+
+/** "3723", "62:03" or "1:02:03" in seconds. */
+function duration(value: string | null): number | null {
+  const parts = value?.trim().split(":") ?? [];
+  if (!parts.length || parts.length > 3 || !parts.every((p) => /^\d{1,6}(?:\.\d+)?$/.test(p)))
+    return null;
+  const seconds = Math.round(parts.reduce((sum, part) => sum * 60 + Number(part), 0));
+  return seconds > 0 && seconds < 7 * 24 * 3600 ? seconds : null;
 }
 
 /**
  * An RSS `<link>`: its text, or the `href` of an `<atom:link>` (which reads as `link` here) when
  * the feed has only that. A channel's `rel="self"` link is the feed, not the site.
  */
-function rssLink(element: XmlElement, base: string): string | null {
+function rssLink(element: FeedElement, base: string): string | null {
   const links = children(element, "link");
   const written = links.map((l) => text(l)?.trim()).find((t) => t);
   const href = links
@@ -222,14 +278,24 @@ function authors(values: (string | null)[]): string | null {
 function authorName(value: string | null): string | null {
   const author = oneLine(value);
   if (!author) return null;
-  const named = /^\S+@\S+\s+\((.+)\)$/.exec(author)?.[1];
-  if (named) return named.trim();
+  const space = author.indexOf(" ");
+  const rest = author.slice(space + 1);
+  if (space > 0 && isAddress(author.slice(0, space)) && /^\(.+\)$/.test(rest))
+    return rest.slice(1, -1).trim() || null;
   // "Name (address)", also inside a list of names, and addresses spelled "name at example.com".
   const unaddressed = author
-    .replace(/\s*[(<]\s*[^()<>\s]+(?:@|\s+at\s+)[^()<>\s]+\.[^()<>\s]+\s*[)>]/g, "")
-    .replace(/\s+,/g, ",")
+    .replace(/ ?[(<]([^()<>]*)[)>]/g, (whole, inner: string) =>
+      /\.[^.]/.test(inner) && isAddress(inner.trim().replace(" at ", "@")) ? "" : whole,
+    )
+    .replace(/ ,/g, ",")
     .trim();
-  return !unaddressed || /^\S+@\S+$/.test(unaddressed) ? null : unaddressed;
+  return !unaddressed || isAddress(unaddressed) ? null : unaddressed;
+}
+
+/** "name@example.com": one word with an "@" inside it. */
+function isAddress(value: string): boolean {
+  const at = value.indexOf("@");
+  return at > 0 && at < value.length - 1 && !/\s/.test(value);
 }
 
 interface Media {
@@ -239,14 +305,14 @@ interface Media {
 }
 
 /** Media RSS on an item, directly or in `media:group` (YouTube). */
-function mediaOf(item: XmlElement, base: string): Media {
+function mediaOf(item: FeedElement, base: string): Media {
   const scopes = [item, ...children(item, "media:group")];
   const all = (tag: string) => scopes.flatMap((scope) => children(scope, tag));
   const description = all("media:description")
     .map((d) => tidy(text(d) ?? ""))
     .find((d) => d);
   const contents = all("media:content").filter((c) => attr(c, "url"));
-  const isImage = (c: XmlElement) =>
+  const isImage = (c: FeedElement) =>
     attr(c, "medium") === "image" || (attr(c, "type") ?? "").startsWith("image/");
   const thumbnail = all("media:thumbnail")
     .map((t) => absolute(attr(t, "url"), base))
@@ -259,7 +325,7 @@ function mediaOf(item: XmlElement, base: string): Media {
   };
 }
 
-function enclosure(element: XmlElement, attribute: string, base: string): Enclosure {
+function enclosure(element: FeedElement, attribute: string, base: string): Enclosure {
   const length = Number(attr(element, "length") ?? attr(element, "fileSize"));
   return {
     url: absolute(attr(element, attribute), base) ?? "",
@@ -275,7 +341,7 @@ function unique(enclosures: Enclosure[]): Enclosure[] {
 }
 
 function imageEnclosure(enclosures: Enclosure[]): string | null {
-  return enclosures.find((e) => e.url && e.type?.startsWith("image/"))?.url ?? null;
+  return enclosures.find((e) => e.url && enclosureKind(e) === "image")?.url ?? null;
 }
 
 /**
@@ -286,7 +352,7 @@ function imageEnclosure(enclosures: Enclosure[]): string | null {
 function markup(value: string | null, base: string): string | null {
   if (!value?.trim()) return null;
   let html = value.trim();
-  if (!/<[a-z!/]/i.test(html) && /&lt;\/?[a-z][\s\S]*?&gt;/i.test(html)) html = decodeHTML(html);
+  if (isEscaped(html)) html = decodeHTML(html);
   // Text without a tag is plain text: its line breaks are its paragraphs.
   if (!/<[a-z!/]/i.test(html)) {
     const plain = tidy(decodeHTML(html));
@@ -294,6 +360,13 @@ function markup(value: string | null, base: string): string | null {
   }
   if (!htmlToText(html) && !/<(?:img|video|audio|iframe|picture)\b/i.test(html)) return null;
   return resolveAddresses(html, base);
+}
+
+/** Whether a text holds no tag but one written with entities (`&lt;p&gt;`). */
+function isEscaped(text: string): boolean {
+  if (/<[a-z!/]/i.test(text)) return false;
+  const open = text.search(/&lt;\/?[a-z]/i);
+  return open >= 0 && /&gt;/i.test(text.slice(open));
 }
 
 const ADDRESS_ATTRIBUTE = /(\s(?:href|src|poster|cite)\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi;
@@ -315,13 +388,14 @@ function resolveAddresses(html: string, base: string): string {
   );
 }
 
-function parseAtom(root: XmlElement, address: string): Feed {
+function parseAtom(root: FeedElement, address: string): Feed {
   const base = absolute(attr(root, "xml:base"), address) ?? address;
   const feedAuthor = atomAuthor(root);
+  const siteUrl = atomLink(root, base);
   return {
     format: "atom",
     title: oneLine(atomText(child(root, "title"))),
-    siteUrl: atomLink(root, base),
+    siteUrl,
     icon:
       absolute(text(child(root, "icon"))?.trim(), base) ??
       absolute(text(child(root, "logo"))?.trim(), base),
@@ -336,7 +410,7 @@ function parseAtom(root: XmlElement, address: string): Feed {
         contentElement && attr(contentElement, "src") ? null : atomText(contentElement);
       const summary = atomText(summaryElement) ?? media.description;
       // Addresses in content resolve against its own xml:base, then the entry's link.
-      const htmlBase = (element: XmlElement) =>
+      const htmlBase = (element: FeedElement) =>
         absolute(attr(element, "xml:base"), entryBase) ??
         (attr(entry, "xml:base") ? entryBase : (url ?? entryBase));
       const fullHtml =
@@ -347,30 +421,37 @@ function parseAtom(root: XmlElement, address: string): Feed {
         fullHtml ??
         (summaryElement ? atomHtml(summaryElement, htmlBase(summaryElement)) : null) ??
         (summary ? textToHtml(summary) : null);
-      const enclosures = [
+      const enclosures = unique([
         ...children(entry, "link")
           .filter((l) => attr(l, "rel") === "enclosure")
           .map((l) => enclosure(l, "href", entryBase)),
         ...media.enclosures,
-      ];
-      const updated = parseDate(text(child(entry, "updated")));
+      ]);
+      episodeFacts(entry, enclosures, entryBase);
+      // `modified` and `issued` are what Atom 0.3 called them.
+      const updated = parseDate(text(child(entry, "updated")) ?? text(child(entry, "modified")));
       return {
         id,
         url,
+        elsewhere: elsewhere(id, enclosures, siteUrl ?? entryBase),
         title: oneLine(atomText(child(entry, "title"))),
         author:
           atomAuthor(entry) ??
           authors(children(entry, "dc:creator").map(text)) ??
           authors([text(child(entry, "itunes:author"))]) ??
           feedAuthor,
-        published: parseDate(text(child(entry, "published"))) ?? updated,
+        published:
+          parseDate(text(child(entry, "published")) ?? text(child(entry, "issued"))) ?? updated,
         updated,
         summary,
         content,
         html,
         fullContent: Boolean(fullHtml),
-        image: media.image ?? imageEnclosure(enclosures),
-        enclosures: unique(enclosures),
+        image:
+          media.image ??
+          imageEnclosure(enclosures) ??
+          absolute(attr(child(entry, "itunes:image"), "href"), entryBase),
+        enclosures,
         kind: "full",
       };
     }),
@@ -378,40 +459,37 @@ function parseAtom(root: XmlElement, address: string): Feed {
 }
 
 /** An Atom text construct as HTML: `xhtml` is serialised without its wrapping `div`. */
-function atomHtml(element: XmlElement, base: string): string | null {
+function atomHtml(element: FeedElement, base: string): string | null {
   const type = attr(element, "type")?.toLowerCase() ?? "text";
   if (type === "xhtml") {
-    const kids = [...element.children];
-    const inner =
-      kids.length === 1 && kids[0] && name(kids[0]).replace(/^xhtml:/, "") === "div"
-        ? kids[0].innerHTML
-        : element.innerHTML;
-    return markup(inner.replace(/<(\/?)xhtml:/g, "<$1"), base);
+    const kids = childElements(element);
+    const only = kids.length === 1 && kids[0]?.name === "div" ? kids[0] : element;
+    return markup(wholeBlocks(innerHtml(only, HTML_CHARS + 1)), base);
   }
   if (type === "text" || type === "text/plain") {
-    const plain = tidy(decodeLeftovers(element.textContent ?? ""));
+    const plain = tidy(decodeLeftovers(text(element) ?? ""));
     return plain ? textToHtml(plain) : null;
   }
-  return markup(element.textContent, base);
+  return markup(wholeBlocks(text(element)), base);
 }
 
 /** An Atom text construct as plain text: `html` content is markup to strip, `xhtml` is elements. */
-function atomText(element: XmlElement | null): string | null {
+function atomText(element: FeedElement | null): string | null {
   if (!element) return null;
-  const type = element.getAttribute("type")?.toLowerCase() ?? "text";
+  const type = attr(element, "type")?.toLowerCase() ?? "text";
   const value =
     type === "xhtml" || type === "text" || type === "text/plain"
-      ? decodeLeftovers(element.textContent ?? "")
-      : htmlToText(decodeLeftovers(element.textContent ?? ""));
+      ? decodeLeftovers(text(element) ?? "")
+      : htmlToText(decodeLeftovers(bounded(text(element)) ?? ""));
   return tidy(value) || null;
 }
 
-function atomAuthor(element: XmlElement): string | null {
+function atomAuthor(element: FeedElement): string | null {
   return authors(children(element, "author").map((a) => text(child(a, "name"))));
 }
 
 /** The alternate (page) link of an Atom feed or entry. */
-function atomLink(element: XmlElement, base: string): string | null {
+function atomLink(element: FeedElement, base: string): string | null {
   const links = children(element, "link");
   const alternate =
     links.find((l) => (attr(l, "rel") ?? "alternate") === "alternate" && isHtml(l)) ??
@@ -419,7 +497,7 @@ function atomLink(element: XmlElement, base: string): string | null {
   return absolute(attr(alternate ?? null, "href"), base);
 }
 
-function isHtml(link: XmlElement): boolean {
+function isHtml(link: FeedElement): boolean {
   const type = attr(link, "type");
   return !type || type.includes("html");
 }
@@ -455,21 +533,22 @@ function parseJsonFeed(body: string, address: string): Feed {
   try {
     feed = JSON.parse(body);
   } catch {
-    throw new SourceError("the feed is not valid JSON");
+    throw new SourceError(SOURCE_FAILURES.damaged);
   }
   if (typeof feed !== "object" || feed === null || !Array.isArray(feed.items))
-    throw new SourceError("the address did not return a feed");
+    throw new SourceError(SOURCE_FAILURES.page);
   const feedAuthor = jsonAuthor(feed);
+  const siteUrl = absolute(str(feed.home_page_url), address);
   return {
     format: "json",
     title: oneLine(str(feed.title)),
-    siteUrl: absolute(str(feed.home_page_url), address),
+    siteUrl,
     icon: absolute(str(feed.favicon), address) ?? absolute(str(feed.icon), address),
     items: (feed.items as unknown[])
       .filter((item): item is JsonFeedItem => typeof item === "object" && item !== null)
       .map((item) => {
-        const html = str(item.content_html);
-        const plain = str(item.content_text);
+        const html = wholeBlocks(str(item.content_html));
+        const plain = bounded(str(item.content_text));
         const id =
           typeof item.id === "number" ? String(item.id) : (str(item.id)?.trim() ?? null) || null;
         const url = absolute(str(item.url), address) ?? absolute(str(item.external_url), address);
@@ -486,16 +565,22 @@ function parseJsonFeed(body: string, address: string): Feed {
           .filter((a): a is Record<string, unknown> => typeof a === "object" && a !== null)
           .map((a) => {
             const length = Number(a.size_in_bytes);
+            const seconds = duration(
+              typeof a.duration_in_seconds === "number" ? String(a.duration_in_seconds) : null,
+            );
             return {
               url: absolute(str(a.url), address) ?? "",
               type: str(a.mime_type)?.trim().toLowerCase() || null,
               length: Number.isFinite(length) && length > 0 ? length : null,
+              ...(seconds ? { duration: seconds } : {}),
             };
           });
+        const files = unique(enclosures);
         const updated = parseDate(str(item.date_modified));
         return {
           id,
           url,
+          elsewhere: elsewhere(id, files, siteUrl ?? address),
           title: oneLine(str(item.title)),
           author: jsonAuthor(item) ?? feedAuthor,
           published: parseDate(str(item.date_published)) ?? updated,
@@ -507,8 +592,8 @@ function parseJsonFeed(body: string, address: string): Feed {
           image:
             absolute(str(item.image), address) ??
             absolute(str(item.banner_image), address) ??
-            imageEnclosure(enclosures),
-          enclosures: unique(enclosures),
+            imageEnclosure(files),
+          enclosures: files,
           kind: "full" as const,
         };
       }),
@@ -519,64 +604,6 @@ function jsonAuthor(value: { author?: { name?: unknown }; authors?: { name?: unk
   const authors = Array.isArray(value.authors) ? value.authors : [];
   const names = authors.map((a) => oneLine(str(a?.name))).filter((n): n is string => n !== null);
   return names.length ? names.join(", ") : oneLine(str(value.author?.name));
-}
-
-/** The feeds a web page names in `<link rel="alternate">`, most specific type first. */
-function feedLinks(markup: string, address: string): string[] {
-  return namedFeeds(pageDocument(markup), address);
-}
-
-/** A web page's document. */
-export function pageDocument(markup: string): XmlDocument {
-  return (parseHTML(markup) as unknown as { document: XmlDocument }).document;
-}
-
-/** The feeds a page's document names. */
-export function namedFeeds(document: XmlDocument, address: string): string[] {
-  const found: string[] = [];
-  for (const link of document.querySelectorAll("link[rel][href]")) {
-    const rel = (link.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
-    const type = (link.getAttribute("type") ?? "").toLowerCase().split(";")[0]?.trim() ?? "";
-    if (!rel.includes("alternate") || !FEED_LINK_TYPES.has(type)) continue;
-    const url = absolute(link.getAttribute("href"), address);
-    if (url && !found.includes(url)) found.push(url);
-  }
-  return found;
-}
-
-/** Day and month names a date may carry in other languages or abbreviations. */
-const MONTHS: Record<string, string> = {
-  sept: "Sep",
-  june: "Jun",
-  july: "Jul",
-};
-
-/**
- * Dates as feeds write them: RFC 822 (with or without a weekday, two-digit years, zone names),
- * ISO 8601 (with or without a zone or seconds), and a few common slips. Null when unreadable.
- */
-export function parseDate(value: string | null | undefined): number | null {
-  if (!value) return null;
-  let date = value.trim().replace(/\s+/g, " ");
-  if (!date) return null;
-  // ISO 8601 without a zone is read as UTC, not local time.
-  if (/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?$/.test(date))
-    date = date.length === 10 ? `${date}T00:00:00Z` : `${date.replace(" ", "T")}Z`;
-  else {
-    date = date
-      .replace(/^[A-Za-z]+,\s*/, "") // the weekday, in any language or spelling
-      .replace(/\b(Sept|June|July)\b/gi, (m) => MONTHS[m.toLowerCase()] ?? m)
-      .replace(/\bUT\b/, "GMT")
-      .replace(/^(\d{1,2} [A-Za-z]{3} )(\d{2})( )/, (_m, a: string, y: string, b: string) => {
-        const year = Number(y);
-        return `${a}${year < 50 ? 2000 + year : 1900 + year}${b}`;
-      });
-  }
-  const parsed = Date.parse(date);
-  if (Number.isNaN(parsed)) return null;
-  // Years before the web, or far in the future, are mistakes.
-  const year = new Date(parsed).getUTCFullYear();
-  return year < 1990 || year > 2200 ? null : parsed;
 }
 
 function absolute(value: string | null | undefined, base: string): string | null {
@@ -595,41 +622,41 @@ function webAddress(value: string | null, base: string): string | null {
   return value && /^https?:\/\//i.test(value) ? absolute(value, base) : null;
 }
 
-function name(element: XmlElement): string {
-  const tag = element.tagName.toLowerCase();
-  return tag.startsWith("atom:") ? tag.slice(5) : tag;
+function children(element: FeedElement | null, tag: string): FeedElement[] {
+  return element ? childElements(element).filter((c) => c.name === tag) : [];
 }
 
-function children(element: XmlElement | null, tag: string): XmlElement[] {
-  if (!element) return [];
-  const wanted = tag.toLowerCase();
-  return [...element.children].filter((c) => name(c) === wanted);
+function child(element: FeedElement | null, tag: string): FeedElement | null {
+  return (
+    (element?.content.find((c) => typeof c !== "string" && c.name === tag) as
+      | FeedElement
+      | undefined) ?? null
+  );
 }
 
-function descendants(element: XmlElement, tag: string): XmlElement[] {
-  const wanted = tag.toLowerCase();
-  return [...element.querySelectorAll("*")].filter((c) => name(c) === wanted);
+function text(element: FeedElement | null): string | null {
+  return element ? elementText(element) : null;
 }
 
-function child(element: XmlElement | null, tag: string): XmlElement | null {
-  return children(element, tag)[0] ?? null;
-}
-
-function first(doc: XmlDocument, tag: string): XmlElement | null {
-  return doc.getElementsByTagName(tag)[0] ?? null;
-}
-
-function text(element: XmlElement | null): string | null {
-  return element ? (element.textContent ?? null) : null;
+/** An entry's words, cut to what is read of one before any of it is. */
+function bounded(value: string | null): string | null {
+  return value && value.length > HTML_CHARS
+    ? (boundHtml(value) ?? value.slice(0, HTML_CHARS))
+    : value;
 }
 
 /**
- * An attribute's value with its entities decoded: the XML parser used here leaves `&amp;` in
- * attribute values as written.
+ * An entry's markup, cut after a whole block; null when it is too long and no block ends in it.
+ * Markup written with entities is decoded first, or no block would be seen to end.
  */
-function attr(element: XmlElement | null, attribute: string): string | null {
-  const value = element?.getAttribute(attribute);
-  return value == null ? null : decodeHTML(value);
+function wholeBlocks(value: string | null): string | null {
+  if (!value || value.length <= HTML_CHARS) return value;
+  return boundHtml(isEscaped(value) ? decodeHTML(value) : value);
+}
+
+function attr(element: FeedElement | null, attribute: string): string | null {
+  const value = element?.attributes[attribute];
+  return value == null ? null : decodeLeftovers(value);
 }
 
 function str(value: unknown): string | null {

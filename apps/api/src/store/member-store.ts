@@ -1,18 +1,41 @@
 import { DurableObject } from "cloudflare:workers";
 import type { JobName } from "@library/schema";
+import { logEvent } from "@library/schema/logs";
 import { memberSchedule } from "../agent/schedule";
 import { SETTLE_MS } from "../encyclopedia/pending";
 import { type GroupTold, tellGroup } from "../groups";
+import { removeAllPassages } from "../passages";
 import { storeMeasures, type Told, tellStatistics, untellStatistics } from "../statistics";
 import { deleteVectors, VECTOR_KINDS } from "../vectors";
 import { type Bound, storeDatabase } from "./database";
 import { PLACE } from "./places";
-import { schemaOf, standInFor, upToDate } from "./schema";
+import { StoreBehind, schemaOf, standInFor, upToDate } from "./schema";
 import { addRows, type Sum } from "./sums";
 import { memberUpkeep, TICK_MS } from "./upkeep";
 
 /** The longest a store waits between looks that fail, before it stops looking by itself. */
 const GIVE_UP_MS = 24 * 3600_000;
+/** The longest a store waits to look again while its library's rows still leave the database. */
+const LEAVING_MS = 3600_000;
+
+/** What a member reads while their store cannot bring its tables up to date. */
+export const STORE_BEHIND =
+  "Your library cannot be opened just now. Nothing in it is lost, and it is tried again by itself.";
+
+/**
+ * Says in the log that a part of a store's own work failed, so that the keeper can count it: an
+ * error caught under an alarm is otherwise seen by nobody (#815). `part` is a name of the
+ * program's own, and so is a migration's file; whose store it is, is not said.
+ */
+export function storeFailed(part: string, error: unknown, migration?: string): void {
+  console.error("A store's own work failed", part, error);
+  logEvent({
+    message: `A store's own work failed (${part})`,
+    "event.name": "store.failed",
+    part,
+    ...(migration ? { migration } : {}),
+  });
+}
 
 /** The header in which the door names the member a request is for. Only the door writes it. */
 export const MEMBER_HEADER = "Library-Member";
@@ -50,8 +73,8 @@ export function useStoreBindings(bindings: (() => Partial<Env>) | null): void {
  * expect the database. A statement there that reaches a table of the register is refused
  * (`storeDatabase`'s `only`), so a route answers from a store only once it reads nothing else.
  *
- * Nothing makes a member's library live here yet: `users.store` is `shared` for everybody until
- * the mover (#560).
+ * A new member's library lives here from the start (decision 1165), and one that began in the
+ * database comes here by the mover (`moves.ts`): `users.store` in the register says which.
  */
 /** Where a store that is being emptied notes how far it got with its library's vectors. */
 const FORGETTING = "forgetting";
@@ -69,6 +92,13 @@ const HOLDS = "holds";
 const SUM_ROWS = 200;
 const SUM_PAGES = 5;
 
+/** A store that gave up looking: it sleeps until its member or new material comes. */
+const fellAsleep = () =>
+  logEvent({
+    message: "A store stopped looking at its scheduled work",
+    "event.name": "store.asleep",
+  });
+
 export class MemberStore extends DurableObject<Env> {
   private awake = false;
 
@@ -82,6 +112,22 @@ export class MemberStore extends DurableObject<Env> {
     if (this.awake) return;
     upToDate(this.ctx.storage);
     this.awake = true;
+  }
+
+  /**
+   * The same where a refusal is an answer and no error: false when the store holds rows that a
+   * migration does not fit. It is then as it was before, and says so in the log with the
+   * migration's file name.
+   */
+  private wakes(): boolean {
+    try {
+      this.wake();
+      return true;
+    } catch (error) {
+      if (!(error instanceof StoreBehind)) throw error;
+      storeFailed("schema", error.cause, error.migration);
+      return false;
+    }
   }
 
   /**
@@ -192,30 +238,55 @@ export class MemberStore extends DurableObject<Env> {
       if (!(await this.lives(member, true))) {
         // Woken while its move was ending (the mover wakes it just before it marks the move
         // done): it looks again shortly, or it would sleep until its member next came.
-        if (await this.lives(member)) await this.ctx.storage.setAlarm(at + 60_000);
+        // Soon at first and then less often: a move whose last steps keep failing must not wake
+        // its store every minute for days (#816).
+        if (await this.lives(member)) {
+          const looks = (await this.ctx.storage.get<number>("leaving")) ?? 0;
+          await this.ctx.storage.put("leaving", looks + 1);
+          await this.ctx.storage.setAlarm(at + Math.min(60_000 * 2 ** looks, LEAVING_MS));
+        }
         return;
       }
+      await this.ctx.storage.delete("leaving");
     } catch (error) {
       // The register did not answer: the look is tried again as one that failed is.
-      console.error("A store could not ask where its library lives", error);
+      storeFailed("register", error);
       next = await this.afterFailure(at);
       if (next !== null) await this.ctx.storage.setAlarm(next);
+      else fellAsleep();
       return;
     }
-    this.wake();
-    standInFor(this.ctx.storage, member);
-    try {
-      const env = this.memberEnv(member);
-      const look = await memberSchedule(env, member, at);
-      const runs = look.stuck === null ? look.next : await this.whileStuck(at, look.stuck);
-      if (look.stuck === null) await this.ctx.storage.delete("stuck");
-      const upkeep = await memberUpkeep(env, member, at);
-      next = runs === null ? upkeep : upkeep === null ? runs : Math.min(runs, upkeep);
-      await this.ctx.storage.delete("failed");
-    } catch (error) {
-      console.error("A store's scheduled work failed", error);
-      next = await this.afterFailure(at);
+    if (!this.wakes()) {
+      // Only other code mends this, and nobody has to come for it: the store goes on looking,
+      // once a day at the least.
+      await this.ctx.storage.setAlarm((await this.afterFailure(at)) ?? at + GIVE_UP_MS);
+      return;
     }
+    standInFor(this.ctx.storage, member);
+    const env = this.memberEnv(member);
+    // Each by itself: a schedule that failed keeps no feed unread and nothing past its period.
+    let failed = false;
+    let runs: number | null = null;
+    let upkeep: number | null = null;
+    try {
+      const look = await memberSchedule(env, member, at);
+      runs = look.stuck === null ? look.next : await this.whileStuck(at, look.stuck);
+      if (look.stuck === null) await this.ctx.storage.delete("stuck");
+    } catch (error) {
+      storeFailed("schedule", error);
+      failed = true;
+    }
+    try {
+      upkeep = await memberUpkeep(env, member, at, undefined, storeFailed);
+    } catch (error) {
+      storeFailed("housekeeping", error);
+      failed = true;
+    }
+    const again = failed ? await this.afterFailure(at) : null;
+    if (!failed) await this.ctx.storage.delete("failed");
+    const times = [runs, upkeep, again].filter((time): time is number => time !== null);
+    next = times.length ? Math.min(...times) : null;
+    if (failed && next === null) fellAsleep();
     await this.tell(member, at);
     this.marked = false;
     // A request or a mark that came while this ran set an alarm of its own: the sooner one holds.
@@ -242,7 +313,7 @@ export class MemberStore extends DurableObject<Env> {
       );
       await this.ctx.storage.put(TOLD, next);
     } catch (error) {
-      console.error("A store could not tell its statistics", error);
+      storeFailed("statistics", error);
     }
     try {
       const told = await this.ctx.storage.get<GroupTold>(GROUP_TOLD);
@@ -251,7 +322,7 @@ export class MemberStore extends DurableObject<Env> {
         await tellGroup(this.memberEnv(member).DB, member, told, at),
       );
     } catch (error) {
-      console.error("A store could not tell who comes back", error);
+      storeFailed("groups", error);
     }
   }
 
@@ -259,7 +330,13 @@ export class MemberStore extends DurableObject<Env> {
     const member = request.headers.get(MEMBER_HEADER);
     if (!member || !(await this.isOf(member)))
       return Response.json({ error: "not this member's store" }, { status: 403 });
-    this.wake();
+    if (!this.wakes()) {
+      await this.arm();
+      return Response.json(
+        { error: STORE_BEHIND },
+        { status: 503, headers: { "Retry-After": "3600" } },
+      );
+    }
     standInFor(this.ctx.storage, member);
     if (!library) return Response.json({ error: "the library is not ready" }, { status: 503 });
     const response = await library(request, this.memberEnv(member), {
@@ -287,7 +364,7 @@ export class MemberStore extends DurableObject<Env> {
     // and an object that threw would be taken for one that broke.
     try {
       if (!(await this.isOf(member))) return { failed: "D1_ERROR: not this member's store" };
-      this.wake();
+      if (!this.wakes()) return { failed: "D1_ERROR: the store is not up to date" };
       standInFor(this.ctx.storage, member);
       const db = this.database();
       const prepared = asked.map(({ sql, values }) => db.prepare(sql).bind(...values));
@@ -425,21 +502,20 @@ export class MemberStore extends DurableObject<Env> {
    * or when the look failed.
    */
   async lookNow(member: string, job: JobName): Promise<boolean> {
-    if (!(await this.isOf(member))) return false;
-    this.wake();
+    if (!(await this.isOf(member)) || !this.wakes()) return false;
     standInFor(this.ctx.storage, member);
     const at = Date.now();
     try {
       const env = this.memberEnv(member);
       const look = await memberSchedule(env, member, at, undefined, job);
-      const upkeep = await memberUpkeep(env, member, at, job);
+      const upkeep = await memberUpkeep(env, member, at, job, storeFailed);
       const next =
         look.next === null ? upkeep : upkeep === null ? look.next : Math.min(look.next, upkeep);
       const set = await this.ctx.storage.getAlarm();
       if (next !== null && (set === null || next < set)) await this.ctx.storage.setAlarm(next);
       return true;
     } catch (error) {
-      console.error('A store\'s look for "Run now" failed', job, error);
+      storeFailed("run-now", error);
       return false;
     }
   }
@@ -480,7 +556,9 @@ export class MemberStore extends DurableObject<Env> {
     // A store no library ever lived in has no tables, and is not given any to look through.
     if (sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'items'").toArray().length === 0)
       return true;
-    const vectors = this.memberEnv(member).VECTORS;
+    const { DB, VECTORS: vectors } = this.memberEnv(member);
+    // First the passages of its texts, whose number is in the items.
+    if (!(await removeAllPassages(DB, vectors, member, FORGET_CALLS)).done) return false;
     const tables = Object.entries(VECTOR_KINDS);
     let { table, after } = (await this.ctx.storage.get<{ table: number; after: string }>(
       FORGETTING,

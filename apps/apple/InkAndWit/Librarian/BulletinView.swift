@@ -57,6 +57,7 @@ private struct Board: View {
             // A card that is done folds, and those under it move up.
             .animation(.snappy, value: model.cards?.map(\.state))
         }
+        .readableRows()
         .onPaper()
         .overlay { state }
         .refreshable { await model.load() }

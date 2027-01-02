@@ -9,6 +9,7 @@
  * does, so the next page never carries the last one's title.
  */
 import { useEffect } from "react";
+import { announcePlace } from "./announce";
 
 /**
  * The app's name. `main.tsx` gives the environment's name at the start (`nameApp`), as the
@@ -59,8 +60,46 @@ let place: string | null = null;
 /** The names pages have given, the latest last: one at a time in practice. */
 const names: { name: string }[] = [];
 
+const named = () => names[names.length - 1]?.name ?? null;
+
 function show() {
-  document.title = titleFor(names[names.length - 1]?.name ?? null, place);
+  document.title = titleFor(named(), place);
+  if (arriving === "named") said();
+}
+
+/**
+ * A move to another screen says where it led, once (#861): the title without the app's name. The
+ * place is known at once and is said after a moment, so that a thing that is there by then is
+ * said with it; one that is named later is said when it comes, unless the member has moved on.
+ */
+let arriving: "drawn" | "named" | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+const SAY_MS = 250;
+/** How long a page may take to name its thing; a name that changes later was typed. */
+const NAME_MS = 8000;
+
+function said() {
+  const name = named();
+  const where = [name, place].filter(Boolean).join(" · ");
+  if (arriving === "named" && !name) return;
+  if (where) announcePlace(where);
+  clearTimeout(timer);
+  arriving = name ? null : "named";
+  if (!name) timer = setTimeout(placeKept, NAME_MS);
+}
+
+/** Another screen is drawn: its name is said. */
+export function sayPlace() {
+  clearTimeout(timer);
+  arriving = "drawn";
+  timer = setTimeout(said, SAY_MS);
+}
+
+/** The screen stays: what a tab or a filter of it is called is not said. */
+export function placeKept() {
+  if (arriving === "drawn") return;
+  clearTimeout(timer);
+  arriving = null;
 }
 
 /** The shell's part: the place, from the address. */

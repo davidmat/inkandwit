@@ -14,7 +14,10 @@ A guide to the two ways a page gets into the library, and which one to use for w
 |---|---|---|
 | Articles and blog posts on the open web | Whole | Whole |
 | Documentation, Wikipedia, MDN, Stack Overflow, Hacker News, arXiv | Whole (each has its own reader) | Whole |
-| PDF and EPUB addresses, uploaded files | Whole | Not needed: on a PDF the extension hands the address to the server |
+| PDF and EPUB files, uploaded or behind a link, whatever the address looks like (`arxiv.org/pdf/1706.03762`) | Whole | Not needed: on a PDF the extension hands the address to the server |
+| Text and Markdown files | Whole, as an article | Not needed |
+| Pictures, Word files, data (JSON) and feeds | Refused, with a note saying what the address is | Not needed: save a picture from the page it is on |
+| Pages that are not there any more | Refused, with a note saying so | Only if your browser can still open it |
 | YouTube videos | Whole: title, channel, description and transcript | Whole |
 | Podcasts and audio files | Whole, with a transcript | Not needed |
 | GitHub repositories | Whole | Whole |
