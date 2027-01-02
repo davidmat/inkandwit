@@ -172,6 +172,9 @@ final class PadTests: XCTestCase {
         let app = open(["-place", "reference"])
         XCTAssert(app.cells.firstMatch.waitForExistence(timeout: 60))
         let count = app.cells.count
+        // In a test the first key with Command after a launch can come without it (docs/apple-app.md):
+        // this one leads where the app is already.
+        app.typeKey("2", modifierFlags: .command)
         app.cells.firstMatch.tap()
         XCTAssert(isOpen(app))
         // The next text of the list, which the list then marks.

@@ -22,6 +22,9 @@ enum Key: String, CaseIterable, Identifiable {
     static let views: [Key] = [.view1, .view2, .view3, .view4]
     static let list: [Key] = [.refresh, .select, .order, .sources, .readAll, .older, .newer]
 
+    /// Whether it goes on while it is held. What is done once, or goes back and forth, does not.
+    var goesOn: Bool { [.next, .previous, .larger, .smaller].contains(self) }
+
     /// Its name in the menu, in the capitals menus have, while no screen has one of its own for it.
     var words: String {
         switch self {
@@ -121,10 +124,13 @@ final class Keys {
     }
 
     private var screens: [(id: UUID, acts: [Key: Act])] = []
+    /// The system presses a key again after half a second when it is held, and does not say so.
+    @ObservationIgnored private var last: (key: Key, at: TimeInterval)?
+    private static let held: TimeInterval = 0.6
 
     subscript(key: Key) -> Act? { screens.last { $0.acts[key] != nil }?.acts[key] }
 
-    fileprivate func take(_ acts: [Key: Act], from screen: UUID) {
+    func take(_ acts: [Key: Act], from screen: UUID) {
         if let at = screens.firstIndex(where: { $0.id == screen }) {
             screens[at].acts = acts
         } else {
@@ -135,7 +141,10 @@ final class Keys {
     fileprivate func letGo(of screen: UUID) { screens.removeAll { $0.id == screen } }
 
     /// Does it, unless something lies over the screen that it is about.
-    func press(_ key: Key) {
+    func press(_ key: Key, at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        let isHeld = last.map { $0.key == key && now - $0.at < Self.held } ?? false
+        last = (key, now)
+        if isHeld, !key.goesOn { return }
         guard let act = self[key], act.isOn, act.closes || !Self.isCovered else { return }
         act.go()
     }
