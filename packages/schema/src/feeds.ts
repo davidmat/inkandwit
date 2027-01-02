@@ -140,4 +140,6 @@ export interface FeedsApi {
   /** Reads the page now, whatever its schedule says. */
   run(id: string): Promise<ManagedFeed | null>;
   remove(id: string): Promise<boolean>;
+  /** The bytes of this Worker's database, for the portal's Capacity. */
+  size(): Promise<number>;
 }

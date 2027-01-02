@@ -259,11 +259,12 @@ export const STAT_UPKEEP = {
 /**
  * How far the app is from the limits of what it runs on (docs/scaling.md, decision 991): figures
  * that are measured, not counted from rows, and written as they are measured. Each is one number
- * for everyone together: the size of the database's file, the vectors in the one index, and the
+ * for everyone together: the size of the database's file and of the feeds Worker's, the vectors in the one index, and the
  * messages that wait in the queue (as last measured, and the most a measurement of the day found).
  */
 export const STAT_CAPACITY = {
   database: "capacity.database.bytes",
+  feeds: "capacity.feeds.bytes",
   vectors: "capacity.vectors",
   backlog: "capacity.queue.backlog",
   backlogPeak: "capacity.queue.peak",

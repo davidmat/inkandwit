@@ -28,6 +28,7 @@ describe("the feeds contract", () => {
       "setPaused",
       "run",
       "remove",
+      "size",
     ]);
     expect(contract.replace(METHOD, "").trim()).toBe("");
   });

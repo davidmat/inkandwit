@@ -115,12 +115,14 @@ export async function memberUpkeep(
   // Items saved before the Encyclopedia existed, a batch a look.
   if (seen) await part("backfill", () => backfillPending(library, at));
 
-  // The stages `stagesAgain` takes, and no other: one it leaves (its item is in Deleted, its page
-  // waits for rendering) has a time that stays in the past, and would wake the store for good.
+  // The stages `stalledStages` and `stagesAgain` take, and no other: one they leave (its item is in
+  // Deleted, its page waits for rendering) has a time that stays in the past, and would wake the store for good.
   const waits = await library
     .prepare(
       `SELECT
-         (SELECT 1 FROM jobs WHERE user_id = ?1 AND status IN ('queued', 'running') LIMIT 1) AS working,
+         (SELECT 1 FROM jobs j
+            JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
+            WHERE j.user_id = ?1 AND j.status IN ('queued', 'running') LIMIT 1) AS working,
          (SELECT MIN(j.again_at) FROM jobs j
             JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
             WHERE j.user_id = ?1 AND j.again_at IS NOT NULL AND j.status = 'failed'

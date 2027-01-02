@@ -14,7 +14,7 @@ import { Library } from "../library";
 import { removePassages } from "../passages";
 import { unindexStatement } from "../search";
 import { deleteVectors } from "../vectors";
-import type { XApi } from "./x-api";
+import { X_FILE_TIMEOUT_MS, type XApi } from "./x-api";
 import { noteEdits } from "./x-edits";
 
 /**
@@ -141,6 +141,7 @@ export async function runXCompliance(
       method: "PUT",
       headers: { "Content-Type": "text/plain", ...api.fileHeaders(created.upload_url) },
       body: `${[...ids].join("\n")}\n`,
+      signal: AbortSignal.timeout(X_FILE_TIMEOUT_MS),
     });
     if (!upload.ok) failure = `X's compliance upload answered ${upload.status}`;
   } catch (error) {
@@ -194,6 +195,7 @@ async function collect(
     new Transient(`X's compliance download failed: ${(error as Error).message}`);
   const download = await fetchImpl(job.download_url, {
     headers: api.fileHeaders(job.download_url),
+    signal: AbortSignal.timeout(X_FILE_TIMEOUT_MS),
   }).catch((error) => {
     throw unreachable(error);
   });

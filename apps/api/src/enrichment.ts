@@ -149,8 +149,20 @@ export async function enrichItem(
 ): Promise<void> {
   const userId = library.userId;
   const item = await library.getItem(itemId);
-  // Marked "do not process" after the enrich message was queued: nothing goes to a model (#244).
-  if (!item || item.doNotProcess) return;
+  if (!item) return;
+  // Marked "do not process" after the enrich message was queued: nothing goes to a model (#244),
+  // and the stage is over, or the sweep would take its job for a run that died (decision 1513).
+  if (item.doNotProcess) {
+    const at = now();
+    await db.batch([
+      // One that has its summary keeps it, and keeps saying so.
+      ...(item.enrichment === "pending"
+        ? library.itemUpdate(itemId, { enrichment: "skipped" }, at)
+        : []),
+      library.jobDone(itemId, "enrich", at),
+    ]);
+    return;
+  }
   const input = await enrichInput(db, library, item);
 
   // A new save's summary is essential enrichment: past the allowance it is still written, while

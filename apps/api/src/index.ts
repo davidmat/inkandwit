@@ -106,7 +106,7 @@ import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
 import { Activities } from "./activity";
 import { adminSignIn } from "./admin-service";
-import { keepDeadLetters } from "./again";
+import { keepDeadLetters, sendOrKeep } from "./again";
 import { expireAnswers } from "./agent/answering";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
@@ -2209,9 +2209,7 @@ async function queueChecks(env: Env, userId: string, sourceIds: string[]): Promi
 
 /** Asks the pipeline to (re)embed a note for meaning-based search, or drop it when removed. */
 async function indexNoteLater(env: Env, userId: string, noteId: string): Promise<void> {
-  await env.INGEST.send({ stage: "index", userId, noteId } satisfies PipelineMessage).catch(
-    () => {},
-  );
+  await sendOrKeep(env, { stage: "index", userId, noteId });
 }
 
 export default {
