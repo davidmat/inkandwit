@@ -186,8 +186,10 @@ export function useMenuKeys(
         event.preventDefault();
       }
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    // Ahead of everybody: a menu's Escape closes the menu alone, and not the details it opened in,
+    // which listen on the document too.
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [open, items, button]);
 }
 

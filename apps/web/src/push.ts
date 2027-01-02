@@ -85,9 +85,15 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
   return (await found?.pushManager.getSubscription()) ?? null;
 }
 
+/** Whether this browser refuses the app's notifications, so that no page can ask again. */
+export const pushBlocked = (): boolean =>
+  (globalThis as { Notification?: { permission?: string } }).Notification?.permission === "denied";
+
 export type TurnOn =
   | { state: "on"; device: PushDevice }
   | { state: "denied" }
+  /** The browser's question was closed without an answer: nothing is blocked. */
+  | { state: "dismissed" }
   | { state: "not-set-up" };
 
 /**
@@ -98,7 +104,7 @@ export async function turnOn(api: Pick<Api, "pushKey" | "addPushDevice">): Promi
   const permission = await (
     globalThis as unknown as { Notification: { requestPermission(): Promise<string> } }
   ).Notification.requestPermission();
-  if (permission !== "granted") return { state: "denied" };
+  if (permission !== "granted") return { state: permission === "denied" ? "denied" : "dismissed" };
   const { publicKey } = await api.pushKey();
   if (!publicKey) return { state: "not-set-up" };
   const worker = await registration();

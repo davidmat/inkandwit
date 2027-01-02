@@ -275,6 +275,11 @@
     z-index: var(--z-top-bar);
   }
 
+  /* And so under a phone's bars, and above its tab bar (#962). */
+  html {
+    scroll-padding: calc(56px + var(--safe-top) + 12px) 0 calc(64px + var(--safe-bottom) + 12px);
+  }
+
   .topbar .wordmark {
     flex: 1;
     height: 22px;
@@ -435,7 +440,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar {
+  .sidebar,
+  .app[data-drawer="open"] .sidebar {
     transition: none;
   }
 }

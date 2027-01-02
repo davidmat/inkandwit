@@ -1146,6 +1146,7 @@
   "PageVersion.withheld": "boolean",
   "Passkey": "object",
   "Passkey.createdAt": "number",
+  "Passkey.current": "may be missing, boolean",
   "Passkey.id": "string",
   "Passkey.lastUsedAt": "anything",
   "Passkey.synced": "boolean",

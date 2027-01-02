@@ -10,7 +10,12 @@
  * signing in. An admin's account can be neither paused nor removed.
  */
 
-import { type MemberChange, type MemberState, REMOVAL_GRACE_DAYS } from "@library/schema";
+import {
+  type MemberChange,
+  type MemberState,
+  notOpenWords,
+  REMOVAL_GRACE_DAYS,
+} from "@library/schema";
 import { contactOf } from "./account-email";
 import { type Actor, auditRecord, type Condition } from "./admin-audit";
 import { accountClosedMail, sendMail, supportPage, type WayChange, waysChangedMail } from "./mail";
@@ -238,20 +243,12 @@ export async function closedAccount(
   userId: string,
 ): Promise<{ message: string; status: 403 | 409 }> {
   const closed = await closedState(env.DB, userId);
-  const help = supportPage(env.SITE_ORIGIN).replace("https://", "");
-  if (closed.how === "deleted")
-    return {
-      message: `You deleted this account. It will be gone for good on ${day(closed.until)}. Until then you can keep it.`,
-      status: 409,
-    };
-  if (closed.how === "closed")
-    return {
-      message: `This account was closed and will be deleted on ${day(closed.until)}. If that is a mistake, get help at ${help}.`,
-      status: 403,
-    };
   return {
-    message: `This account is paused. Get help at ${help}.`,
-    status: 403,
+    message: notOpenWords(closed.how, {
+      until: "until" in closed ? day(closed.until) : null,
+      help: supportPage(env.SITE_ORIGIN).replace("https://", ""),
+    }),
+    status: closed.how === "deleted" ? 409 : 403,
   };
 }
 
