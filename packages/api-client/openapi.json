@@ -6364,6 +6364,9 @@
                   "string",
                   "null"
                 ]
+              },
+              "possible": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -7365,6 +7368,23 @@
                   "audio",
                   "video"
                 ]
+              },
+              "src": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "src"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "vimeo"
               },
               "src": {
                 "type": "string"
@@ -14000,6 +14020,42 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/highlights/{id}/describe": {
+      "post": {
+        "operationId": "describeCapture",
+        "summary": "Makes the description of a capture again, when it could not be made",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Done."
           },
           "default": {
             "description": "The request failed; `error` says why.",

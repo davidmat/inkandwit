@@ -486,6 +486,105 @@ describe("video item page", () => {
     window.localStorage.removeItem("library:playback-rate");
   });
 
+  const NOTHING = { status: "none" as const, source: null, partial: false, error: null };
+
+  it("plays a video on Vimeo in Vimeo's player, from a time and with its place (#1127)", async () => {
+    const saveProgress = vi.fn(async () => item({}));
+    const src = "https://vimeo.com/76979871";
+    render(
+      <ItemPage
+        api={videoApi({
+          getItem: vi.fn(async () => item({ type: "video", url: src })),
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            player: { kind: "vimeo" as const, src },
+            transcript: { ...NOTHING, possible: false },
+          })),
+          saveProgress,
+        })}
+        itemId="item1"
+      />,
+    );
+    const frame = (await screen.findByTitle("Video player")) as HTMLIFrameElement;
+    expect(frame.src).toBe("https://player.vimeo.com/video/76979871");
+    // It plays, so nothing says that it does not; and no transcript is offered.
+    await waitFor(() => expect(screen.getByRole("region", { name: "Media" })).toBeTruthy());
+    expect(screen.queryByText(/cannot be played here/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Get transcript" })).toBeNull();
+
+    // A time pressed before the player answers is played once it does.
+    const sent = vi.spyOn(frame.contentWindow as Window, "postMessage");
+    fireEvent.click(await screen.findByText("Welcome to a talk about queues."));
+    const said = () => sent.mock.calls.map(([message]) => String(message));
+    expect(said().filter((message) => message.includes("setCurrentTime"))).toEqual([]);
+    const answer = (data: object) =>
+      act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            source: frame.contentWindow,
+            data: JSON.stringify(data),
+          }),
+        );
+      });
+    await answer({ event: "ready" });
+    expect(said().filter((message) => message.includes("setCurrentTime"))).toHaveLength(1);
+    expect(said()).toContain(JSON.stringify({ method: "play" }));
+  });
+
+  it("says once that a video does not play here, with the way to its page (#1127)", async () => {
+    render(
+      <ItemPage
+        api={videoApi({
+          getItem: vi.fn(async () =>
+            item({ type: "video", url: "https://www.ted.com/talks/a_talk" }),
+          ),
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            player: null,
+            transcript: {
+              ...NOTHING,
+              status: "failed" as const,
+              error: "no captions, audio or video found to transcribe",
+              possible: false,
+            },
+          })),
+        })}
+        itemId="item1"
+      />,
+    );
+    const said = await screen.findByText(/This video cannot be played here\./);
+    expect(within(said).getByRole("link", { name: "Open it at ted.com" })).toHaveProperty(
+      "href",
+      "https://www.ted.com/talks/a_talk",
+    );
+    expect(screen.queryByTestId("transcript-status")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Get transcript" })).toBeNull();
+  });
+
+  it("says that a file did not load, in the place of its player (#1131)", async () => {
+    render(
+      <ItemPage
+        api={videoApi({
+          getItem: vi.fn(async () => item({ type: "audio", url: "https://pod.example/7" })),
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            player: { kind: "audio" as const, src: "https://cdn.pod.example/7.mp3" },
+          })),
+        })}
+        itemId="item1"
+      />,
+    );
+    const player = await screen.findByLabelText("Audio player");
+    expect(screen.queryByText(/cannot be played here/)).toBeNull();
+    fireEvent.error(player);
+    const said = await screen.findByText(/This recording cannot be played here\./);
+    expect(within(said).getByRole("link")).toHaveProperty("href", "https://pod.example/7");
+    expect(screen.queryByLabelText("Audio player")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back 15 s" })).toBeNull();
+    // Its transcript stays what it is.
+    expect(screen.getByTestId("transcript-status")).toBeTruthy();
+  });
+
   it("offers to get a transcript when there is none", async () => {
     const requestTranscript = vi.fn(async () => {});
     render(

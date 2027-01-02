@@ -768,6 +768,14 @@ html:has(.reader-bar) {
   margin: 8px 0 16px;
 }
 
+.media-not-played {
+  border: 2px solid var(--hairline);
+  border-radius: 12px;
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  padding: 12px 16px;
+}
+
 .reader-media .capture-actions {
   margin: 6px 0 0;
 }

@@ -48,6 +48,12 @@ export interface PageMedia {
   audio: string | null;
   video: string | null;
   captions: CaptionTrack[];
+  youtube: YouTubeState | null;
+}
+
+export interface YouTubeState {
+  seconds: number | null;
+  away: "live" | "private" | "gone" | null;
 }
 
 export declare const PDF_EXTRACTOR: { readonly name: "pdf"; readonly version: "2" };

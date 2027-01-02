@@ -81,7 +81,7 @@ const mediaTypeOf = (response: Response) =>
   (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 
 /** Types a server gives a file it knows nothing of, or wants downloaded. */
-const SAYS_NOTHING =
+export const SAYS_NOTHING =
   /^$|octet-stream|^(application|binary)\/(x-)?(force-)?(download|binary|unknown|file)$/;
 /** A PDF's mark, with no more in front of it than a byte order mark and white space. */
 const PDF = /^(?:\u00ef\u00bb\u00bf)?\s*%PDF-/;
