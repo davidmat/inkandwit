@@ -855,8 +855,12 @@ api.post("/items/:id/transcript", async (c) => {
       (await library.getContent(item.id))?.blocks,
     );
   if (!heard) return c.json({ error: "no transcript of this can be made" }, 409);
-  // A copy no transcript came of may be the reason: the recording is fetched again.
-  if (status === "failed") await forgetCopy(c.env, c.var.userId, item.id);
+  // A copy no transcript came of may be the reason: the recording is fetched again. Of two who ask
+  // at once one takes the job first, so a run the other started never loses the copy it made.
+  if (status === "failed") {
+    if (!(await library.takeFailed(item.id, "transcribe"))) return c.body(null, 202);
+    await forgetCopy(c.env, c.var.userId, item.id);
+  }
   if (item.enrichment !== "pending" && !item.doNotProcess)
     await c.env.DB.batch(library.itemUpdate(item.id, { enrichment: "pending" }, Date.now()));
   await sendTranscribe(c.env, library, item.id);

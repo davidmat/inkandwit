@@ -1441,6 +1441,18 @@ export class Library {
     return taken.meta.changes === 1;
   }
 
+  /** Queues a stage that failed, for the one caller that gets to ask for it again. */
+  async takeFailed(itemId: string, stage: Stage): Promise<boolean> {
+    const taken = await this.db
+      .prepare(
+        `UPDATE jobs SET status = 'queued', attempts = 0, again_at = NULL, updated_at = ?
+         WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = '' AND status = 'failed'`,
+      )
+      .bind(now(), this.userId, itemId, stage)
+      .run();
+    return taken.meta.changes === 1;
+  }
+
   async jobStatus(itemId: string, stage: Stage, target = ""): Promise<string | null> {
     const row = await this.db
       .prepare(
@@ -1483,12 +1495,15 @@ export class Library {
 
   /**
    * A resting account's stages of these kinds that looked stalled wait on: queued, not
-   * counted, and looked at again after as long as a stalled job is.
+   * counted, and looked at again after as long as a stalled job is. Of the highlights only a
+   * capture without its description waits.
    */
   async keepWaiting(stages: Stage[], at: number, stalledBefore: number): Promise<void> {
     await this.db
       .prepare(
-        `UPDATE jobs SET status = 'queued', updated_at = ? WHERE user_id = ? AND stage IN (${stages.map(() => "?").join(", ")}) AND status IN ('queued', 'running') AND updated_at < ?`,
+        `UPDATE jobs SET status = 'queued', updated_at = ? WHERE user_id = ? AND stage IN (${stages.map(() => "?").join(", ")}) AND status IN ('queued', 'running') AND updated_at < ?
+           AND (stage <> 'connect' OR EXISTS (SELECT 1 FROM highlights h
+             WHERE h.id = jobs.target_id AND h.user_id = jobs.user_id AND h.description_status = 'pending'))`,
       )
       .bind(at, this.userId, ...stages, stalledBefore)
       .run();

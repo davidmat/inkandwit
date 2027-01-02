@@ -8,6 +8,7 @@ import { contentText } from "@library/reader/text";
 import { ItemContent, ItemMedia, SaveResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { workloadConfig } from "../src/ai";
+import { Library } from "../src/library";
 import { captionsInOrder } from "../src/page-media";
 import type { StageDeps } from "../src/pipeline";
 import { fetchRecording } from "../src/recording";
@@ -163,6 +164,20 @@ describe("what is fetched and kept of a recording", () => {
     expect(asked).toEqual([FILE, FILE]);
     expect((await media(id, cookie)).transcript).toMatchObject({ status: "done", error: null });
     expect(await text(id, cookie)).toContain("It is heard at last.");
+  });
+
+  it("is asked again for one of two who ask at once, so no run loses its copy", async () => {
+    const { id: userId, cookie } = await createUser();
+    const id = await save(cookie, "https://pod.example/two", episode("Episode 2", FILE));
+    await drainQueue(files({ [FILE]: () => new Response("Forbidden", { status: 403 }) }));
+    // A copy from before, of which no transcript came.
+    await env.SNAPSHOTS.put(`media/${userId}/${id}/original`, "<html>Sign in</html>");
+    const library = new Library(env.DB, userId);
+    const both = [1, 2].map(() => library.takeFailed(id, "transcribe"));
+    expect((await Promise.all(both)).sort()).toEqual([false, true]);
+    // Who comes second finds it asked for, and leaves the copy to the run.
+    expect((await again(id, cookie)).status).toBe(202);
+    expect(await copy(userId, id)).not.toBeNull();
   });
 
   it("an answer that passes is tried again, without its number", async () => {

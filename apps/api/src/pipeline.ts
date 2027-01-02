@@ -449,17 +449,15 @@ export async function stalledStages(
   for (const job of results) {
     const library = new Library(env.DB, job.user_id);
     const { user_id: userId, item_id: itemId, stage } = job;
+    const highlight =
+      stage === "connect" ? await new Highlights(env.DB, userId).get(job.target_id) : null;
+    const describes = highlight?.capture?.descriptionStatus === "pending";
     // A moment of a YouTube video is described by the same service, and no other highlight is.
     const counted = !(
       transcriptsOff &&
-      (stage === "transcribe" ||
-        (stage === "connect" &&
-          (await waitsToBeWatched(
-            library,
-            await new Highlights(env.DB, userId).get(job.target_id),
-          ))))
+      (stage === "transcribe" || (await waitsToBeWatched(library, highlight)))
     );
-    if (stage === "enrich" || stage === "transcribe" || stage === "connect") {
+    if (stage === "enrich" || stage === "transcribe" || describes) {
       let level = levels.get(userId);
       if (level === undefined) {
         level = await fairUseLevel(env.DB, userId, at);
@@ -470,7 +468,7 @@ export async function stalledStages(
         ];
         if (waiting.length) await library.keepWaiting(waiting, at, at - STALLED_AFTER_MS);
       }
-      if (!admits(level, stage === "connect" ? "standard" : "essential")) continue;
+      if (!admits(level, describes ? "standard" : "essential")) continue;
     }
     // Checked for an uncounted stage too. A run that finds the switch off gives its try back
     // (`releaseWaiting`), so the tries such a job holds are runs that died or failed for another

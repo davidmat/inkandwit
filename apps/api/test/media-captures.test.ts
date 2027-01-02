@@ -500,6 +500,36 @@ describe("capturing a moment in a video", () => {
     expect(await state()).toBe("done");
   });
 
+  it("holds back no other highlight while the account rests", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await videoItem(userId);
+    await env.DB.prepare("UPDATE users SET monthly_budget_micro_eur = 0 WHERE id = ?")
+      .bind(userId)
+      .run();
+    await capture(cookie, itemId, { kind: "video_moment", at: 45 });
+    await call(`/items/${itemId}/highlights`, {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({ quote: "the slide on backpressure" }),
+    });
+    clearQueue();
+    await env.DB.prepare("UPDATE jobs SET updated_at = ? WHERE user_id = ?")
+      .bind(Date.now() - STALLED_AFTER_MS - 1000, userId)
+      .run();
+    await recoverStalledJobs(testEnv);
+    await drainQueue();
+    const { results } = await env.DB.prepare(
+      `SELECT h.kind, j.status FROM jobs j JOIN highlights h ON h.id = j.target_id
+       WHERE j.user_id = ? AND j.stage = 'connect' ORDER BY h.kind`,
+    )
+      .bind(userId)
+      .all();
+    expect(results).toEqual([
+      { kind: "text", status: "done" },
+      { kind: "video_moment", status: "queued" },
+    ]);
+  });
+
   it("is not counted while transcripts are switched off, as no other highlight's stage is", async () => {
     const { id: userId, cookie } = await createUser();
     const itemId = await videoItem(userId);
