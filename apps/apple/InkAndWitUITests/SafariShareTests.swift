@@ -57,8 +57,8 @@ final class SafariShareTests: XCTestCase {
         let more = NSPredicate(format: "label == 'More'")
         if let last = pressable(safari.cells.matching(more)) {
             last.tap()
-        } else {
-            safari.cells.firstMatch.swipeLeft()
+        } else if let first = safari.cells.allElementsBoundByIndex.first {
+            first.swipeLeft()
         }
         return nil
     }

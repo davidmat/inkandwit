@@ -105,8 +105,6 @@ jobs:
       (needs.made-of.outputs.own == 'true' && needs.made-of.outputs.passed != 'true')
     runs-on: xcode-27
     timeout-minutes: 50
-    # Tried for the first time: made to count before this is merged.
-    continue-on-error: ${{ matrix.part == 'share from Safari' }}
     strategy:
       fail-fast: false
       matrix:

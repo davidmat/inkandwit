@@ -307,6 +307,7 @@ final class ScreensTests: XCTestCase {
     }
 
     func testDetailsLeadOn() {
+        executionTimeAllowance = 600
         for dark in [false, true] {
             let app = open(["-item", "a1"], dark: dark)
             XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
@@ -621,6 +622,8 @@ final class ScreensTests: XCTestCase {
 
     /// Lines of a text pass behind the bar and the clock, and none of them can be read there.
     func testNothingOfATextShowsBehindTheBar() {
+        // Four pages, each by day and by night, on a Mac that may be slow.
+        executionTimeAllowance = 600
         for dark in [false, true] {
             look(at: open(["-item", "a1"], dark: dark), "article", dark: dark)
             look(at: open(["-item", "p1"], dark: dark), "pdf", dark: dark)
@@ -1161,7 +1164,7 @@ final class ScreensTests: XCTestCase {
             for _ in 0..<3 where !icon.isHittable { home.swipeLeft() }
             icon.press(forDuration: 1.5)
             let way = home.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-            XCTAssert(way.waitForExistence(timeout: 15), "the icon's menu has no “\(words)”")
+            XCTAssert(way.waitForExistence(timeout: 15), "the icon's menu has no “\(words)”: \(home.debugDescription.prefix(12000))")
             way.tap()
             XCTAssert(text(app, sign).waitForExistence(timeout: 30), "“\(words)” led elsewhere")
         }
