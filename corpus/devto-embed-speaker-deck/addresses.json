@@ -1,0 +1,10 @@
+{
+  "pictures": [
+    "https://media2.dev.to/dynamic/image/width=800%2Cheight=%2Cfit=scale-down%2Cgravity=auto%2Cformat=auto/https%3A%2F%2Ffiles.speakerdeck.com%2Fpresentations%2F923574ea8b1b487a8625ae8012497051%2Fslide_0.jpg%3F34851149",
+    "https://media2.dev.to/dynamic/image/width=800%2Cheight=%2Cfit=scale-down%2Cgravity=auto%2Cformat=auto/https%3A%2F%2Fdev-to-uploads.s3.amazonaws.com%2Fuploads%2Farticles%2F1jxpp9auqhiz78udd66z.png"
+  ],
+  "links": {
+    "Shortcuts - Speaker Deck": "https://speakerdeck.com/fmerian/shortcuts",
+    "sign up for free here": "https://speakerdeck.com/signup"
+  }
+}

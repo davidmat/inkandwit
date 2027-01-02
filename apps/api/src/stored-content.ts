@@ -129,6 +129,13 @@ export function whatIsMissing(
         ? "One chapter of this book could not be read and was left out."
         : `${chapters.toLocaleString("en")} chapters of this book could not be read and were left out.`,
     );
+  const pictures = number("picturesLeftOut");
+  if (pictures)
+    said.push(
+      pictures === 1
+        ? "One picture of this page could not be kept and was left out."
+        : `${pictures.toLocaleString("en")} pictures of this page could not be kept and were left out.`,
+    );
   if (trace?.cut === true || (type !== "pdf" && trace?.truncated === true))
     said.push("This text is longer than the Library keeps: its end was left out.");
   return said.join(" ") || null;
