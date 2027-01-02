@@ -230,6 +230,9 @@ private struct ChatTable: View {
                     .accessibilityAddTraits(at == 0 ? .isHeader : [])
                 }
             }
+        } else if rows.count == 1 {
+            // Its rows are still to come.
+            Text(names.map(plain).joined(separator: " · ")).font(ChatText.strong)
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(rows.dropFirst().enumerated()), id: \.offset) { at, row in
