@@ -760,6 +760,8 @@ describe("the check for deleted posts after a restore (#1149)", () => {
     return async (now: number) => {
       await env.DB.prepare("DELETE FROM x_compliance_jobs").run();
       await runXCompliance(testEnv, api, files, true, now);
+      // Left here, the next test's check would collect this job instead of starting its own.
+      await env.DB.prepare("DELETE FROM x_compliance_jobs").run();
       return sent.split("\n");
     };
   }
