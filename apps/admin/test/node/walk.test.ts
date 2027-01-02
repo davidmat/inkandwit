@@ -128,6 +128,17 @@ const unreachable = (page: Page): Promise<string[]> =>
     return out;
   })()`);
 
+/** In a table drawn as blocks, what stands under a value's label and not beside it. */
+const underLabels = (page: Page): Promise<string[]> =>
+  page.evaluate(`[...document.querySelectorAll("table.stacked td[data-label]")]
+    .filter((cell) => {
+      const words = document.createRange();
+      words.selectNodeContents(cell);
+      const from = cell.getBoundingClientRect().left + 112;
+      return [...words.getClientRects()].some((box) => box.width && box.left < from);
+    })
+    .map((cell) => "label: " + cell.dataset.label + " has words under it: " + cell.textContent.trim().slice(0, 40))`);
+
 /** Fields set in letters so small that a phone zooms the page to them. */
 const smallFields = (page: Page): Promise<string[]> =>
   page.evaluate(`[...document.querySelectorAll("input:not([type=hidden], [type=checkbox], [type=radio]), select, textarea")]
@@ -198,6 +209,7 @@ describe("every page of the portal", () => {
             `document.querySelectorAll("main details").forEach((folded) => { folded.open = true; })`,
           );
           if (touch) here.push(...(await unreachable(page)), ...(await smallFields(page)));
+          if (size === "phone") here.push(...(await underLabels(page)));
           await page.evaluate(`document.querySelector("details.menu").open = true`);
           here.push(...(await violations(page)));
           // The menu is the same on every page: pressed once.

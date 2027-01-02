@@ -873,12 +873,15 @@ form:target,
     font-size: 16px;
   }
   table.stacked td[data-label] {
-    display: grid;
-    grid-template-columns: 112px minmax(0, 1fr);
-    gap: 12px;
+    /* No grid: a value made of words and a time would be two cells of it. */
+    display: flow-root;
+    padding-left: 124px;
   }
   table.stacked td[data-label]::before {
     content: attr(data-label);
+    float: left;
+    width: 112px;
+    margin-left: -124px;
     color: var(--ink-muted);
     font-size: 13px;
     font-weight: 700;
