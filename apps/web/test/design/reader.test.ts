@@ -169,7 +169,10 @@ describe("the reader says where the reader is, and a failed page is no dead end 
           expect(await bar.getByRole("button", { name, exact: true }).count(), name).toBe(0);
         for (const name of ["Retry", "Delete"])
           expect(await offered.getByRole("button", { name }).isVisible(), name).toBe(true);
-        expect(await offered.getByRole("link", { name: "Open original" }).isVisible()).toBe(true);
+        // Its site turned the server away: the member's own browser comes first (decision 1971).
+        const first = offered.locator(".failure-actions > *").first();
+        expect(await first.textContent(), size).toBe("Open the page");
+        expect(await first.isVisible(), size).toBe(true);
         expect(await failed.locator(".reader-progress").count(), size).toBe(0);
         expect(await failed.getByText("No highlights yet").count(), size).toBe(0);
       } finally {
