@@ -1,7 +1,7 @@
 /** The demo library's part for the subscriptions and their entries. */
 import type { ConnectorInfo, Entry, EntryContent, Source, SourceDiscovery } from "@library/schema";
 import { DAY, HOUR, NOW, p } from "../make.ts";
-import { ARTICLE } from "../reader/fixtures.ts";
+import { ARTICLE, poster } from "../reader/fixtures.ts";
 
 export const SOURCES: Source[] = [
   {
@@ -35,7 +35,7 @@ export const SOURCES: Source[] = [
     siteUrl: "https://www.inkandswitch.com",
     settings: {},
     status: "failing",
-    error: "The feed answered 404 three times in a row.",
+    error: "There is no feed at this address.",
     lastCheckedAt: NOW - 2 * HOUR,
     nextCheckAt: NOW + HOUR,
     unreadCount: 0,
@@ -180,14 +180,17 @@ export function entryContent(id: string, origin: "auto" | "feed" | "page"): Entr
     pageError: null,
     enclosures: [],
   };
-  // en4's page cannot be read: the opening stays, with the reason.
+  // en4's page cannot be read: the opening stays, with the reason, under the picture its feed
+  // attaches and its text does not hold.
   if (id === "en4") {
+    const enclosures = [{ url: poster("A new tiling"), type: "image/svg+xml", length: null }];
     return origin === "feed"
-      ? { ...base, blocks: opening, words: 14 }
+      ? { ...base, blocks: opening, words: 14, enclosures }
       : {
           ...base,
           blocks: opening,
           words: 14,
+          enclosures,
           page: "failed",
           pageError: "The page answered 403: it does not let the Library read it.",
         };

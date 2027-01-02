@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SourceError } from "../src";
+import { hashText, SOURCE_FAILURES, SourceError } from "../src";
 import { type Feed, parseDate, parseFeed } from "../src/feed/parse";
 import { htmlToText } from "../src/text";
 import { fixture } from "./fixtures";
@@ -71,6 +71,7 @@ describe("well-formed feeds", () => {
     expect(parsed).toMatchObject({ format: "json", title: "Daily Links" });
     expect(parsed.items).toEqual([
       {
+        elsewhere: "https://links.example.com/2026/12/05/vector-search",
         id: "https://links.example.com/2026/12/05/vector-search",
         url: "https://links.example.com/2026/12/05/vector-search",
         title: "Vector search, explained slowly",
@@ -86,6 +87,7 @@ describe("well-formed feeds", () => {
         kind: "excerpt",
       },
       {
+        elsewhere: "https://links.example.com/",
         id: "2",
         url: "https://example.org/a-quiet-tool",
         title: null,
@@ -173,27 +175,27 @@ describe("malformed feeds", () => {
 
   it("refuses broken JSON and text that is no feed, with a message for the owner", () => {
     expect(() => parseFeed(fixture("broken.json"), "https://x.example.com/")).toThrow(
-      new SourceError("the feed is not valid JSON"),
+      new SourceError(SOURCE_FAILURES.damaged),
     );
     expect(() => parseFeed(fixture("not-a-feed.txt"), "https://x.example.com/")).toThrow(
       SourceError,
     );
     expect(() => parseFeed("<html-ish><p>hello</p>", "https://x.example.com/")).toThrow(
-      "the address did not return a feed",
+      SOURCE_FAILURES.page,
     );
   });
 
   it("finds the feeds a web page names", () => {
     expect(parseFeed(fixture("site-page.html"), "https://fieldnotes.example.org/")).toEqual({
       format: "html",
-      feeds: [
-        "https://fieldnotes.example.org/feed/",
-        "https://fieldnotes.example.org/comments/feed/",
-      ],
+      title: "Field Notes on Software",
+      feeds: ["https://fieldnotes.example.org/feed/"],
+      comments: ["https://fieldnotes.example.org/comments/feed/"],
     });
-    expect(parseFeed(fixture("page-without-feed.html"), "https://x.example.com/")).toEqual({
+    expect(parseFeed(fixture("page-without-feed.html"), "https://x.example.com/")).toMatchObject({
       format: "html",
       feeds: [],
+      comments: [],
     });
   });
 });
@@ -208,16 +210,130 @@ describe("parseDate", () => {
     ["2021-09-06T16:45:00.123+02:00", Date.UTC(2021, 8, 6, 14, 45, 0, 123)],
     ["2021-09-06T16:45", Date.UTC(2021, 8, 6, 16, 45)],
     ["2021-09-06", Date.UTC(2021, 8, 6)],
+    ["Mon, 06 Sep 2021 16:45:00 CEST", Date.UTC(2021, 8, 6, 14, 45)],
+    ["Mon, 06 Dec 2021 16:45:00 CET", Date.UTC(2021, 11, 6, 15, 45)],
+    ["06 Sep 2021 16:45 BST", Date.UTC(2021, 8, 6, 15, 45)],
+    ["Mon, 06 Sep 2021 16:45:00 AEST", Date.UTC(2021, 8, 6, 6, 45)],
+    ["Mon, 06 Sep 2021 16:45:00 JST", Date.UTC(2021, 8, 6, 7, 45)],
+    ["Mon, 06 Sep 2021 16:45:00 EST", Date.UTC(2021, 8, 6, 21, 45)],
+    ["Mo, 06 März 2023 16:45:00 +0100", Date.UTC(2023, 2, 6, 15, 45)],
+    ["6. Dezember 2021", Date.UTC(2021, 11, 6)],
+    ["lun. 06 déc. 2021 16:45:00 +0100", Date.UTC(2021, 11, 6, 15, 45)],
+    ["September 6, 2021 16:45 GMT", Date.UTC(2021, 8, 6, 16, 45)],
+    ["20060102T150405Z", Date.UTC(2006, 0, 2, 15, 4, 5)],
+    ["20060102", Date.UTC(2006, 0, 2)],
+    ["31/12/2026", Date.UTC(2026, 11, 31)],
+    ["12/31/2026 3:04:05 PM", Date.UTC(2026, 11, 31, 15, 4, 5)],
   ])("reads %s", (value, expected) => {
     expect(parseDate(value)).toBe(expected);
   });
 
-  it.each(["", "  ", "yesterday", "0000-00-00", "Mon, 01 Jan 1970 00:00:00 GMT", "31/12/2026"])(
+  it.each(["", "  ", "yesterday", "0000-00-00", "Mon, 01 Jan 1970 00:00:00 GMT", "02/01/2006"])(
     "gives up on %j",
     (value) => {
       expect(parseDate(value)).toBeNull();
     },
   );
+});
+
+describe("the feeds of older and other sites (#1162)", () => {
+  const read = (body: string) => {
+    const parsed = parseFeed(body, "https://old.example.org/feed");
+    if (parsed.format === "html") throw new Error("a page");
+    return parsed;
+  };
+  const titled = (title: string) =>
+    read(`<rss><channel><item><title>${title}</title></item></channel></rss>`).items[0]?.title;
+
+  it("reads a title that holds markup or was written twice", () => {
+    expect(titled("Ben &amp;amp; Jerry&amp;#8217;s &lt;i&gt;new&lt;/i&gt; flavour")).toBe(
+      "Ben & Jerry’s new flavour",
+    );
+    expect(titled("<![CDATA[A <em>very</em> good day &#8211; really]]>")).toBe(
+      "A very good day – really",
+    );
+    expect(titled("The &lt;video&gt; element, and 1 &lt; 2")).toBe(
+      "The <video> element, and 1 < 2",
+    );
+  });
+
+  it("reads Atom 0.3's dates", () => {
+    const [entry] = read(
+      `<feed version="0.3" xmlns="http://purl.org/atom/ns#"><entry><id>1</id>
+        <issued>2004-03-02T10:00:00Z</issued><modified>2004-03-03T10:00:00Z</modified></entry></feed>`,
+    ).items;
+    expect([entry?.published, entry?.updated]).toEqual([
+      Date.UTC(2004, 2, 2, 10),
+      Date.UTC(2004, 2, 3, 10),
+    ]);
+  });
+
+  it("knows a feed by its names, whatever stands before them", () => {
+    const atom = read(
+      `<a:feed xmlns:a="http://www.w3.org/2005/Atom" xmlns:m="http://search.yahoo.com/mrss/"><a:title>A</a:title>
+        <a:entry><a:id>1</a:id><a:title>One</a:title><m:thumbnail url="/1.png"/></a:entry></a:feed>`,
+    );
+    expect(atom).toMatchObject({
+      format: "atom",
+      title: "A",
+      items: [{ title: "One", image: "https://old.example.org/1.png" }],
+    });
+    expect(
+      read("<RDF><channel><title>R</title></channel><item><title>One</title></item></RDF>"),
+    ).toMatchObject({ format: "rdf", title: "R", items: [{ title: "One" }] });
+  });
+
+  it("finds a place for an entry without a link (#1153)", () => {
+    const rss = read(
+      `<rss><channel><link>https://old.example.org/</link>
+        <item><guid isPermaLink="false">https://old.example.org/p/1</guid></item>
+        <item><guid isPermaLink="false">2</guid><enclosure url="/2.mp3" type="audio/mpeg"/></item>
+        <item><description>Only words</description></item></channel></rss>`,
+    );
+    expect(rss.items.map((i) => [i.url, i.elsewhere])).toEqual([
+      [null, "https://old.example.org/p/1"],
+      [null, "https://old.example.org/2.mp3"],
+      [null, "https://old.example.org/"],
+    ]);
+    const json = read(
+      JSON.stringify({
+        title: "J",
+        items: [{ id: "https://old.example.org/1", content_text: "x" }],
+      }),
+    );
+    expect(json.items[0]?.elsewhere).toBe("https://old.example.org/1");
+  });
+
+  it("keeps what a podcast's feed says of an episode (#1155)", () => {
+    const [episode] = read(
+      `<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>
+        <item><title>612</title><itunes:image href="/612.jpg"/><itunes:duration>1:02:03</itunes:duration>
+        <enclosure url="/612.mp3" type="application/octet-stream" length="9"/>
+        <podcast:transcript url="/612.txt" type="text/plain"/>
+        <podcast:transcript url="/612.srt" type="application/x-subrip"/>
+        <podcast:transcript url="/612.vtt" type="text/vtt"/></item></channel></rss>`,
+    ).items;
+    expect(episode).toMatchObject({
+      kind: "full",
+      image: "https://old.example.org/612.jpg",
+      enclosures: [
+        {
+          url: "https://old.example.org/612.mp3",
+          length: 9,
+          duration: 3723,
+          transcript: "https://old.example.org/612.vtt",
+        },
+      ],
+    });
+  });
+});
+
+it("hashes as it always did, so that no entry changes its key", () => {
+  let hash = 0xcbf29ce484222325n;
+  const text = "Zażółć gęślą jaźń 1058: Can we still be proud of what we build?";
+  for (const unit of text.split("").map((c) => c.charCodeAt(0)))
+    hash = ((hash ^ BigInt(unit)) * 0x100000001b3n) & 0xffffffffffffffffn;
+  expect(hashText(text)).toBe(hash.toString(16).padStart(16, "0"));
 });
 
 describe("content for the reader (decision 431)", () => {
@@ -416,22 +532,26 @@ it("never cuts an entry's markup in the middle of a tag", () => {
   }
 });
 
-it("keeps the first blocks of a long entry whose markup is written with entities", () => {
-  const long = `&amp;lt;p&amp;gt;${"A paragraph of it. ".repeat(50)}&amp;lt;/p&amp;gt;`.repeat(
-    1_200,
-  );
-  for (const body of [
-    `<rss version="2.0"><channel><title>Long</title><item><title>One</title><description>${long}</description></item></channel></rss>`,
-    `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>One</title><content type="html">${long}</content></entry></feed>`,
-  ]) {
+// It asks for no speed (the tests of #1150 do), and a busy runner may take its time over a megabyte.
+it.each(["rss", "atom"])(
+  "keeps the first blocks of a long entry whose markup is written with entities (%s)",
+  { timeout: 30_000 },
+  (format) => {
+    const long = `&amp;lt;p&amp;gt;${"A paragraph of it. ".repeat(50)}&amp;lt;/p&amp;gt;`.repeat(
+      1_200,
+    );
+    const body =
+      format === "rss"
+        ? `<rss version="2.0"><channel><title>Long</title><item><title>One</title><description>${long}</description></item></channel></rss>`
+        : `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>One</title><content type="html">${long}</content></entry></feed>`;
     const feed = parseFeed(body, "https://long.example.org/feed");
     if (feed.format === "html") throw new Error("no feed");
     const html = feed.items[0]?.html ?? "";
-    expect(html.startsWith("<p>A paragraph of it. "), feed.format).toBe(true);
+    expect(html.startsWith("<p>A paragraph of it. ")).toBe(true);
     expect(html.endsWith("</p>")).toBe(true);
     expect(html.length).toBeGreaterThan(900_000);
-  }
-});
+  },
+);
 
 it("reads every entry of a feed whose entries hold line breaks that nothing closes", () => {
   const item = `<item><title>One</title><description>${"Words<br>".repeat(50)}</description></item>`;
@@ -462,6 +582,7 @@ describe("a feed that is made to be slow (#1150)", () => {
     ["an endless address", entry(`<author>${cdata(many("a@"))}</author>`)],
     ["entries never closed", rss(many("<item><title>One"))],
     ["elements never closed", entry(many("<b>"))],
+    ["entities and nothing else", entry(`<description>${many("&amp;")}</description>`)],
     ["Atom entries never closed", atom(many("<entry><title>One</title><content>One"))],
     ["Atom markup never closed", atom(many('<entry><content type="html">One &lt;b '))],
   ])("reads %s in the time its length asks for", (_name, body) => {

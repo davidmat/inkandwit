@@ -31,7 +31,7 @@ export function addresses(env: Env): Record<string, string> {
 }
 
 /** The pages a search engine may list. The answers to the slip and the 404 say `noindex`. */
-export const LISTED = ["/", "/support", "/privacy", "/terms"];
+export const LISTED = ["/", "/support", "/privacy", "/bot", "/terms"];
 
 export const sitemap = (site: string) =>
   `<?xml version="1.0" encoding="UTF-8"?>

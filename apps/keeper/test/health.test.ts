@@ -119,6 +119,20 @@ describe("counting errors", () => {
     expect(await troubles(env, now + 25 * HOUR)).toEqual([]);
   });
 
+  it("tells of a made feed that has failed for a week, by the last run that counted", async () => {
+    const ran = (at: number, failing: number) =>
+      env.LIBRARY_DB.prepare(
+        `INSERT INTO job_runs (id, job, trigger, status, result, queued_at, started_at)
+         VALUES (?, 'made-feeds', 'cron', 'ok', ?, ?, ?)`,
+      )
+        .bind(`feeds-${at}`, JSON.stringify({ failing }), at, at)
+        .run();
+    await ran(now - 2000, 2);
+    expect(await troubles(env, now)).toEqual([{ what: "made-feeds" }]);
+    await ran(now - 1000, 0);
+    expect(await troubles(env, now)).toEqual([]);
+  });
+
   it("counts a member's store that fails, and alerts when it goes on or the store gave up (#837)", async () => {
     const MINUTE = HOUR / 60;
     const look = (at: number, event: object) =>

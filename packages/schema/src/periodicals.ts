@@ -220,6 +220,10 @@ export const Enclosure = z.object({
   url: z.string(),
   type: z.string().nullable(),
   length: z.number().nullable(),
+  /** Seconds, when the feed says how long a recording is. */
+  duration: z.number().optional(),
+  /** A recording's finished transcript with its times, when the feed names one. */
+  transcript: z.string().optional(),
 });
 export type Enclosure = z.infer<typeof Enclosure>;
 

@@ -12,6 +12,7 @@ import { clearPassing } from "./body-transcripts";
 import { indexNote } from "./connect";
 import { fairUseLevel } from "./fair-use";
 import { fetchFile } from "./file-fetch";
+import { keepFeedText } from "./from-feed";
 import { integrationOn } from "./integrations/gateway";
 import { xApiFor } from "./integrations/x-api";
 import { Ledger } from "./ledger";
@@ -149,6 +150,7 @@ export async function runStage(
     await new Periodicals(env.DB, message.userId).check(
       message.sourceId,
       sourceIo(deps.fetchSource),
+      message.asked,
     );
     return;
   }
@@ -313,6 +315,7 @@ export async function handleBatch(
       if (final) {
         if (isMistake(error)) stageFault(stage);
         await library.recordFailure(body.itemId, stage, reason, target, !lasting);
+        await insteadOfPage(env, library, body.itemId, stage);
         // Without a transcript the item is still enriched from what its page said.
         if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
         if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
@@ -328,6 +331,24 @@ export async function handleBatch(
         });
       }
     }
+  }
+}
+
+/**
+ * What follows a page that could not be read, when the item came from Feeds: the feed's own text,
+ * where it carries the whole article (#1155). Nothing here may keep the failure from standing.
+ */
+async function insteadOfPage(
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "INGEST">,
+  library: Library,
+  itemId: string,
+  stage: Stage,
+): Promise<void> {
+  if (stage !== "snapshot" && stage !== "extract") return;
+  try {
+    await keepFeedText(env, library, itemId);
+  } catch (error) {
+    console.error("The feed's text could not be kept for a page that failed", error);
   }
 }
 
@@ -443,6 +464,7 @@ export async function stalledStages(
         job.target_id,
         true,
       );
+      await insteadOfPage(env, library, itemId, stage);
       // Without a transcript the item is still enriched from what its page said.
       if (stage === "transcribe" && job.target_id)
         await giveUpTranscript(env, library, itemId, job.target_id);

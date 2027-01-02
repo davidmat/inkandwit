@@ -375,7 +375,7 @@ api.post("/links/check", async (c) => {
   if (!(await checksWithin(c.env, c.var.userId, body.data.urls.length))) return tooMany(c);
   const library = new Library(c.env.DB, c.var.userId);
   const [links, kept] = await Promise.all([
-    checkLinks(body.data.urls),
+    checkLinks(c.env.DB, body.data.urls),
     Promise.all(body.data.urls.map((url) => keptAs(c.env.DB, library, url))),
   ]);
   return c.json({
@@ -2203,19 +2203,22 @@ app.route("/", api);
 // A member's store answers with the same routes, on its own tables (decision 1005).
 serveLibraryWith((request, env, ctx) => api.fetch(request, env, ctx));
 
-/** Queues a check of a source. A queue that is down only delays it to the next scheduled run. */
+/** Queues a check of a source that the member asked for. A queue that is down only delays it to the next scheduled run. */
 async function queueCheck(env: Env, userId: string, sourceId: string): Promise<void> {
-  await env.INGEST.send({ stage: "check", userId, sourceId } satisfies PipelineMessage).catch(
-    () => {},
-  );
+  await env.INGEST.send({
+    stage: "check",
+    userId,
+    sourceId,
+    asked: true,
+  } satisfies PipelineMessage).catch(() => {});
 }
 
-/** Asks the queue to check many sources, a hundred at a time (a queue batch's limit). */
+/** Asks the queue to check many sources the member asked for, a hundred at a time (a queue batch's limit). */
 async function queueChecks(env: Env, userId: string, sourceIds: string[]): Promise<void> {
   for (let i = 0; i < sourceIds.length; i += 100) {
     await env.INGEST.sendBatch(
       sourceIds.slice(i, i + 100).map((sourceId) => ({
-        body: { stage: "check", userId, sourceId } satisfies PipelineMessage,
+        body: { stage: "check", userId, sourceId, asked: true } satisfies PipelineMessage,
       })),
     ).catch(() => {});
   }

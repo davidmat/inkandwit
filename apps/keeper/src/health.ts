@@ -149,6 +149,12 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
         throw error;
       });
     if (stuck) found.push({ what: "letters" });
+    // The feeds Worker's database is its own: the API's step counts there and its run says it.
+    const feeds = await env.LIBRARY_DB.prepare(
+      `SELECT result ->> '$.failing' AS n FROM job_runs
+       WHERE job = 'made-feeds' AND status = 'ok' ORDER BY queued_at DESC LIMIT 1`,
+    ).first<{ n: number | null }>();
+    if ((feeds?.n ?? 0) > 0) found.push({ what: "made-feeds" });
     found.push(...(await waiting(env, now)));
   } catch {
     found.push({ what: "database" });

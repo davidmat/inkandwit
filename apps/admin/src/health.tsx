@@ -30,6 +30,8 @@ export const TROUBLES: Record<Trouble["what"], string> = {
   letters: "Some work failed for a whole day and waits for you, under “Work that failed”.",
   saves:
     "At least one save failed in the last 24 hours through a fault of ours: see “stage” in the errors.",
+  "made-feeds":
+    "A feed made from a page has failed for a week: see Feeds. Correct its recipe, pause it or delete it.",
   stores:
     "Members' stores failed at their own scheduled work again and again in the last 24 hours, or one stopped trying: see “store” in the errors.",
   errors: "There were 25 errors or more within an hour, in the last 24 hours.",
