@@ -169,6 +169,7 @@ describe("the repository", () => {
     // Everybody can read what a run was started with (decision 1535). A new free text goes here with
     // what it holds, once it is sure that nobody would type a member's name or address into it.
     const FREE: Record<string, string> = {
+      "apple.yml test": "a test's name",
       "backups.yml backup": "a backup's name",
       "backups.yml confirm": "fixed words, and the last four characters of an id",
       "bench-run.yml request": "models and a budget",
