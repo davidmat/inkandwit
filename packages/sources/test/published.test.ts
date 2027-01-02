@@ -61,6 +61,21 @@ describe("an article its site publishes in a feed", () => {
     expect(await publishedArticle(at, io)).toBeNull();
   });
 
+  it("is not another page of its site under the same name, unless that name holds an id", async () => {
+    const { io } = web({
+      "https://notes.example.org/feed": feed(
+        entry("The tag", "https://notes.example.org/tag/the-winter-of-the-ice"),
+      ),
+      "https://medium.com/feed/@someone": feed(
+        entry("Ice", "https://medium.com/a-journal/the-ice-62c8fa57ea01"),
+      ),
+    });
+    const named = "https://notes.example.org/the-winter-of-the-ice";
+    expect(await publishedArticle(named, io)).toBeNull();
+    const at = "https://medium.com/@someone/the-ice-62c8fa57ea01";
+    expect((await publishedArticle(at, io))?.title).toBe("Ice");
+  });
+
   it("is not taken from a feed that sends its opening alone, or has it no more", async () => {
     const at = "https://someone.medium.com/the-ice-62c8fa57ea01";
     const taste = `<rss version="2.0"><channel><title>Notes</title><item><title>Ice</title><link>${at}</link><description>The harbour froze. Continue reading on Medium »</description></item></channel></rss>`;

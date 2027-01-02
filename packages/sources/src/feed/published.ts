@@ -63,16 +63,22 @@ function nameOf({ pathname }: URL): string | null {
   return last.length >= 16 ? last : null;
 }
 
+const bare = (host: string) => host.replace(/^www\./, "");
+
 /** Whether two hosts are the same, or one is a name of the other's: `someone.medium.com`. */
 function isOneSite(one: string, other: string): boolean {
-  const [a, b] = [one, other].map((host) => host.replace(/^www\./, "")) as [string, string];
+  const [a, b] = [bare(one), bare(other)];
   return a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
 }
 
+/** A name that ends in an article's own id, as all of Medium's do: no two pages share it. */
+const HAS_ID = /-[0-9a-f]{10,12}$/;
+
 /**
  * Whether an entry is the article at an address. A site can have it at two (Medium: under the
- * writer's own host, and under `medium.com/@writer`), and the name at the end is the same. On another
- * site that name says nothing: a feed can list what others wrote.
+ * writer's own host, and under `medium.com/@writer`), and the name at the end is the same. On one host
+ * a name without an id may be another page's too (`/tag/<name>`), and on another site it says nothing:
+ * a feed can list what others wrote.
  */
 function isOf(entry: FeedItem, at: URL): boolean {
   if (!entry.url) return false;
@@ -80,7 +86,9 @@ function isOf(entry: FeedItem, at: URL): boolean {
   try {
     const name = nameOf(at);
     const its = new URL(entry.url);
-    return name !== null && nameOf(its) === name && isOneSite(its.hostname, at.hostname);
+    if (name === null || nameOf(its) !== name || !isOneSite(its.hostname, at.hostname))
+      return false;
+    return HAS_ID.test(name) || bare(its.hostname) !== bare(at.hostname);
   } catch {
     return false;
   }
