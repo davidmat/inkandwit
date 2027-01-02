@@ -1,4 +1,5 @@
 import UIKit
+import Vision
 import XCTest
 
 /// Walks the app on the demo library and takes a picture of each screen, by day and by night.
@@ -60,22 +61,19 @@ final class ScreensTests: XCTestCase {
         let app = open(dark: dark)
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         picture("reading", dark: dark)
-        let pieces = {
-            let all = app.segmentedControls.allElementsBoundByIndex
-            return all.map { one in
-                "\(one.frame) \(one.isHittable) " + one.buttons.allElementsBoundByIndex
-                    .map { "\($0.label) \($0.frame) \($0.isHittable)" }.joined(separator: ", ")
-            }.joined(separator: "; ")
-        }
-        print("SWITCH before: \(pieces())")
         app.collectionViews.firstMatch.swipeUp(velocity: .slow)
         sleep(1)
         picture("reading-scrolled", dark: dark)
-        print("SWITCH after: \(pieces())")
-        XCTAssert(
-            app.segmentedControls.firstMatch.isHittable,
-            "the switch scrolled away: \(app.debugDescription.prefix(9000))")
-        app.collectionViews.firstMatch.swipeDown(velocity: .slow)
+        // Pressed where it stands: since iOS 27 the system tells a test that the row behind it is there,
+        // while a press does reach the switch.
+        for view in ["All", "Unread"] {
+            let segment = app.segmentedControls.firstMatch.buttons[view]
+            segment.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            XCTAssert(
+                segment.wait(for: \.isSelected, toEqual: true, timeout: 10), "the switch is not pressed")
+        }
+        // Which opens at its top again.
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 15))
 
         app.buttons["Add"].tap()
         XCTAssert(app.textFields["Paste a link"].waitForExistence(timeout: 15))
@@ -1163,10 +1161,34 @@ final class ScreensTests: XCTestCase {
             let icon = home.icons["Ink & Wit staging"].firstMatch
             for _ in 0..<3 where !icon.isHittable { home.swipeLeft() }
             icon.press(forDuration: 1.5)
-            let way = home.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-            XCTAssert(way.waitForExistence(timeout: 15), "the icon's menu has no “\(words)”: \(home.debugDescription.prefix(12000))")
+            guard let way = place(of: words, on: home) else {
+                return XCTFail("the icon's menu has no “\(words)”. It reads: \(read().map(\.0))")
+            }
             way.tap()
             XCTAssert(text(app, sign).waitForExistence(timeout: 30), "“\(words)” led elsewhere")
+        }
+    }
+
+    /// Where some words stand on the screen. Since iOS 27 the home screen tells a test nothing of an
+    /// icon's menu, so they are read from the picture.
+    private func place(of words: String, on home: XCUIApplication) -> XCUICoordinate? {
+        for _ in 0..<5 {
+            if let (_, box) = read().first(where: { $0.0.contains(words) }) {
+                return home.coordinate(withNormalizedOffset: CGVector(dx: box.midX, dy: 1 - box.midY))
+            }
+            sleep(2)
+        }
+        return nil
+    }
+
+    /// The lines on the screen and where they are, of 1, from the bottom left.
+    private func read() -> [(String, CGRect)] {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return [] }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["en"]
+        try? VNImageRequestHandler(cgImage: image).perform([request])
+        return (request.results ?? []).compactMap { line in
+            line.topCandidates(1).first.map { ($0.string, line.boundingBox) }
         }
     }
 
