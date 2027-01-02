@@ -11,25 +11,27 @@
  *   `Time` draws, and in its `dateTime` for a machine.
  *
  * The order of a date's parts and the clock (12 or 24 hours) are the reader's own, from the
- * browser, but for the day in a sentence: the API cannot know the reader's, and writes day, month,
+ * browser, or the page's language where that is another (`locale`, decision 1916), but for the day
+ * in an English sentence: the API cannot know the reader's, and writes day, month,
  * year, so the app does too and the sentence reads the same wherever it is met.
  */
+import { locale } from "@library/i18n";
 import { useMinute } from "./visible";
 
 const MINUTE = 60_000;
 
-const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-const DAY_YEAR = new Intl.DateTimeFormat(undefined, {
+const DAY = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short" });
+const DAY_YEAR = new Intl.DateTimeFormat(locale(), {
   day: "numeric",
   month: "short",
   year: "numeric",
 });
-const UTC_DAY = new Intl.DateTimeFormat(undefined, {
+const UTC_DAY = new Intl.DateTimeFormat(locale(), {
   day: "numeric",
   month: "short",
   timeZone: "UTC",
 });
-const UTC_DAY_YEAR = new Intl.DateTimeFormat(undefined, {
+const UTC_DAY_YEAR = new Intl.DateTimeFormat(locale(), {
   day: "numeric",
   month: "short",
   year: "numeric",
@@ -37,21 +39,24 @@ const UTC_DAY_YEAR = new Intl.DateTimeFormat(undefined, {
 });
 // A day in a sentence is written as the API writes it for Chat and for mail (`en-GB` in
 // `apps/api/src/members.ts`, `mail.ts` and `fair-use.ts`): day, month, year.
-const UTC_WORDS = new Intl.DateTimeFormat("en-GB", {
+const UTC_WORDS = new Intl.DateTimeFormat(locale() ?? "en-GB", {
   day: "numeric",
   month: "long",
   timeZone: "UTC",
 });
-const UTC_WORDS_YEAR = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
-const EXACT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-const TIME_OF_DAY = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
-const MONTH = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" });
-const HEADING = new Intl.DateTimeFormat(undefined, {
+const UTC_WORDS_YEAR = new Intl.DateTimeFormat(locale() ?? "en-GB", {
+  dateStyle: "long",
+  timeZone: "UTC",
+});
+const EXACT = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" });
+const TIME_OF_DAY = new Intl.DateTimeFormat(locale(), { timeStyle: "short" });
+const MONTH = new Intl.DateTimeFormat(locale(), { month: "short", year: "numeric" });
+const HEADING = new Intl.DateTimeFormat(locale(), {
   weekday: "long",
   month: "long",
   day: "numeric",
 });
-const HEADING_YEAR = new Intl.DateTimeFormat(undefined, {
+const HEADING_YEAR = new Intl.DateTimeFormat(locale(), {
   weekday: "long",
   month: "long",
   day: "numeric",

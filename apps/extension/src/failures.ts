@@ -6,6 +6,7 @@
  * file imports the client's type and not the client.
  */
 import type { ApiError } from "@library/api-client";
+import { heard } from "./words";
 
 const isApiError = (error: unknown): error is ApiError =>
   error instanceof Error && error.name === "ApiError";
@@ -23,8 +24,12 @@ export const RELOAD = "The extension was updated. Reload this page, then try aga
 
 /** What an act needs a connection for: the sentence a page shows when there is none. */
 export type Purpose = "save" | "capture" | "highlight";
-export const connectFirst = (purpose: Purpose) =>
-  `Connect the extension to Ink & Wit to ${purpose}.`;
+export const connectFirst = (purpose: Purpose) => CONNECT_TO[purpose];
+const CONNECT_TO: Record<Purpose, string> = {
+  save: "Connect the extension to Ink & Wit to save.",
+  capture: "Connect the extension to Ink & Wit to capture.",
+  highlight: "Connect the extension to Ink & Wit to highlight.",
+};
 
 /** What begins the sentence when that act failed. */
 export const NOT: Record<Purpose, string> = {
@@ -53,7 +58,7 @@ export function plain(error: unknown): string {
   if (error instanceof Unreachable) return UNREACHABLE;
   if (!isApiError(error)) return NO_ANSWER;
   if (/^\p{Lu}.*[.!?]$/su.test(error.message) && !/^Request failed/.test(error.message))
-    return error.message;
+    return heard(error.message);
   if (error.status === 401) return "The extension is not connected.";
   if (error.status === 404) return NOT_THERE;
   return error.status >= 500 ? NO_ANSWER : NOT_DONE;

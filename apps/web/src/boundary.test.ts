@@ -102,7 +102,12 @@ describe("every date in the app (decision 831)", () => {
   const FORMATS =
     /\.toLocale(?:Date|Time)?String\(|Intl\s*\.\s*(?:DateTimeFormat|RelativeTimeFormat)|\.to(?:Date|UTC|GMT)String\(/;
   const NOT_DATES: [file: string, line: string, what: string][] = [
-    ["numbers.ts", "export const number = (n: number) => n.toLocaleString();", "a number"],
+    ["numbers.ts", "export const number = (n: number) => n.toLocaleString(locale());", "a number"],
+    [
+      "Membership.tsx",
+      'n === null ? "–" : n.toLocaleString(locale(), { style: "percent", maximumFractionDigits: 0 });',
+      "a share of a hundred",
+    ],
     [
       "push.ts",
       'timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",',

@@ -6,7 +6,6 @@
  * -1 to 1), and `--hyp` (how far from the centre, 0 to 1). With reduced motion they are fixed and
  * nothing moves.
  */
-
 import type { MembershipCard as Card } from "@library/schema";
 import { useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
@@ -293,7 +292,7 @@ export function MembershipCardSection({ api }: { api: Api }) {
       <h2 id="member-card" className="visually-hidden">
         Your membership card
       </h2>
-      <div className="mc-stage">
+      <div className="mc-stage" dir="ltr">
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: the Turn button below is the keyboard's way to flip the card. */}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a click anywhere on the card flips it, as the button does. */}
         <div

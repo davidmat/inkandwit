@@ -3,6 +3,7 @@
  * notice for changes the API refused, and the question at sign-out while changes wait.
  */
 
+import { heard } from "@library/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Status } from "./announce";
 import type { Api } from "./api";
@@ -91,7 +92,7 @@ export function OutboxNotice({ api, user }: { api: Api; user: string | null }) {
         <ul>
           {refused.map((item) => (
             <li key={item.id}>
-              {item.label}: {item.error}
+              {item.label}: {heard(item.error ?? "")}
             </li>
           ))}
         </ul>

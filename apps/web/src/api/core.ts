@@ -1,5 +1,7 @@
 /** What every part of the API client shares: how a call goes out, and how what comes back is read. */
 import { ApiError, createClient } from "@library/api-client";
+import { languageOf } from "@library/i18n";
+import { chosenLanguage } from "@library/i18n/start";
 import type { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { COLLECTIONS_CHANGED } from "../events";
 import {
@@ -213,7 +215,15 @@ export function createCore(
     const { url, method, headers, credentials } = request;
     return send(request, () => new Request(url, { method, headers, credentials, body: file }));
   };
-  const client = createClient(baseUrl, { fetch: (request: Request) => send(request) });
+  // The language chosen here, for an e-mail that a call has sent (decision 1921). A browser says its
+  // own by itself.
+  const chosen = chosenLanguage();
+  const client = createClient(baseUrl, {
+    ...(chosen === "en" || (chosen && languageOf(chosen))
+      ? { headers: { "Accept-Language": chosen } }
+      : {}),
+    fetch: (request: Request) => send(request),
+  });
   const id = (value: string) => ({ params: { path: { id: value } } });
   return {
     client,

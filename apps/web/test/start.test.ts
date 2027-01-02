@@ -78,6 +78,28 @@ describe("the app's start", () => {
     }
   });
 
+  it("fetches the words of the browser's language alone, and starts in it offline too (decision 1916)", async () => {
+    app.signIn("u1");
+    const context = await app.browser.newContext({ locale: "de-AT", serviceWorkers: "allow" });
+    const page = await context.newPage();
+    try {
+      const words: string[] = [];
+      page.on("request", (r) => r.url().includes("/assets/words-") && words.push(r.url()));
+      await page.goto(`${app.origin}/encyclopedia`);
+      await page.getByRole("heading", { level: 1, name: "Enzyklopädie" }).waitFor();
+      expect(words).toHaveLength(1);
+      expect(words[0]).toContain("/assets/words-de-");
+      await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+      await page.reload();
+      await page.getByRole("heading", { level: 1, name: "Enzyklopädie" }).waitFor();
+      await context.setOffline(true);
+      await page.reload();
+      await page.getByRole("heading", { level: 1, name: "Enzyklopädie" }).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+
   it("shows a visitor the sign-in card, and no failure", async () => {
     app.signIn(null);
     const context = await app.browser.newContext();

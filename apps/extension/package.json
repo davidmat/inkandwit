@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@library/extractor": "workspace:*",
+    "@library/i18n": "workspace:*",
     "@library/reader": "workspace:*",
     "@library/api-client": "workspace:*",
     "@library/schema": "workspace:*",
