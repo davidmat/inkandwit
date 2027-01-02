@@ -176,6 +176,17 @@ The defaults since 09/12/2026 (decisions 400 and 401): `summarise`, `relate` and
 
 **Runs in the Librarian's object (decision 712).** Requests into one Librarian interleave while one awaits D1, a model or a session, so the object runs the work for one operation id one call at a time, compiles one at a time, and drafts one pitch at a time; a second call gets the first one's run or draft. What a run's tools count (web searches, pages read, the open comments it was shown) is kept in the object's SQLite table `librarian_run_notes`, so an eviction does not reset a cap, and removed when the run is scored. Runs scored more than 90 days ago and daily review records older than 30 days are pruned whenever a run starts. Pi keeps each run's session, which it cannot remove yet: Pi Durable is adding a conversation delete ([earendil-works/pi#11026](https://github.com/earendil-works/pi/issues/11026)), and the prune will call it when a release has it (decision 735, [#305](https://github.com/davidmat/inkandwit/issues/305)).
 
+## The API's main file
+
+Cloudflare reads a Worker's main file whole before it takes a version, and refuses a Worker that is slow to start (error 10021). So large packages that only some requests need are modules of their own beside it, read when they are first used (decision 1603): the reader of PDFs, passkeys and the three model providers' packages that the Librarian's harness uses.
+
+- `apps/api/scripts/apart.ts` builds each as one file, before every deploy and every `pnpm dev` (`build` in `wrangler.jsonc`).
+- `apps/api/src/apart/` has a stand-in for each, which takes its place in the bundle (`alias` there). The code imports the package by its own name, and the tests use the package itself.
+- A stand-in can only give functions that answer with a promise, or stand where the importing file is itself imported dynamically, as the providers' packages are. `cssomnom`, which linkedom uses, is neither.
+- `pnpm build` fails when the main file is over its limit (`scripts/main-file.ts`).
+
+To measure the start: `pnpm exec wrangler check startup --args="--env staging"` in `apps/api`. Every deploy prints what Cloudflare measured, as "Worker Startup Time".
+
 ## Young dependencies
 
 What the app stands on that its makers call experimental or beta, or that still changes often (read on 22/12/2026, decision 1088). Each package here is asked for in one exact version, the same in every part of the repository, and `scripts/dependencies.test.ts` fails when one is not, or when a pre-release version is used that is not in this list. To raise one, read its changelog first, then run the tests of what uses it.

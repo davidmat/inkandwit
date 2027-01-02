@@ -7,8 +7,14 @@ import type { PageRect, PdfLayout } from "@library/schema";
 
 export { rectsFor } from "./layout";
 
+/** The custom property, on the document's root, that holds how wide a page is. */
+export const PAGE_WIDTH = "--pdf-page-width";
+/** The size a run is measured at, in pixels: large, so that rounding takes no part in it. */
+const MEASURED_AT = 100;
+
 export class PdfTextLayer {
   readonly element: HTMLElement;
+  private isStretched = false;
 
   /**
    * `page` is the page's index in `layout` and `text` the content's text model (text.ts); the
@@ -22,12 +28,16 @@ export class PdfTextLayer {
   ) {
     this.element = doc.createElement("div");
     this.element.className = "pdf-text-layer";
-    const spans = layout.pages[page]?.spans ?? [];
+    const { spans = [], width = 1, height = 1 } = layout.pages[page] ?? {};
+    /** How high a page is for each pixel it is wide. */
+    const tall = height / width;
     for (const span of spans) {
       const el = doc.createElement("span");
       el.dataset.o = String(span.o);
-      el.dataset.h = String(span.h);
-      el.dataset.w = String(span.w);
+      // A run's type is as high as its box, whatever width the page is drawn at.
+      el.style.fontSize = `calc(var(${PAGE_WIDTH}) * ${(span.h * tall).toFixed(6)})`;
+      // How wide its box is for that size.
+      el.dataset.w = String(span.w / (span.h * tall || 1));
       el.style.left = `${span.x * 100}%`;
       el.style.top = `${span.y * 100}%`;
       el.style.width = `${span.w * 100}%`;
@@ -38,20 +48,20 @@ export class PdfTextLayer {
   }
 
   /**
-   * Sizes the text to the page as drawn `height` pixels high: each run's type is its box's
-   * height, stretched so the run is as wide as its box (selection then matches the drawn text).
+   * Stretches each run to be as wide as its box, so that a selection lies on the drawn words. How
+   * much is the same at every size, so it is measured once, when the page comes near.
    */
-  fit(height: number, width: number): void {
-    const doc = this.element.ownerDocument;
-    const canvas = doc.createElement("canvas");
+  stretch(): void {
+    if (this.isStretched) return;
+    this.isStretched = true;
+    const canvas = this.element.ownerDocument.createElement("canvas");
     const context = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+    if (!context) return;
+    context.font = `${MEASURED_AT}px sans-serif`;
     for (const el of Array.from(this.element.children) as HTMLElement[]) {
-      const size = Number(el.dataset.h) * height;
-      el.style.fontSize = `${size}px`;
-      if (!context) continue;
-      context.font = `${size}px sans-serif`;
       const measured = context.measureText(el.textContent ?? "").width;
-      if (measured > 0) el.style.transform = `scaleX(${(Number(el.dataset.w) * width) / measured})`;
+      if (measured > 0)
+        el.style.transform = `scaleX(${(Number(el.dataset.w) * MEASURED_AT) / measured})`;
     }
   }
 }

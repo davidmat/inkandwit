@@ -9,7 +9,10 @@
     "./text": "./src/text.ts",
     "./page": "./src/page.ts",
     "./layout": "./src/layout.ts",
-    "./reader.css": "./src/reader.css"
+    "./painted": "./src/painted.ts",
+    "./lazy": "./src/lazy.ts",
+    "./reader.css": "./src/with-math.css",
+    "./text.css": "./src/reader.css"
   },
   "scripts": {
     "typecheck": "tsc -p .",

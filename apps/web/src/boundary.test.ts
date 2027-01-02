@@ -53,6 +53,21 @@ describe("the web app's boundary", () => {
     );
   });
 
+  it("loads the painters of code and formulas on demand, and the Encyclopedia no renderer (#896)", () => {
+    const named = files.flatMap((file) =>
+      imports(readFileSync(file, "utf8")).map((spec) => ({ file: relative(root, file), spec })),
+    );
+    // `@library/reader/lazy` brings the two libraries once a text needs them; `painted` holds them.
+    expect(
+      named.filter(({ spec }) => /^(katex|highlight\.js)|^@library\/reader\/painted$/.test(spec)),
+    ).toEqual([]);
+    expect(
+      named
+        .filter(({ file, spec }) => /^Encyclopedia/.test(file) && /^@library\/reader/.test(spec))
+        .filter(({ spec }) => !/\/(page|text)$/.test(spec)),
+    ).toEqual([]);
+  });
+
   it("has no admin page and asks the API for nothing of an admin's (decision 871)", () => {
     // The admin's work is the portal's, a site of its own (decision 762). What the app keeps is
     // the step before the portal's sign-in (`/admin-sign-in`) and, for an admin, a link there.
