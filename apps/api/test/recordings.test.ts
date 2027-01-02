@@ -4,6 +4,7 @@
  * long videos in stretches (decisions 1890 to 1898).
  */
 import { env } from "cloudflare:test";
+import { CallFailed } from "@library/ai";
 import { contentText } from "@library/reader/text";
 import { ItemContent, ItemMedia, SaveResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -422,12 +423,12 @@ describe("a long video (#1134)", () => {
     );
     const { asked, deps } = watching();
     await drainQueue(deps);
-    expect(asked).toEqual(["0-1080", "1080-2160", "2160-3240", "3240-4320", "4320-5400"]);
+    expect(asked).toEqual(["0-1800", "1800-3600", "3600-5400"]);
     const { blocks } = ItemContent.parse(
       await (await call(`/items/${item}/content`, { cookie })).json(),
     );
     const last = blocks.at(-1);
-    expect(last?.type === "paragraph" && last.time?.start).toBe(4325);
+    expect(last?.type === "paragraph" && last.time?.start).toBe(3605);
     expect((await media(item, cookie)).transcript).toMatchObject({
       status: "done",
       partial: false,
@@ -437,7 +438,11 @@ describe("a long video (#1134)", () => {
   it("goes on in a new message when a run has watched long enough, and counts no try", async () => {
     const { id: userId, cookie } = await createUser();
     const id = "moreThanRun";
-    const item = await save(cookie, `https://www.youtube.com/watch?v=${id}`, details(id, 2 * HOUR));
+    const item = await save(
+      cookie,
+      `https://www.youtube.com/watch?v=${id}`,
+      details(id, 2.5 * HOUR),
+    );
     // Every call takes more than half of a run's time, so a run watches two stretches.
     let later = 0;
     const clock = Date.now.bind(Date);
@@ -449,8 +454,8 @@ describe("a long video (#1134)", () => {
     const outcomes = await drainQueue(deps);
     const runs = outcomes.filter((o) => o.body.stage === "transcribe");
     expect(runs.map((run) => run.result)).toEqual(["ack", "ack", "ack"]);
-    expect(asked).toHaveLength(6);
-    expect(new Set(asked).size).toBe(6);
+    expect(asked).toHaveLength(5);
+    expect(new Set(asked).size).toBe(5);
     expect((await media(item, cookie)).transcript).toMatchObject({ status: "done", error: null });
     const job = await env.DB.prepare(
       "SELECT attempts FROM jobs WHERE user_id = ? AND item_id = ? AND stage = 'transcribe'",
@@ -464,15 +469,15 @@ describe("a long video (#1134)", () => {
     const { cookie } = await createUser();
     const id = "breaksInTwo";
     const item = await save(cookie, `https://www.youtube.com/watch?v=${id}`, details(id, HOUR));
-    await drainQueue(watching(["1200-2400"]).deps);
+    await drainQueue(watching(["1800-3600"]).deps);
     expect((await media(item, cookie)).transcript.partial).toBe(true);
     expect((await again(item, cookie)).status).toBe(202);
     const { asked, deps } = watching();
     await drainQueue(deps);
-    expect(asked).toEqual(["1200-1800", "1800-2400"]);
+    expect(asked).toEqual(["1800-2400", "2400-3000", "3000-3600"]);
     expect((await media(item, cookie)).transcript.partial).toBe(false);
     const words = await text(item, cookie);
-    for (const from of [0, 1200, 1800, 2400])
+    for (const from of [0, 1800, 2400, 3000])
       expect(words).toContain(`Said after ${from} seconds.`);
   });
 
@@ -490,10 +495,29 @@ describe("a long video (#1134)", () => {
       ]),
     ).toEqual([
       { start: 0, end: 2700, heard },
-      { start: 2700, end: 3600 },
-      { start: 3600, end: 4500 },
-      { start: 4500, end: 5400 },
+      { start: 2700, end: 4050 },
+      { start: 4050, end: 5400 },
     ]);
+  });
+
+  it("that the model answers nothing about fails on the first try, and says so", async () => {
+    const { cookie } = await createUser();
+    const id = "moderated11";
+    const item = await save(cookie, `https://www.youtube.com/watch?v=${id}`, youtube(id, {}));
+    const outcomes = await drainQueue({
+      ...noFetch,
+      runner: () => async (model, request, workload) => {
+        if (workload === "watch") throw new CallFailed(model, 422, "Content moderation error");
+        return gateway.runner(model, request, workload);
+      },
+    });
+    expect(outcomes.filter((o) => o.body.stage === "transcribe").map((o) => o.result)).toEqual([
+      "ack",
+    ]);
+    expect((await media(item, cookie)).transcript).toMatchObject({
+      status: "failed",
+      error: "The model that watches videos gives no answer about this one",
+    });
   });
 
   it.each([
