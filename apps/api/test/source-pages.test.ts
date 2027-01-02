@@ -115,7 +115,8 @@ describe("the source pages that wait", () => {
       ).bind(first),
     ]);
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
-    await backfillSourcePages(env.DB);
+    // Past a batch's hundred: the test files share the database, and other tests' pages wait too.
+    await backfillSourcePages(env.DB, 10_000);
     expect(said).toHaveBeenCalled();
     said.mockRestore();
     expect(await bodyOf(first)).toBe("");
