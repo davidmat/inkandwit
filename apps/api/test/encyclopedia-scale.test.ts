@@ -21,8 +21,8 @@ import { call, createUser } from "./helpers";
 
 const N = 10_000;
 
-/** Fills an account with N items, their source pages, N written pages citing them, and marks. */
 /**
+ * Fills an account with N items, their source pages, N written pages citing them, and marks.
  * Its source pages are written: the test files share one database, and ten thousand that wait to
  * be would keep `backfillSourcePages` from every other file's.
  */
