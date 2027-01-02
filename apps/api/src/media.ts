@@ -155,17 +155,20 @@ export async function storeMedia(
   key: string,
   response: Response,
   limit = MAX_AUDIO_BYTES,
+  /** The name the server gave the file, kept with it: an item's first title. */
+  name: string | null = null,
 ): Promise<{ size: number; contentType: string }> {
   if (!response.ok || !response.body) throw new Error(`the media file returned ${response.status}`);
   const contentType = (response.headers.get("content-type") ?? "application/octet-stream")
     .split(";")[0]
     ?.trim() as string;
+  const named = name ? { customMetadata: { name } } : {};
   const length = Number(response.headers.get("content-length") ?? Number.NaN);
   if (Number.isFinite(length) && length > limit)
     throw new StageSkipped(`the media file is ${Math.round(length / 1e6)} MB, over the limit`);
   if (Number.isFinite(length) && length > 0) {
     const stream = new FixedLengthStream(length);
-    const put = bucket.put(key, stream.readable, { httpMetadata: { contentType } });
+    const put = bucket.put(key, stream.readable, { httpMetadata: { contentType }, ...named });
     await response.body.pipeTo(stream.writable);
     await put;
     return { size: length, contentType };
@@ -180,7 +183,7 @@ export async function storeMedia(
       throw new StageSkipped("the media file is over the limit for a file sent without its size");
     throw error;
   }
-  await bucket.put(key, bytes, { httpMetadata: { contentType } });
+  await bucket.put(key, bytes, { httpMetadata: { contentType }, ...named });
   return { size: bytes.byteLength, contentType };
 }
 
@@ -473,10 +476,7 @@ export async function transcribeItem(
     // model, so an item marked "do not process" still gets its page transcript (like captions).
     const after = await library.getItem(itemId);
     return {
-      enrich:
-        !!after &&
-        !after.doNotProcess &&
-        (after.enrichment === "pending" || after.enrichment === "failed"),
+      enrich: !!after && !after.doNotProcess && after.enrichment !== "done",
     };
   }
   const config = await effectiveConfig(env);
@@ -751,7 +751,7 @@ export async function fileKey(
   itemId: string,
 ): Promise<string | null> {
   const snapshot = await library.getSnapshot(itemId);
-  if (snapshot && !snapshot.contentType.startsWith("text/html")) return snapshot.key;
+  if (snapshot && !snapshot.contentType.startsWith("text/")) return snapshot.key;
   const key = mediaKey(library.userId, itemId);
   return (await bucket.head(key)) ? key : null;
 }

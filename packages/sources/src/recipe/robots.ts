@@ -1,7 +1,6 @@
 /** robots.txt (RFC 9309), for the pages a feed is made from (decision 1015). */
 
-/** The name this app reads pages under, as a robots.txt addresses it. */
-export const ROBOT = "LibraryBot";
+import { ROBOT } from "@library/schema/robot";
 
 interface Rule {
   allow: boolean;

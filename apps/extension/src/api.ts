@@ -16,10 +16,13 @@ import {
   ItemCollections,
   ItemHighlights,
   MAX_CAPTURE_BYTES,
+  Me,
   Note,
   SaveResponse,
+  type Shelf,
 } from "@library/schema";
 import { API_URL } from "./config";
+import { Unreachable } from "./failures";
 import { forgetSession, keepSession, sessionToken } from "./session";
 
 export { ApiError };
@@ -32,7 +35,9 @@ const client = createClient(API_URL, {
   fetch: async (request: Request) => {
     const token = await sessionToken();
     if (token) request.headers.set("Authorization", `Bearer ${token}`);
-    const response = await fetch(request);
+    const response = await fetch(request).catch(() => {
+      throw new Unreachable();
+    });
     // A session the API no longer knows: forget it, so the owner is asked to connect again.
     if (response.status === 401 && token && token === (await sessionToken())) await forgetSession();
     return response;
@@ -64,6 +69,8 @@ export const api = {
     await forgetSession();
     return ended;
   },
+  /** The account the extension is connected to (#780). */
+  me: async () => Me.parse(await unwrap(client.GET("/me"))),
   save: async (url: string, html?: string) =>
     SaveResponse.parse(
       await unwrap(client.POST("/items", { body: html ? { url, html } : { url } })),
@@ -101,15 +108,18 @@ export const api = {
         client.PUT("/items/{id}/collections", { ...id(itemId), body: { collectionIds } }),
       ),
     ),
-  addNote: async (itemId: string, body: string) =>
-    Note.parse(
-      await unwrap(client.POST("/notes", { body: { targetType: "item", targetId: itemId, body } })),
-    ),
+  /** Moves an item to another shelf. The answer is the whole item, which nothing here needs. */
+  move: async (itemId: string, shelf: Shelf): Promise<void> => {
+    await unwrap(client.PUT("/items/{id}/shelf", { ...id(itemId), body: { shelf } }));
+  },
+  addNote: async (targetType: "item" | "highlight", targetId: string, body: string) =>
+    Note.parse(await unwrap(client.POST("/notes", { body: { targetType, targetId, body } }))),
   editNote: async (noteId: string, body: string) =>
     Note.parse(await unwrap(client.PATCH("/notes/{id}", { ...id(noteId), body: { body } }))),
+  /** The most a call may ask for (ChangesQuery), so that a long history takes few calls. */
   changes: async (cursor: number) =>
     ChangePage.parse(
-      await unwrap(client.GET("/changes", { params: { query: { cursor, limit: 500 } } })),
+      await unwrap(client.GET("/changes", { params: { query: { cursor, limit: 1000 } } })),
     ),
 };
 

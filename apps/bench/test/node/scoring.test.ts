@@ -9,6 +9,7 @@ import {
   coverage,
   embedDocuments,
   recipeParts,
+  recipeScore,
   type ScoreContext,
   scoreCase,
   wordErrorRate,
@@ -63,6 +64,7 @@ describe("recipe", () => {
     { url: "https://notes.example/a", title: "One", published: Date.UTC(2026, 10, 1) },
     { url: "https://notes.example/b", title: "Two", published: Date.UTC(2026, 10, 2) },
   ];
+  const feed = { known, whole: false };
   const entry = (path: string, title: string, published: number | null = null) => ({
     url: `https://notes.example/${path}`,
     title,
@@ -71,14 +73,56 @@ describe("recipe", () => {
   });
 
   it("counts the entries found, what else was found among them, and their titles", () => {
-    expect(recipeParts([entry("a", "One", known[0]?.published), entry("b", "Two")], known)).toEqual(
-      { found: 1, clean: 1, titles: 1, dates: 0.5 },
-    );
+    expect(recipeParts([entry("a", "One", known[0]?.published), entry("b", "Two")], feed)).toEqual({
+      found: 1,
+      clean: 1,
+      titles: 1,
+      dates: 0.5,
+    });
     // A menu's links ahead of the entries are not entries; older pieces after the last one may be.
     expect(
-      recipeParts([entry("about", "About"), entry("a", "Read more"), entry("old", "Old")], known),
+      recipeParts([entry("about", "About"), entry("a", "Read more"), entry("old", "Old")], feed),
     ).toEqual({ found: 0.5, clean: 0.5, titles: 0, dates: 0 });
-    expect(recipeParts([], known)).toEqual({ found: 0, clean: 0, titles: 0, dates: 0 });
+    expect(recipeParts([], feed)).toEqual({ found: 0, clean: 0, titles: 0, dates: 0 });
+  });
+
+  it("holds a footer's links and a missing date against a recipe where the whole list is known", () => {
+    const whole = { known, whole: true };
+    const right = known.map((k) => entry(k.url.slice(-1), k.title, k.published));
+    expect(recipeScore(recipeParts(right, whole), whole)).toBeCloseTo(1);
+    const more = recipeParts([...right, entry("about", "About"), entry("terms", "Terms")], whole);
+    expect(more).toMatchObject({ found: 1, clean: 0.5 });
+    expect(recipeScore(more, whole)).toBeLessThan(0.95);
+    const undated = recipeParts([entry("a", "One"), entry("b", "Two")], whole);
+    expect(recipeScore(undated, whole)).toBeCloseTo(0.9);
+    // Of a feed's page it is not known what the page shows.
+    expect(recipeScore(undated, feed)).toBeCloseTo(1);
+  });
+
+  const scored = async (id: string, reply: unknown) => {
+    const c = sets.recipe.cases.find((x) => x.id === `by-hand/${id}`);
+    if (!c) throw new Error("case missing");
+    const runner: Runner = async () => say(JSON.stringify(reply));
+    const { models } = modelsWith("recipe", chat("@cf/test/cand"), runner);
+    return scoreCase("recipe", c, ctx("recipe", models));
+  };
+
+  it("tells a right recipe from one that takes every link of the site", async () => {
+    const right = { entry: "table.stellen tbody tr", link: ".stelle a", date: ".datum" };
+    expect(await scored("jobs-de", right)).toMatchObject({ status: "ok", score: 1 });
+    const every = await scored("jobs-de", { entry: "a[href^='/']" });
+    expect(every.parts).toMatchObject({ found: 1, titles: 1 });
+    expect(every.score).toBeLessThan(0.9);
+  });
+
+  it("gives a page with no list its point for the answer that says so, and for no other", async () => {
+    expect(await scored("article-en", { entry: null })).toMatchObject({ status: "ok", score: 1 });
+    expect(await scored("article-en", { entry: ".related li", link: "a" })).toMatchObject({
+      score: 0,
+    });
+    expect(await scored("article-en", { list: "none" })).toMatchObject({ status: "failed" });
+    // Said of a page that has one, it is no answer.
+    expect(await scored("jobs-de", { entry: null })).toMatchObject({ score: 0 });
   });
 
   it("runs the model's recipe on the saved page, and scores a reply that is none as nothing", async () => {
@@ -129,6 +173,40 @@ describe("scoring one case", () => {
     expect(meter.usage).toEqual({ input: 2000, output: 200 });
     // Twice 1000 × 2 + 100 × 4 US dollars per million tokens, at 1 euro a dollar.
     expect(meter.costMicroEur).toBe(4800);
+  });
+
+  it("summarise: a tie to something of theirs counts only when it is about the same (#1030)", async () => {
+    const lineFor = async (id: string, whyItMatters: string) => {
+      const c = sets.summarise.cases.find((x) => x.id === id);
+      if (!c) throw new Error("case missing");
+      const runner: Runner = async () =>
+        say(
+          JSON.stringify({
+            summary: "It says what the text is about, in a line.",
+            keyPoints: ["One of the points", "Two of the points", "Three of the points"],
+            whyItMatters,
+            language: "en",
+            tags: [],
+            topics: [],
+          }),
+        );
+      const { models } = modelsWith("summarise", chat("@cf/test/cand"), runner);
+      return (await scoreCase("summarise", c, ctx("summarise", models))).parts;
+    };
+    const apart = "paulgraham-maker-schedule-beside";
+    expect(await lineFor(apart, "As a baker, this fits your sourdough.")).toMatchObject({
+      plain: 0,
+      unforced: 0,
+    });
+    expect(await lineFor(apart, "It gives a rule for where to put meetings.")).toMatchObject({
+      plain: 1,
+      unforced: 1,
+    });
+    const same = "wikipedia-raft-beside";
+    expect(await lineFor(same, "It is easier to follow than “Paxos made simple”.")).toMatchObject({
+      tied: 1,
+    });
+    expect(await lineFor(same, "It lists the steps of an election.")).toMatchObject({ tied: 0 });
   });
 
   it("summarise: a reply in the wrong language loses that check", async () => {

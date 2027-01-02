@@ -5,7 +5,7 @@
  */
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { stagesAgain } from "../src/again";
 import { type AgentRuntime, librarianOf } from "../src/agent/runtime";
 import { librarianSchedule, memberSchedule, publicistSchedule } from "../src/agent/schedule";
@@ -52,6 +52,20 @@ describe("a store's alarm", () => {
     }
     return kinds.sort();
   };
+  /** The stores' own events written from now on, each with its part; no other word is in them. */
+  const events = () => {
+    const written = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => written.mockRestore());
+    return () =>
+      written.mock.calls.flatMap(([first]) => {
+        const name = (first as Record<string, string> | undefined)?.["event.name"];
+        if (!name?.startsWith("store.")) return [];
+        const { message, "event.name": _, part, ...more } = first as Record<string, string>;
+        expect(message).toMatch(/^A store('s own work failed \([a-z-]+\)| stopped looking at)/);
+        expect(more).toEqual({});
+        return [part ? `${name} ${part}` : name];
+      });
+  };
   const account = (set: string, ...values: unknown[]) =>
     env.DB.prepare(`UPDATE users SET ${set} WHERE id = ?`)
       .bind(...values, alice.id)
@@ -64,6 +78,11 @@ describe("a store's alarm", () => {
     library = await seed(alice);
     await settleBackground();
     await moveToStore(alice.id);
+    // The library's comments were answered: one that waits has a test of its own.
+    await own()
+      .prepare("UPDATE page_comments SET state = 'answered' WHERE user_id = ?")
+      .bind(alice.id)
+      .run();
     await noAlarm();
   });
   afterAll(() => useStoreBindings(null));
@@ -403,6 +422,61 @@ describe("a store's alarm", () => {
     queued.length = 0;
   }, 120_000);
 
+  it("asks again about a comment nobody answered, and closes it after three tries", async () => {
+    faux.setResponses(Array.from({ length: 10 }, () => fauxAssistantMessage("Done.")));
+    await account("seen_at = ?", Date.now() - 31 * DAY);
+    const db = own();
+    await db
+      .prepare("UPDATE encyclopedia_pending SET taken_at = ? WHERE user_id = ?")
+      .bind(Date.now(), alice.id)
+      .run();
+    const comment = await db
+      .prepare("SELECT id FROM page_comments WHERE user_id = ? LIMIT 1")
+      .bind(alice.id)
+      .first<{ id: string }>();
+    const id = comment?.id as string;
+    const waits = (set: string, ...values: unknown[]) =>
+      db
+        .prepare(`UPDATE page_comments SET state = 'open', ${set} WHERE user_id = ? AND id = ?`)
+        .bind(...values, alice.id, id)
+        .run();
+    const look = async () => {
+      await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+      expect(await runDurableObjectAlarm(store())).toBe(true);
+      return alarm();
+    };
+    const state = async () =>
+      (
+        await db
+          .prepare("SELECT state FROM page_comments WHERE user_id = ? AND id = ?")
+          .bind(alice.id, id)
+          .first<{ state: string }>()
+      )?.state;
+    // The Librarian names every run it ever had: only the ones about a comment count here.
+    const asked = async () => (await runs()).filter((kind) => kind === "comment").length;
+    const before = await asked();
+    // Tried a moment ago: the store looks again an hour after that, member or no member.
+    const at = Date.now();
+    await waits("tried_at = ?, tries = 1, rested_at = NULL", at);
+    expect(await look()).toBe(at + 3600_000);
+    expect(await asked()).toBe(before);
+    // Held back by fair use since: a day.
+    await waits("rested_at = ?", at + 1);
+    expect(await look()).toBe(at + 1 + DAY);
+    // The hour is over: the Librarian is asked, and a run that ends without an answer closes it.
+    await waits("tried_at = ?, rested_at = NULL", at - 2 * 3600_000);
+    await look();
+    expect(await asked()).toBe(before + 1);
+    expect(await state()).toBe("answered");
+    // Asked three times and never answered: it is closed without a fourth.
+    await waits("tried_at = ?, tries = 3", at - 2 * 3600_000);
+    await look();
+    expect(await asked()).toBe(before + 1);
+    expect(await state()).toBe("answered");
+    await noAlarm();
+    queued.length = 0;
+  }, 120_000);
+
   it("waits longer each time an away member's material is still not taken in", async () => {
     const settled = Date.now() - 2 * SETTLE_MS;
     await account("seen_at = ?", settled - 31 * DAY);
@@ -503,6 +577,7 @@ describe("a store's alarm", () => {
         INGEST: testEnv.INGEST,
       })),
     );
+    const said = events();
     const waits: (number | null)[] = [];
     for (let look = 0; look < 9; look++) {
       await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
@@ -514,6 +589,58 @@ describe("a store's alarm", () => {
     }
     // A quarter of an hour, doubled up to a day, and then none: a request or a mark wakes it.
     expect(waits).toEqual([1, 2, 4, 8, 16, 32, 64, null]);
+    // Each failed look is an event the keeper can count, and so is the last: nobody looks now.
+    expect(said()).toEqual([...Array(8).fill("store.failed register"), "store.asleep"]);
+  });
+
+  it("does its housekeeping when its schedule failed, and says which part did", async () => {
+    const at = Date.now();
+    await account("seen_at = ?", at);
+    await own()
+      .prepare("UPDATE cards SET state = 'new', fades_at = ? WHERE user_id = ?")
+      .bind(at - 1, alice.id)
+      .run();
+    // What the register is asked for the schedule alone is refused.
+    useStoreBindings(() => ({
+      AI: testEnv.AI,
+      VECTORS: testEnv.VECTORS,
+      INGEST: testEnv.INGEST,
+      DB: new Proxy(env.DB, {
+        get(db, name) {
+          if (name === "prepare")
+            return (sql: string) => {
+              if (/librarian_review_at/.test(sql)) throw new Error("words of https://a.test/page");
+              return db.prepare(sql);
+            };
+          const value = Reflect.get(db, name);
+          return typeof value === "function" ? value.bind(db) : value;
+        },
+      }),
+    }));
+    onTestFinished(() =>
+      useStoreBindings(() => ({
+        AI: testEnv.AI,
+        VECTORS: testEnv.VECTORS,
+        INGEST: testEnv.INGEST,
+      })),
+    );
+    const said = events();
+    await runInDurableObject(store(), (_store, state) => state.storage.setAlarm(Date.now()));
+    expect(await runDurableObjectAlarm(store())).toBe(true);
+    expect(said()).toEqual(["store.failed schedule"]);
+    const waiting = await own()
+      .prepare(
+        "SELECT COUNT(*) AS n FROM cards WHERE user_id = ? AND state = 'new' AND fades_at < ?",
+      )
+      .bind(alice.id, at)
+      .first("n");
+    expect(waiting).toBe(0);
+    // And it looks again at the schedule's next step.
+    const next = (await alarm()) as number;
+    expect(next).toBeGreaterThan(at);
+    expect(next).toBeLessThanOrEqual(Date.now() + TICK_MS);
+    await settleBackground();
+    queued.length = 0;
   });
 
   it("looks now when a person asks for a step, wherever the member is", async () => {

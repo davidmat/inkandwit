@@ -30,9 +30,11 @@ import { DataRequestsSection } from "./DataRequests";
 import { DeleteAccountSection } from "./DeleteAccount";
 import { Icon } from "./Icon";
 import { InvitationsSection } from "./Invitations";
+import { setShortcuts, useShortcuts } from "./keys";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
+import { READER_SHORTCUTS } from "./reader-keys";
 import { restingLine } from "./rest";
 import { ConnectionsSection } from "./Setup";
 import { SignInWaysSection } from "./SignInWays";
@@ -552,8 +554,9 @@ const SHORTCUTS: [string, string][] = [
   ["Enter", "Open the focused row"],
   ["e", "Mark the focused Reading row as read"],
   ["a", "Archive the focused row"],
+  ["x", "Select the focused row in the Library, for doing one thing to several"],
   ["z", "Undo a move or a delete, while its notice shows"],
-  ["Escape", "Close a menu or dialog"],
+  ["Escape", "Close a menu or dialog, or end selecting"],
 ];
 
 /** Feeds' own keys, Feedbin's (handled in `Periodicals.tsx`, decision 439). */
@@ -568,6 +571,36 @@ const PERIODICALS_SHORTCUTS: [string, string][] = [
   ["r", "Check for new entries"],
   ["Escape", "Back to the list (on a phone)"],
 ];
+
+/** The shortcuts, with the switch that turns those of one character off (#864). */
+function ShortcutsSection() {
+  const on = useShortcuts();
+  return (
+    <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
+      <h2 id="shortcuts">Keyboard shortcuts</h2>
+      <p className="muted">They work anywhere except while typing in a field.</p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(event) => setShortcuts(event.target.checked)}
+        />{" "}
+        <span>
+          Use shortcuts of a single key
+          <small className="muted">
+            Turn them off if speech input or a stray key sets them off. Escape, Enter and the arrow
+            keys still work. Saved on this browser.
+          </small>
+        </span>
+      </label>
+      <ShortcutList shortcuts={SHORTCUTS} />
+      <h3>In the reader</h3>
+      <ShortcutList shortcuts={READER_SHORTCUTS} />
+      <h3>In Feeds</h3>
+      <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
+    </section>
+  );
+}
 
 function ShortcutList({ shortcuts }: { shortcuts: [string, string][] }) {
   return (
@@ -1156,15 +1189,7 @@ export function MembershipPage({
         <div id="reading-section">
           <ReadingSetting />
         </div>
-        {keys ? (
-          <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
-            <h2 id="shortcuts">Keyboard shortcuts</h2>
-            <p className="muted">They work anywhere except while typing in a field.</p>
-            <ShortcutList shortcuts={SHORTCUTS} />
-            <h3>In Feeds</h3>
-            <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
-          </section>
-        ) : null}
+        {keys ? <ShortcutsSection /> : null}
       </>
     ),
   };

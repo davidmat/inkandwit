@@ -16,6 +16,38 @@ const MAX_BYTES = 2 * 1024 * 1024;
 /** The newest episodes the directory gives for a show; an older one is looked up by its own id. */
 const EPISODES = 200;
 
+/** A show's number in Apple's directory, from its address there or on Overcast, or an episode's. */
+export function podcastShow(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  const { hostname, pathname } = parsed;
+  if (hostname === "podcasts.apple.com" || hostname === "itunes.apple.com")
+    return /\/podcast\/(?:[^/]+\/)?id(\d{1,20})(?:\/|$)/.exec(pathname)?.[1] ?? null;
+  if (hostname === "overcast.fm") return /^\/itunes(\d{1,20})(?:\/|$)/.exec(pathname)?.[1] ?? null;
+  return null;
+}
+
+/**
+ * The address of a show's own feed, from a podcast app's address for it (#1168); null when the
+ * address is none, the directory is switched off or knows no feed, or it could not be asked. The
+ * address is then looked at like any other.
+ */
+export async function podcastFeed(
+  db: D1Database,
+  url: string,
+  fetchImpl: Fetch = (input, init) => fetch(input, init),
+): Promise<string | null> {
+  const show = podcastShow(url);
+  if (!show || !(await integrationOn(db, "podcasts"))) return null;
+  const found = await lookUp(db, `${DIRECTORY}?id=${show}&entity=podcast`, fetchImpl);
+  const feed = found?.find((r) => String(r.collectionId) === show && r.feedUrl)?.feedUrl;
+  return feed && URL.canParse(feed) && /^https?:/i.test(feed) ? feed : null;
+}
+
 /** An Apple Podcasts episode's show and episode ids, from its address; null for anything else. */
 export function appleEpisode(url: string): { show: string; episode: string } | null {
   let parsed: URL;
@@ -31,11 +63,13 @@ export function appleEpisode(url: string): { show: string; episode: string } | n
   return show && episode && /^\d{1,20}$/.test(episode) ? { show, episode } : null;
 }
 
-/** One episode as the directory describes it (the fields used here). */
+/** One episode, or a show, as the directory describes it (the fields used here). */
 export interface DirectoryEpisode {
   wrapperType?: string;
   kind?: string;
   trackId?: number;
+  collectionId?: number;
+  feedUrl?: string;
   trackName?: string;
   collectionName?: string;
   artistName?: string;

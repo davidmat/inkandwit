@@ -10,7 +10,7 @@ It is closed until the admin opens it, in the [admin portal](admin-portal.md) un
 
 | Setting | Unless changed | What it does |
 |---|---|---|
-| Anybody can make an account | Off | Off, the card does not offer it and the page says that new accounts are closed. Accounts that were made stay |
+| Anybody can make an account | Off | Off, the card does not offer it, and the page the landing page leads to says so before anything is typed and points to the request slip. Accounts that were made stay |
 | Accounts made this way, at most | 50 | Counts accounts, those being removed included, so that nobody gets a fresh allowance by deleting an account, and links that can still be used. It is apart from the [ceiling on members](#limits), so strangers never take the place of somebody who is invited |
 | Messages with a link in 24 hours, at most | 20 | Every message counts, whatever became of it. One address gets one an hour and three in 24 hours, whoever asks; a newer link never ends an older one. One connection can ask for five in 24 hours, so that a script with made-up addresses cannot use up the day for everybody |
 | Monthly allowance | 1 euro | What the account starts with under [Fair use](#fair-use), where the admin can change it for one account. The ceiling for everyone holds these accounts too |
@@ -45,7 +45,7 @@ An invitation opens nothing while the account that sent it is paused or being re
 
 ## Requests for an invitation
 
-The landing page has a request slip, "Ask for an invitation" (decision 810). A person leaves an e-mail address and, if they like, a line about themselves of at most 200 characters. The page runs no script: the slip is a plain form that the browser posts to the API, which sends the browser on to a page of the landing site that says what happened.
+The landing page has a request slip, under "No room just now? Ask for an invitation." (decision 810). A person leaves an e-mail address and, if they like, a line about themselves of at most 200 characters. The page runs no script: the slip is a plain form that the browser posts to the API, which sends the browser on to a page of the landing site that says what happened.
 
 Nothing is sent to the address at that point. The request waits in the [admin portal](admin-portal.md), under **Requests**, oldest first, with the address, the line, when it was asked and the day it will be deleted. The Overview says how many wait.
 
@@ -105,7 +105,8 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 | Making an account from an invite | 10 calls a minute | the caller's connection |
 | The request slip on the landing page | 3 a minute | the caller's connection |
 | Going on to an assistant, the extension, the test bench or the portal with the app's session, and signing out | 60 calls a minute | the caller's connection |
-| What costs money or work elsewhere: Search, Chat, a comment, a highlight, a note, a capture, a subscription, a transcript, a mail (decision 1086) | 240 calls a minute, all together | the member |
+| What costs money or work elsewhere: Search, Chat, a comment, a highlight, a note, a capture, a subscription, a transcript, a mail, a device for notifications (decision 1086) | 240 calls a minute, all together | the member |
+| Opening the connector's sign-in address, to connect an assistant (decision 1495) | 30 a minute | the caller's connection |
 | A connected assistant's calls | 240 a minute, all of a member's assistants together | the member |
 | Asking for a link back into an account, or for one to sign up with, together | 5 calls a minute | the caller's connection |
 | Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |
@@ -167,7 +168,7 @@ The admin sees each account's size on the Fair use page once it was measured, wi
 
 ## E-mail address
 
-Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, a notice when the account is closed, a notice when someone else invites the address or asks to use it for another account, the link back into the account when every passkey is lost, and a notice when a way to sign in is added or removed. Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is opened by a passkey, or by the Google account its member added, which is matched by Google's id for it and never by an address.
+Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, a notice when the account is closed, a notice when someone else invites the address or asks to use it for another account, the link back into the account when every passkey is lost, a notice when a way to sign in is added or removed, the link that makes an account for an address somebody signed up with, or the notice that it has one already, and a notice that a data request was answered. A message that says something changed names the support page, which is where help is, whether or not anybody invited you (decision 1482). Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is opened by a passkey, or by the Google account its member added, which is matched by Google's id for it and never by an address.
 
 An address counts as confirmed only when its mailbox has shown that it receives mail: by holding the invitation, or by a confirmation link. A confirmed address belongs to one account. An address that nobody confirmed, which an account carries only when the admin passed its invite on by hand, reserves nothing: when another account confirms that address, or an e-mailed invitation for it is used, that account takes it and the one that only carried it is left without an address, for its member to add their own.
 
@@ -187,13 +188,15 @@ An account is signed in to with a passkey, with a Google account, or with either
 
 - **Add a passkey** makes one more, on the device in front of you or in its passkey manager. Do this on a second device before you need it: it is what saves you when the first one is lost. An account holds 20 at most. A link (one back into the account, or one the admin made by hand) can add 5 more, so that an account whose passkeys are all lost still has a way back in.
 - **Add a Google account** leaves for Google, where you choose the account, and comes back to **Account** in Membership, which says what came of it. From then on **Continue with Google** on the sign-in card opens your library. It is offered where the admin turned Google on ([below](#turn-signing-in-with-google-on)), and never on an admin's account. An account has one Google account at most, and a Google account opens one account.
-- **Remove** takes a passkey or the Google account away, after asking once. It opens nothing from then on, and every other session of the account ends, in a browser or in the extension, because a way in is most often removed when a device is gone or an account elsewhere was taken. The session you are in stays. A connected assistant stays connected: disconnect it under Connectors if it should not. Delete a removed passkey in your passkey manager too, so it is not offered again.
+- **Remove** takes a passkey or the Google account away, after asking once. It opens nothing from then on, and every other session of the account ends, in a browser or in the extension, because a way in is most often removed when a device is gone or an account elsewhere was taken. The session you are in stays. Every connected assistant is disconnected too (decision 1493), and is connected again in the assistant when you still want it. For an admin, the portal closes at once and the [test bench](test-bench.md) within a minute, in every browser; both are opened again with the passkey (decision 1494). Delete a removed passkey in your passkey manager too, so it is not offered again.
 - The last way in cannot be removed. Add another first. The Google account goes only while a passkey remains.
 
 A change needs a check of who you are in the last 10 minutes, as changing the e-mail address does (decision 817):
 
 - While the account has a passkey, the check is the passkey's, on that device: without one the passkey is asked for first. A session that was begun with Google does not count, however new it is. So somebody who got into your Google account can read your library until you remove that Google account, and cannot take your account over by removing your passkeys or moving its address.
 - An account that signs in with Google alone confirms with Google. The page says so, leaves for Google and comes back, and the change can then be made for 10 minutes. Add a passkey to such an account: the passkey is then what changes ask for. A passkey made with a link by e-mail counts as one only after its seven days ([Lost your passkey](#lost-your-passkey), decision 1490): until then the account goes on confirming with Google, and can remove that passkey.
+
+Closing the passkey prompt changes nothing, and the page says so. A browser that has no passkeys, such as the one inside a mail or chat app, says so in place of the button: open the page in Safari, Chrome, Edge or Firefox (decision 1642).
 
 The extension's session cannot make a change. After each change a notice goes to the account's confirmed address, and a way in that you did not add is a reason to remove it and tell the admin.
 
@@ -233,7 +236,7 @@ A member who has no passkey left gets back in through the account's confirmed e-
 2. The message that arrives has a link that works once, for an hour. Open it on the device you want to use.
 3. The page names the account and asks for nothing else: choose **Create passkey**. You are signed in, with the library as it was.
 
-The link adds a passkey and removes none. It signs out every other device and browser, the lost one too. For seven days the new passkey cannot remove another way to sign in, add a Google account or change the account's address (decision 1084); after that, remove the lost passkey under [Ways to sign in](#ways-to-sign-in). A link adds a passkey to an account that already holds 20, up to 25; past that it is refused and stays good, and a passkey has to be removed first.
+The link adds a passkey and removes none. It signs out every other device and browser, the lost one too, and disconnects every assistant. For seven days the new passkey cannot remove another way to sign in, add a Google account or change the account's address (decision 1084); after that, remove the lost passkey under [Ways to sign in](#ways-to-sign-in). A link adds a passkey to an account that already holds 20, up to 25; past that it is refused and stays good, and a passkey has to be removed first.
 
 What to know:
 
@@ -320,7 +323,7 @@ What is left afterwards (decision 805):
 - The audit log keeps its records of what an admin did to the account (paused, removed). They hold the account's id and no name. A member who deleted their own account leaves no record there. A record that an admin opened a page the member had shared holds the share's id, which names nothing once the share is deleted.
 - An invitation the member sent that someone used stays, without its sender. The portal shows "A removed account" as its sender.
 - The portal's statistics keep their totals: the counts of every day that was over when the account was deleted stay as they were (decision 843). They are sums over every account and hold no id and no name. What everyone spent in a month stays in the same way.
-- A connected assistant's grant is kept by the connector's own Worker. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
+- A connected assistant's grant is kept by the connector's own Worker; the account's list of them goes with the account. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
 - Cloudflare keeps 30 days of history of the database so that a mistake can be undone (D1 Time Travel). Deleted rows are in that history until it ages out. Nothing reads them unless the whole database is restored to an earlier moment.
 - The nightly backups made before the deletion hold the account until each of them runs out, within 30 days ([Backups and restores](backups.md)). They are read only to put back what was lost, and a restore leaves a deleted account out unless its member asks for it.
 
@@ -330,6 +333,18 @@ What goes while an account is open, and after how long, is on a page of its own:
 
 Sessions are kept in the database and checked on every request (an API instance trusts a session for at most 30 seconds, decision 412), so signing out in the app ends that session at once. Signing out also removes the offline copies kept on that device.
 
+When the session ends while the web app is open (it ran out, or was ended elsewhere), the next thing that needs it opens **Sign in again** over the page (decision 1640). The page stays as it is, with what was typed, and what was asked for goes on once you are signed in. Closed without signing in, the page says "You were signed out" and offers the way back. Signing in as somebody else loads the page again as theirs, and what the first member had not sent yet is removed from the device.
+
 Each Chrome extension connected to the account is listed in Membership, under **Extension and assistants**, with the day it connected and the day its session ends (half a year later). **Disconnect** deletes that session, and the extension is refused within 30 seconds and asks to be connected again (decision 916). Only the web app's own session can see or end them. The extension can also end its own session: "Connect or disconnect" in its toolbar button's menu opens its connect page, which says it is connected and offers **Disconnect** (decision 918).
 
 The iPhone app is listed there too, as "iPhone app", with the same **Disconnect**. Its session also lasts half a year, and **Sign out** in the app's account sheet ends it (decision 1102, [The iPhone app](apple-app.md#signing-in)).
+
+### Connected assistants
+
+Each assistant connected through the [connector](assistants.md) is listed on the same page, with the day it connected and the day it last called (decision 1493). Its name is the one it registered itself under, which nobody checked, cut to 80 characters. **Disconnect** refuses its next call, and the connector then revokes its access. It can come back only by being connected again, by someone signed in to the account.
+
+- When an assistant is connected, the account's confirmed address is told. The message does not repeat the assistant's name, since a stranger could write anything there.
+- Removing a way to sign in, and a link back into the account used from an e-mail, disconnect every assistant.
+- An assistant that was not used for 30 days is no longer listed: its access ended by itself.
+- An assistant connected before 1 January 2027 appears once it calls, with that day as the day it connected. One that has not called by 10 February 2027 is connected again.
+- Only the web app's own session can see or disconnect them, as for the extension.

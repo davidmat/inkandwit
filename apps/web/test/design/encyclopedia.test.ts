@@ -1,6 +1,10 @@
 // @vitest-environment node
 /** What the design reviews measured of the Encyclopedia (see `kit.ts`), kept from slipping back. */
+
+import { pageWords } from "@library/reader/page";
+import type { Page } from "playwright";
 import { describe, expect, it } from "vitest";
+import { PAGE } from "../../screens/encyclopedia/fixtures.ts";
 import { designHarness, named } from "./kit.ts";
 
 const harness = designHarness(5223);
@@ -62,7 +66,8 @@ describe("an Encyclopedia page keeps the member's own in reach (#366)", () => {
       expect(rail.written).toBe(2);
       expect(rail.notes).toBeGreaterThanOrEqual(rail.top);
       expect(rail.notesEnd).toBeLessThanOrEqual(rail.bottom);
-      expect(rail.sections.slice(0, 4)).toEqual([
+      expect(rail.sections.slice(0, 5)).toEqual([
+        "Contents",
         "Related pages",
         "Your notes",
         "Comments",
@@ -170,6 +175,83 @@ describe("the Encyclopedia's home shows the Encyclopedia (#377)", () => {
       } finally {
         await page.close();
       }
+    }
+  });
+});
+
+describe("a comment on a passage (#928)", () => {
+  /** Selects from the first word of a paragraph with two citations to its end, as a pull would. */
+  const select = (page: Page) =>
+    page
+      .locator(".page-body p")
+      .nth(2)
+      .evaluate((block) => {
+        getSelection()?.selectAllChildren(block);
+      });
+  const sent = (page: Page) =>
+    page.evaluate(() => JSON.parse(localStorage.getItem("screens.comment") ?? "{}"));
+
+  it("finds a passage over several cited sentences again in the page's words", async ({
+    expect,
+  }) => {
+    const page = await harness.open(named("encyclopedia-page"), "desktop", "light", "ready");
+    try {
+      // A triple press, as a member makes it: it runs to the start of the next block.
+      const cited = page.locator(".page-body p").nth(2);
+      expect(await cited.locator("sup.cite").count()).toBeGreaterThan(1);
+      await cited.click({ clickCount: 3, position: { x: 30, y: 10 } });
+      const panel = page.getByRole("toolbar", { name: "Selection" });
+      await panel.waitFor();
+      const gap = await panel.evaluate((element) => {
+        const lines = [...(getSelection()?.getRangeAt(0).getClientRects() ?? [])];
+        const box = element.getBoundingClientRect();
+        return Math.min(
+          ...lines.map((line) => Math.max(box.top - line.bottom, line.top - box.bottom)),
+        );
+      });
+      expect(gap).toBeLessThan(20);
+      await panel.getByRole("button", { name: "Comment on this passage" }).click();
+      const field = page.getByPlaceholder(/What should the Librarian know/);
+      expect(await field.evaluate((element) => element === document.activeElement)).toBe(true);
+      expect(await panel.count()).toBe(0);
+      await field.fill("Is this still so?");
+      await page.getByRole("button", { name: "Send to the Librarian" }).click();
+      await expect.poll(() => sent(page)).toHaveProperty("passage");
+      const { passage } = await sent(page);
+      const words = pageWords(PAGE.body);
+      // What the API asks to call a comment anchored, with what stands around it.
+      expect(words).toContain(passage.quote);
+      expect(words).toContain(`${passage.prefix}${passage.quote}${passage.suffix}`);
+      // (A number that cannot be selected would end a triple press at the first citation.)
+      expect(passage.quote.split(". ").length).toBeGreaterThan(1);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("takes a selection made by a finger, with the panel clear of the system's menu", async ({
+    expect,
+  }) => {
+    const page = await harness.open(named("encyclopedia-page"), "phone", "light", "ready");
+    try {
+      // The finger comes down and the browser selects: no mouse or key event follows.
+      await page.locator(".page-body p").first().dispatchEvent("pointerdown", {
+        pointerType: "touch",
+        bubbles: true,
+      });
+      await select(page);
+      const panel = page.getByRole("toolbar", { name: "Selection" });
+      await panel.waitFor();
+      expect(await panel.evaluate((element) => element.classList.contains("unanchored"))).toBe(
+        true,
+      );
+      const quoted = await page
+        .getByRole("form", { name: "New comment" })
+        .locator("q")
+        .textContent();
+      expect(pageWords(PAGE.body)).toContain(quoted);
+    } finally {
+      await page.close();
     }
   });
 });

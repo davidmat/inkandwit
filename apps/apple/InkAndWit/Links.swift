@@ -65,6 +65,7 @@ extension View {
 extension Doorbell {
     func open(_ address: URL?) {
         guard let address else { return }
+        if address == GlanceLink.reading { return way = .next }
         switch AppLink(address) {
         case .place(let place): self.place = place
         case .bulletin: way = .bulletin
@@ -86,6 +87,7 @@ extension Doorbell {
         func askedForInATest() {
             let asked = UserDefaults.standard
             if let link = asked.string(forKey: "link").flatMap(URL.init) { open(link) }
+            if asked.string(forKey: "copied") != nil { way = .copied }
             if let question = asked.string(forKey: "question") { ask(question) }
         }
     }

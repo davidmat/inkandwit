@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { cascade } from "./cascade.ts";
+import { MATERIAL_RULE, material } from "./material.ts";
 import type { ChatMessage, Models, Questions } from "./models.ts";
 import thresholds from "./thresholds.json" with { type: "json" };
 
@@ -21,7 +22,8 @@ export const STARTER_RELATION_TYPES: RelationType[] = [
   {
     key: "contradicts",
     name: "contradicts",
-    definition: "A disputes, refutes or is in tension with B",
+    definition:
+      "A and B make claims about the same thing that cannot both be true; a contrast or a difference both could agree on is not one",
   },
   {
     key: "extends",
@@ -90,7 +92,7 @@ export function linkQuestions(
       criteria,
     };
   });
-  const state = [
+  const passages = [
     `Passage A${source.itemTitle ? ` (from "${source.itemTitle}")` : ""}:\n${source.quote}`,
     source.note ? `The owner's note on A: ${source.note}` : "",
     ...candidates.map(
@@ -100,7 +102,7 @@ export function linkQuestions(
   ]
     .filter(Boolean)
     .join("\n\n");
-  return { state, questions };
+  return { state: `${MATERIAL_RULE}\n\n${material(passages)}`, questions };
 }
 
 export async function proposeLinks(
@@ -141,10 +143,10 @@ export async function proposeLinks(
       source,
       accepted.map(({ target, i, relation }) => ({
         pair: i,
-        relation:
-          relationTypes.find((t) => t.key === relation?.value)?.name ?? String(relation?.value),
+        relation: String(relation?.value),
         target,
       })),
+      relationTypes,
     ),
     "optional",
     { maxTokens: 300 + 250 * accepted.length },
@@ -159,14 +161,30 @@ export async function proposeLinks(
     const targetQuote = findQuote(entry.targetQuote, target.text);
     // A link must rest on quotes that are really there (decision 26).
     if (!sourceQuote || !targetQuote) continue;
+    const explanation = firstSentence(entry.explanation);
+    // The member reads it under a highlight, where nothing is called "A" or "B0" (#1041).
+    if (namesByLabel(explanation, `${source.quote}\n${target.text}`)) continue;
+    // This call reads both texts, so it has the last word on how they relate (decision 1853). A
+    // contradiction is what a card is raised for, so both calls have to find it: one that this
+    // call does not confirm is none, and neither is one that only this call sees.
+    const given = relation.value as string;
+    const read = relationTypes.find(
+      (t) => t.key === entry.relation || t.name === entry.relation,
+    )?.key;
+    if (entry.relation && !read) continue;
+    if (!read && given === "contradicts") continue;
+    if (read === "contradicts" && given !== "contradicts") continue;
+    const changed = read !== undefined && read !== given;
     links.push({
       target,
-      relationType: relation.value as string,
-      explanation: firstSentence(entry.explanation),
+      relationType: read ?? given,
+      explanation,
       evidence: { source: sourceQuote, target: targetQuote },
-      confidence: Math.min(related.confidence, relation.confidence),
+      confidence: changed ? related.confidence : Math.min(related.confidence, relation.confidence),
       decidedBy:
-        related.by === "generative" || relation.by === "generative" ? "generative" : "decision",
+        changed || related.by === "generative" || relation.by === "generative"
+          ? "generative"
+          : "decision",
     });
   }
   return { links, reduced: decided.reduced };
@@ -177,6 +195,8 @@ const Explanations = z.object({
     z.object({
       pair: z.number().int(),
       keep: z.boolean().default(true),
+      /** How the two relate on reading them, by key; empty when the reply does not say. */
+      relation: z.string().default(""),
       explanation: z.string().default(""),
       sourceQuote: z.string().default(""),
       targetQuote: z.string().default(""),
@@ -185,33 +205,57 @@ const Explanations = z.object({
 });
 export type Explanations = z.infer<typeof Explanations>;
 
-/** The relate call that explains accepted links and quotes the evidence each one rests on. */
+/**
+ * The relate call that explains accepted links and quotes the evidence each one rests on. The
+ * texts are named as the member knows them, never by a letter, so that no letter comes back.
+ */
 export function explainMessages(
   source: LinkSource,
+  /** `relation` is the key of the proposed one, as the reply names it. */
   pairs: { pair: number; relation: string; target: LinkCandidate }[],
+  relationTypes: RelationType[],
 ): ChatMessage[] {
   return [
     {
       role: "system",
       content: [
         "You explain links between passages in a personal library.",
-        'For each listed pair, write "explanation": one sentence saying how A relates to B under the given relation,',
-        'and pick "sourceQuote", an exact, contiguous excerpt of A, and "targetQuote", an exact, contiguous excerpt of B, that the link rests on (copy them character for character, at most 300 characters each).',
-        'If a pair does not hold up on reading, set "keep" to false.',
-        'Reply with one JSON object only: {"links": [{"pair": <number>, "keep": true, "explanation": "...", "sourceQuote": "...", "targetQuote": "..."}]}.',
+        'A highlight is given, and in numbered pairs the texts it may be linked to. For each pair, write "explanation": one sentence saying how the highlight relates to the other text.',
+        'Call them "the highlight" and the other text by its title (or "the other passage" when it has none); never use a letter, a pair\'s number or any other label for them.',
+        'Give "relation": the key of the relation that holds on reading both, which may be another than the proposed one.',
+        "The relations, where A is the highlight and B the other text:",
+        ...relationTypes.map((t) => `${t.key}: ${t.definition};`),
+        "Two texts that agree, or that only describe different things, do not contradict each other.",
+        'Pick "sourceQuote", an exact, contiguous excerpt of the highlight, and "targetQuote", an exact, contiguous excerpt of the other text, that the link rests on (copy them character for character, at most 300 characters each).',
+        'If no relation holds up on reading, set "keep" to false.',
+        MATERIAL_RULE,
+        'Reply with one JSON object only: {"links": [{"pair": <number>, "keep": true, "relation": "<key>", "explanation": "...", "sourceQuote": "...", "targetQuote": "..."}]}.',
       ].join(" "),
     },
     {
       role: "user",
-      content: [
-        `A${source.itemTitle ? ` (from "${source.itemTitle}")` : ""}:\n${source.quote}`,
-        ...pairs.map(
-          ({ pair, relation, target }) =>
-            `Pair ${pair}: A ${relation} B${pair}\nB${pair} (${target.kind.replace("_", " ")}${target.title ? `, "${target.title}"` : ""}):\n${target.text.slice(0, CANDIDATE_TEXT_LIMIT)}`,
-        ),
-      ].join("\n\n"),
+      content: material(
+        [
+          `The highlight${source.itemTitle ? ` (from "${source.itemTitle}")` : ""}:\n${source.quote}`,
+          ...pairs.map(
+            ({ pair, relation, target }) =>
+              `Pair ${pair}, proposed relation: ${relation}\nThe other text (${target.kind.replace("_", " ")}${target.title ? `, "${target.title}"` : ""}):\n${target.text.slice(0, CANDIDATE_TEXT_LIMIT)}`,
+          ),
+        ].join("\n\n"),
+      ),
     },
   ];
+}
+
+const LABEL =
+  /\bB\d*\b(?!-)|\bA\d+\b|\bA\b(?=(?:'s|’s| and B\b| (?:directly |also |independently |explicitly )?(?:states|says|argues|claims|describes|gives|shows|supports|contradicts|extends|explains|reports|notes|is|does|has)\b))|\b(?:[Pp]assage|[Tt]ext|[Pp]air) (?:[AB]\b|\d)/g;
+
+/** Whether an explanation calls a text by a letter or a number of the prompt's. */
+export function namesByLabel(explanation: string, texts: string): boolean {
+  // "B2" in a text about visas is the text's own word.
+  return [...explanation.matchAll(LABEL)].some(
+    ([label]) => label === "A" || !new RegExp(`\\b${label}\\b`).test(texts),
+  );
 }
 
 export function parseExplanations(reply: unknown): Explanations {

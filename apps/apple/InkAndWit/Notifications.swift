@@ -106,7 +106,7 @@ final class Notifications {
         } catch let failure as Failure {
             self.failure = failure
         } catch {
-            failure = Failure(words: "This iPhone cannot get notifications now. Try again.", status: 0)
+            failure = Failure(words: "This \(ThisDevice.name) cannot get notifications now. Try again.", status: 0)
         }
     }
 
@@ -166,7 +166,7 @@ extension API {
             "POST", ["push", "apps"],
             body: [
                 "token": token, "service": AppEnvironment.push,
-                "timeZone": TimeZone.current.identifier, "name": "The app on iPhone",
+                "timeZone": TimeZone.current.identifier, "name": "The app on \(ThisDevice.name)",
             ])
     }
 
@@ -306,7 +306,7 @@ struct NotificationsScreen: View {
             Form {
                 Group {
                     Section {
-                        Toggle("Notify me on this iPhone", isOn: isOn(state))
+                        Toggle("Notify me on this \(ThisDevice.name)", isOn: isOn(state))
                             .disabled(model.isChanging || state == .notSetUp)
                         if state == .on {
                             Button(isTesting ? "Sending…" : "Send a test") { test() }
@@ -314,7 +314,7 @@ struct NotificationsScreen: View {
                                 .disabled(isTesting)
                         }
                         if state == .refused, let settings {
-                            Link("Allow it in the iPhone’s settings", destination: settings)
+                            Link("Allow it in the \(ThisDevice.name)’s settings", destination: settings)
                         }
                     } footer: {
                         VStack(alignment: .leading, spacing: 8) {
@@ -360,7 +360,7 @@ struct NotificationsScreen: View {
         case .notSetUp:
             "Notifications to the app are not set up yet."
         case .refused:
-            "This iPhone does not let Ink & Wit notify you."
+            "This \(ThisDevice.name) does not let Ink & Wit notify you."
         case .off, .on:
             "At most one a day, between 8:00 and 22:00, when the Librarian has put something new on the Bulletin. It says how many cards there are, and nothing of what they say."
         }

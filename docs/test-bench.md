@@ -34,11 +34,11 @@ The bench calls models with the `Models` class from `packages/ai`, the same code
 The admin only (decision 182). The bench has no accounts of its own. Sign-in is handed off from the app, like the MCP Worker's (decision 183), with the protections OAuth would give it (decision 332):
 
 1. The bench makes a random `state`, keeps it in a short-lived HttpOnly cookie on the bench host, and sends the browser to the API's `/bench-sign-in?state=<state>`.
-2. The API checks the Library session (signed out: the app's sign-in, then back) and `users.admin`, makes a one-time ticket bound to that `state` (only their SHA-256 are stored, 2 minutes), and redirects to the bench's `/auth` with the ticket and the state. The bench's address is the API's `BENCH_ORIGIN` variable, one per environment, never taken from the request, so the ticket cannot be sent anywhere else.
+2. The API checks the web app's own session (signed out: the app's sign-in, then back), `users.admin`, and that the passkey checked the admin in the last five minutes (if not: the app's `/confirm`, then back), as for the admin portal (decision 1494), makes a one-time ticket bound to that `state` (only their SHA-256 are stored, 2 minutes), and redirects to the bench's `/auth` with the ticket and the state. The bench's address is the API's `BENCH_ORIGIN` variable, one per environment, never taken from the request, so the ticket cannot be sent anywhere else.
 3. The bench's `/auth` checks that the state matches its cookie, so a ticket made for someone else's browser is refused, and redeems the ticket with `BenchService.signIn(ticket, state)`, which marks it used.
 4. The bench keeps its own session: an HttpOnly, Secure, SameSite=Lax cookie on the bench host, its SHA-256 in the bench's D1, 12 hours.
 
-Every request checks with `BenchService.isAdmin` at most once a minute, so removing the admin flag closes the bench within a minute. State-changing requests must come from the bench's own origin.
+Every request checks with `BenchService.isAdmin` at most once a minute, so removing the admin flag closes the bench within a minute. So does removing one of the admin's passkeys: the session names the ticket it began with (`opening`), and the API forgets that ticket's row (decision 1494). State-changing requests must come from the bench's own origin.
 
 `BenchService` is a named `WorkerEntrypoint` of the API Worker, reachable only through the Service Binding. Its methods: `signIn`, `isAdmin`, `configuration` (the workload configuration in use and the model catalogue) and `makeDefault`.
 
@@ -60,16 +60,16 @@ The build reads only the repository, so it runs offline and spends nothing. Mate
 
 | Workload | Cases | Drawn from |
 |---|---|---|
-| `summarise` | 24 corpus pages across categories and languages, plus the 15 hand cases of the old set | `corpus/<page>/expected.md` as the item's text; language from the page |
+| `summarise` | 28 cases: the 15 of the old set, 9 corpus pages across languages and categories, two texts too long to send whole (decision 1841), one page beside things of the owner's that have nothing to do with it, and one beside a passage about the same thing (decision 1843) | `corpus/<page>/expected.md` as the item's text; language from the page |
 | `repair` | 24 corpus pages that fit one reply | The page's HTML as the repair stage sends it; anchors from `expected.md` (issue #78) |
-| `relate` | 26 passage pairs and 4 concepts | `apps/bench/data/sets/relate.json` |
-| `decide` | 30 bounded choices | `apps/bench/data/sets/decide.json` |
+| `relate` | 28 passage pairs and 4 concepts | `apps/bench/data/sets/relate.json` |
+| `decide` | 36 bounded choices, six of them whether a new Topic is there already under another name (decision 1845) | `apps/bench/data/sets/decide.json` |
 | `embed` | 46 queries over 41 passages | `apps/bench/data/sets/embed.json` |
 | `watch` | 20 public talks on YouTube | A list of addresses with phrases each talk says |
 | `transcribe` | 20 corpus paragraphs read aloud, and the 2 public-domain recordings of the old set | Paragraphs of `expected.md`, read by the `BENCH` voices the first time a run needs them and kept in `MEDIA`, paid from that run's budget (the hold includes it); the recordings have no reference text and are scored on phrases they say, like `watch` |
 | `describe` | 20 figures with captions from corpus pages | The image's address in the page, its caption and alt text; the image is fetched by the bench Worker the first time a run needs it (with a User-Agent of its own, which Wikimedia requires) and kept in `MEDIA` |
 | `websearch` | 20 questions a corpus page answers | The page's title and subject; the page's address is the expected result |
-| `recipe` | 38 listing pages of sites that also have a feed | `listing-corpus/<site>/`: the page's outline as the app sends it, the page to run the recipe on, and the feed's entries that the page links to ([Generated feeds](generated-feeds.md#the-listing-corpus)) |
+| `recipe` | 38 listing pages of sites that also have a feed, and 12 of other kinds written by hand, 4 of them with no list | `listing-corpus/<site>/`: the page's outline as the app sends it, the page to run the recipe on, and the feed's entries that the page links to; for a page written by hand, all it lists ([Generated feeds](generated-feeds.md#the-listing-corpus)) |
 | `agent` | 20 questions over a shelf of 12 short items | Hand-written questions with the items to cite and phrases the answer needs (`apps/bench/data/agent.json`) |
 
 The old sets of `packages/ai/eval/` that the bench still draws on are in `apps/bench/data/sets/`.
@@ -82,14 +82,14 @@ Every case scores from 0 to 1. Where the answer can be checked, it is checked; w
 |---|---|
 | `decide` | Share of questions answered right |
 | `embed` | Reciprocal rank of the first relevant passage; the run also suggests the similarity cut-off |
-| `relate` | Classification right (0.4), evidence quotes found in the passages (0.3), one sentence (0.1); concept cases: share of passages cited |
+| `relate` | Classification right (0.4), evidence quotes found in the passages (0.3), one sentence that calls neither text by a letter (0.1); a pair may have more than one right answer; concept cases: share of passages cited |
 | `repair` | Share of anchor lines found: every heading, the first paragraph and the first line of every code block |
 | `watch` | Share of the talk's phrases in the transcript |
 | `transcribe` | Paragraphs read aloud: 1 minus the word error rate against the text (at least 0). The two recordings: share of their phrases in the transcript |
 | `websearch` | 1 when the expected page is among the results, 0.5 when a page of its site is, else 0 |
-| `summarise` | Half checks (valid reply, the item's language recorded, written in English, 3 to 5 key points, within the word limits, addressed to the owner), half judge (faithful, covers the main points, says why it matters, concise; decision 554) |
+| `summarise` | Half checks (valid reply, the item's language recorded, written in English, 3 to 5 key points, within the word limits, no word on who the reader is, and a tie to something of theirs only where it is about the same thing), half judge (faithful, covers the main points, says what reading it gives, concise; decisions 554 and 1843) |
 | `describe` | Half the caption's key words found, half judge (accurate, specific, nothing invented) |
-| `recipe` | The feed's entries the recipe finds on the page (0.5), their titles right (0.3), nothing else found among them (0.2). Whether dates are right is reported and not scored |
+| `recipe` | The feed's entries the recipe finds on the page (0.5), their titles right (0.3), nothing else found among them (0.2). Whether dates are right is reported and not scored. On a page written by hand everything else found counts against it, below the last entry too, and where the page shows dates these weigh 0.1 (found 0.45, titles 0.25). A page with no list scores 1 for the answer that says so and 0 for a list (decision 1629) |
 | `agent` | Citations right (0.4), required phrases (0.3), judge (0.3: answers the question, only from the shelf) |
 
 The judge is one model, pinned in the `BENCH` variable with its price, and its prompt is fixed in code with the rubric for each workload: it answers in JSON, a mark from 0 to 4 per criterion and one sentence of reason. Scores from different judges are not comparable, so for the judged workloads the dataset version is a hash of the cases, the rubric and the judge's version in code, and a run also records the judge's model; history and "make default" compare a judged workload only within the same dataset version and judge model. Judge calls are part of the run's cost but not of the model's.
@@ -198,6 +198,6 @@ For example, to compare three models on `summarise`, with the judge:
 
 The model in use is always added. A model in `apps/api/config/models.json` is named alone; any other is typed with its price in and out, in dollars per million.
 
-Every run asks for a summary as the app does, in two calls (decision 1003): one given the item alone, whose answer the app keeps once for a public page, and one given that answer and the owner's context. Its scores carry the mark `<dataset>/in-two`. A summarise score without the mark is of a run from before 25/12/2026, which made the one call the app then made: the Workloads page says "asked in one call, as the app no longer asks" beside it, and such a run offers no "Make default" for `summarise`. The request option `"summaryInTwo"` that compared the two (decision 1000) is gone, and a request that still carries it is refused.
+Every run asks for a summary as the app does, in two calls (decision 1003): one given the item alone, whose answer the app keeps once for a public page, and one given that answer and what of the owner's is near the item. Its scores carry the mark `<dataset>/in-two`. A summarise score without the mark is of a run from before 25/12/2026, which made the one call the app then made: the Workloads page says "asked in one call, as the app no longer asks" beside it, and such a run offers no "Make default" for `summarise`. The request option `"summaryInTwo"` that compared the two (decision 1000) is gone, and a request that still carries it is refused.
 
 A judged request may name its own judge with `"judge": "provider/model in out"` (decision 1002): the model's name and its price in and out per million, as a typed model is written. The run is judged by it in place of the configured judge and says so on its page. Its scores are compared only with runs of the same judge, so name the same one for each run of a comparison, and one of another vendor than the models it judges.

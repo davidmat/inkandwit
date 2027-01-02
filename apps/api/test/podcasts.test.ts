@@ -3,7 +3,7 @@
  * looked up in Apple's directory, and a feed entry that attaches its audio is kept with it.
  */
 import { env } from "cloudflare:test";
-import { type Entry, EntryList, ItemMedia, SaveResponse, Source } from "@library/schema";
+import { type Entry, EntryList, type Item, ItemMedia, SaveResponse, Source } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { switchKey } from "../src/integrations/gateway";
 import { appleEpisode, DIRECTORY, podcastCapture } from "../src/integrations/podcasts";
@@ -16,6 +16,13 @@ const FEED_XML = import.meta.glob("../../../packages/sources/test/fixtures/media
   eager: true,
 });
 const MEDIA_RSS = Object.values(FEED_XML)[0] as string;
+
+const CORPUS_XML = import.meta.glob("../../../feed-corpus/podcast-oxide/source.xml", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const OXIDE = Object.values(CORPUS_XML)[0] as string;
 
 const EPISODE_LINK = "https://podcasts.apple.com/gb/podcast/the-show/id1200361736?i=1000651234567";
 const MP3 = "https://traffic.example.com/show/ep-42.mp3";
@@ -171,5 +178,115 @@ describe("a feed's episode with its audio attached (decision 852)", () => {
       const content = await (await call(`/items/${entry.itemId}/content`, { cookie })).text();
       expect(content).toContain("Notes for the first episode.");
     });
+  });
+});
+
+describe("what a save takes from Feeds (#1155)", () => {
+  const FEED = "https://notes.example.net/feed.xml";
+
+  /** A member subscribed to one feed, its entries, and a save that runs the pipeline to its end. */
+  async function reader(xml: string, deps: Partial<StageDeps> = {}) {
+    const all: StageDeps = {
+      ...noFetch,
+      ...deps,
+      fetchSource: async () =>
+        new Response(xml, { headers: { "Content-Type": "application/rss+xml" } }),
+    };
+    const { cookie } = await createUser();
+    await call("/sources", {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({ kind: "feed", settings: { address: FEED } }),
+    });
+    await drainQueue(all);
+    const { entries } = EntryList.parse(await (await call("/entries", { cookie })).json());
+    const save = async (entry: Entry | undefined) => {
+      const answer = await call(`/entries/${entry?.id}/save`, { method: "POST", cookie });
+      const id = ((await answer.json()) as { entry: Entry }).entry.itemId ?? "";
+      // Every message is at its last try, so what fails has failed for good.
+      await drainQueue(all, 4);
+      const item = (await (await call(`/items/${id}`, { cookie })).json()) as Item;
+      const content = await (await call(`/items/${id}/content`, { cookie })).text();
+      return { id, item, content };
+    };
+    return { cookie, entries, save };
+  }
+
+  const article = (title: string, link: string, body: string) =>
+    `<item><title>${title}</title>${link}<guid isPermaLink="false">${title}</guid><content:encoded><![CDATA[${body}]]></content:encoded></item>`;
+  const feed = (items: string) =>
+    `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Notes</title><link>https://notes.example.net/</link>${items}</channel></rss>`;
+  const LONG = `<h2>How it began</h2>${"<p>The harbour froze in the winter of that year, and nobody could say when the boats would leave again.</p>".repeat(8)}<ul><li>See <a href="https://elsewhere.example.org/ice">the ice record</a></li></ul>`;
+
+  const WALL =
+    "<html><head><title>Just a moment...</title></head><body><script src='/cdn-cgi/challenge-platform/x.js'></script>Checking your browser</body></html>";
+
+  it("keeps an episode's links, picture and named transcript, without a model's", async () => {
+    const asked: string[] = [];
+    const { cookie, entries, save } = await reader(OXIDE, {
+      fetchFile: async (url) => {
+        asked.push(url);
+        return new Response(
+          "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nWelcome to the show about racks.\n",
+          { headers: { "Content-Type": "text/vtt" } },
+        );
+      },
+    });
+    const { id, item, content } = await save(entries[0]);
+    expect(item).toMatchObject({ type: "audio", status: "ready" });
+    const notes = JSON.parse(content) as { blocks: unknown[] };
+    const links = JSON.stringify(notes.blocks).match(/"href":"https?:/g) ?? [];
+    expect(links.length).toBeGreaterThanOrEqual(5);
+    expect(asked.filter((url) => url.endsWith("transcription.vtt"))).toHaveLength(1);
+    expect(asked.filter((url) => /\.mp3/.test(url))).toEqual([]);
+    expect(content).toContain("Welcome to the show about racks.");
+    expect((await media(cookie, id)).transcript).toMatchObject({ source: "captions" });
+    const { html } = (await env.DB.prepare("SELECT r2_key AS html FROM snapshots WHERE item_id = ?")
+      .bind(id)
+      .first<{ html: string }>()) ?? { html: "" };
+    expect(await (await env.SNAPSHOTS.get(html))?.text()).toMatch(
+      /property="og:image" content="https:\/\/img\.transistorcdn\.com/,
+    );
+  });
+
+  it("keeps the feed's text when the page answers with a bot check, and says so", async () => {
+    const { save, entries } = await reader(
+      feed(article("Ice", "<link>https://notes.example.net/ice</link>", LONG)),
+      { fetchPage: async () => WALL },
+    );
+    const { id, item, content } = await save(entries[0]);
+    expect(item).toMatchObject({ status: "ready", title: "Ice", error: null });
+    expect(content).toContain("The page itself could not be read");
+    expect(content).toContain("The harbour froze");
+    expect(content).toContain("https://elsewhere.example.org/ice");
+    // The feed may be the member's own: its text is never shared work.
+    const kept = await env.DB.prepare(
+      "SELECT origin FROM snapshots WHERE item_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    )
+      .bind(id)
+      .first();
+    expect(kept).toEqual({ origin: "private" });
+  });
+
+  it("leaves a page that failed as it is when its feed sent only a taste of it", async () => {
+    const { save, entries } = await reader(
+      feed(
+        "<item><title>Ice</title><link>https://notes.example.net/ice</link><description>A short taste.</description></item>",
+      ),
+      { fetchPage: async () => WALL },
+    );
+    expect((await save(entries[0])).item.status).toBe("failed");
+  });
+
+  it("saves two entries without an address as two items, each with its own text", async () => {
+    const { save, entries } = await reader(
+      feed(article("First", "", LONG) + article("Second", "", LONG.replace("harbour", "river"))),
+    );
+    const first = await save(entries.find((e) => e.title === "First"));
+    const second = await save(entries.find((e) => e.title === "Second"));
+    expect(second.id).not.toBe(first.id);
+    expect(first.item).toMatchObject({ status: "ready", title: "First" });
+    expect(first.content).toContain("The harbour froze");
+    expect(second.content).toContain("The river froze");
   });
 });

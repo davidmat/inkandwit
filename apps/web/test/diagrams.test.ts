@@ -57,6 +57,45 @@ describe("diagrams in the built app", () => {
     await drawn.close();
   });
 
+  it("stand on the page's own ground by night, while a kept drawing keeps its white (#901)", async () => {
+    const { page, close } = await open("/items/mm2", async (page) => {
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.locator(".reader-diagram img").waitFor();
+    });
+    const look = () =>
+      page.evaluate(() => {
+        const diagram = document.querySelector(".reader-diagram img") as HTMLImageElement;
+        const drawing = document.querySelector(".reader-drawing img") as HTMLImageElement;
+        return {
+          ground: getComputedStyle(diagram).backgroundColor,
+          drawing: getComputedStyle(drawing).backgroundColor,
+          source: diagram.src,
+          words: getComputedStyle(document.querySelector(".reader p") as Element).color,
+        };
+      });
+    // Drawn again for the theme it is now: its words are in the text's own colour.
+    const hex = (rgb: string) =>
+      `#${(rgb.match(/\d+/g) ?? [])
+        .slice(0, 3)
+        .map((part) => Number(part).toString(16).padStart(2, "0"))
+        .join("")}`;
+    await expect
+      .poll(async () => {
+        const { source, words } = await look();
+        const svg = decodeURIComponent(source).toLowerCase();
+        return (
+          svg.includes(hex(words)) || svg.includes(words.replaceAll(" ", "")) || svg.includes(words)
+        );
+      })
+      .toBe(true);
+    const night = await look();
+    expect(night.ground).toBe("rgba(0, 0, 0, 0)");
+    expect(night.drawing).toBe("rgb(255, 255, 255)");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect.poll(async () => (await look()).source).not.toBe(night.source);
+    await close();
+  });
+
   it("draw, show their source, and stay code when they cannot be drawn", async () => {
     const { page, close } = await open("/items/mm2", (page) =>
       page.locator(".reader-diagram img").waitFor(),

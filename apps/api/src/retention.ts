@@ -21,6 +21,7 @@
  */
 import type { SyncedEntity } from "@library/schema";
 import { xPost } from "@library/schema/urls";
+import { CONNECTION_KEPT_DAYS } from "./assistant-connections";
 import { erased, wordsAbout } from "./forget";
 import { addStored } from "./storage";
 import { registerOf } from "./store/database";
@@ -86,11 +87,18 @@ export const KEPT: Record<string, Kept> = {
   auth_challenges: { how: EXPIRY, what: "A sign-in under way (5 minutes)" },
   sign_in_flows: { how: EXPIRY, what: "A round trip to Google under way (10 minutes)" },
   assistant_sign_ins: { how: EXPIRY, what: "Connecting an assistant, under way (10 minutes)" },
+  assistant_connections: {
+    how: `Until ${CONNECTION_KEPT_DAYS} days after its last use, or after it was disconnected; at most as long as the account`,
+    what: "An assistant connected to the account: the name it gave, and when it connected and was last used",
+  },
   extension_sign_ins: {
     how: EXPIRY,
     what: "Connecting the extension or the iPhone app, under way (2 minutes)",
   },
-  bench_sign_ins: { how: EXPIRY, what: "The admin's way into the test bench (2 minutes)" },
+  bench_sign_ins: {
+    how: EXPIRY,
+    what: "The admin's way into the test bench (2 minutes), then the 12 hours it is open",
+  },
   admin_sign_ins: { how: EXPIRY, what: "The admin's way into the portal (2 minutes)" },
   admin_sessions: { how: "12 hours", what: "The admin's session in the portal" },
   email_confirmations: { how: "A day", what: "A link that confirms an e-mail address" },
@@ -159,8 +167,8 @@ export const KEPT: Record<string, Kept> = {
   // Feeds.
   sources: { how: WITH_LIBRARY, what: "Subscriptions" },
   entries: {
-    how: `Content 30 days unless saved; title and address as long as the subscription, then ${DELETED_DAYS} days`,
-    what: "What a subscription brought. The title and address stay so that the feed does not bring it again",
+    how: `Content 30 days unless saved; title, address and short description until the feed has not listed it for a month or the subscription ends, then ${DELETED_DAYS} days`,
+    what: "What a subscription brought. Its title, address and short description stay while the feed may bring it again",
   },
   entry_contents: { how: "30 days", what: "The text of an entry" },
 
@@ -254,7 +262,7 @@ export const STORES: Record<string, Kept> = {
   },
   "Search by meaning (Vectorize)": {
     how: "As long as what it finds",
-    what: "Numbers made from the text of items, highlights, notes and pages",
+    what: "Numbers made from the text of items and their passages, highlights, notes and pages",
   },
   "The Librarian's own memory (Durable Object)": {
     how: "Notes on a run 90 days; its conversations as long as the account",
@@ -301,7 +309,7 @@ export const STORES: Record<string, Kept> = {
     what: "Runs on the project's own test pages. Nothing of a library",
   },
   "The database of the feeds made from pages": {
-    how: "Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries",
+    how: "Until the owner deletes the feed, two days when nobody ever read it, or a year after it was last read; each feed's newest 100 entries",
     what: "Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it",
   },
   "The shared work Worker's database and bucket": {
@@ -309,8 +317,8 @@ export const STORES: Record<string, Kept> = {
     what: "Work on public pages, done once for everybody, under a hash of the address or of the text. Never the address, who asked for it or who holds a copy",
   },
   "The member's own devices": {
-    how: "Until signing out, or removing the offline copies; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does",
-    what: "Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read",
+    how: "Until signing out, or removing the offline copies; in the browser the oldest also go at the ceilings in [Web standards](web-standards.md), and what was deleted goes once the app finds it gone; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does",
+    what: "Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, the titles its widgets show, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read",
   },
 };
 
@@ -352,6 +360,12 @@ const BY_AGE: { table: string; column: string; days: number; count: "leftovers" 
     "admin_sessions",
   ].map((table) => ({ table, column: "expires_at", days: 0, count: "leftovers" as const })),
   { table: "email_confirmations", column: "created_at", days: 1, count: "leftovers" },
+  {
+    table: "assistant_connections",
+    column: "last_used_at",
+    days: CONNECTION_KEPT_DAYS,
+    count: "leftovers",
+  },
   { table: "idempotency_keys", column: "created_at", days: 7, count: "leftovers" },
   { table: "x_compliance_jobs", column: "created_at", days: 30, count: "leftovers" },
   { table: "dead_letters", column: "created_at", days: 30, count: "leftovers" },

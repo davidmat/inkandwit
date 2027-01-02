@@ -7,6 +7,7 @@ import { data, ok } from "../state.ts";
 export const addDemo: AddApi = {
   upload: () => ok({ id: "new", type: "pdf", status: "queued" }),
   save: () => ok({ id: "new", type: "article", status: "queued" }),
+  // `loading` keeps the answer away, as every page's data.
   search: () => data({ results: F.SEARCH, meaning: true }, { results: [], meaning: true }),
   // A feed's own address, and a site's front page that names one (decision 851).
   checkLinks: (urls) =>
@@ -26,6 +27,10 @@ export const addDemo: AddApi = {
                   self,
                 }
               : null,
+          // One the library holds already (#881).
+          ...(pathname === "/essays/local-first"
+            ? { kept: { id: "a2", title: F.itemById("a2")?.title ?? null, shelf: "reading" } }
+            : {}),
         };
       }),
     }),

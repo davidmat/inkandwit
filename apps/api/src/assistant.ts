@@ -22,11 +22,12 @@ import { sendOrKeep } from "./again";
 import { Acquisitions } from "./bulletin";
 import { Collections } from "./collections";
 import { askAboutComment } from "./encyclopedia/ask";
-import { Comments } from "./encyclopedia/comments";
+import { Comments, EnoughComments } from "./encyclopedia/comments";
 import { Highlights } from "./highlights";
 import { type ActionResult, itemLabel, LibrarianActions } from "./librarian";
 import { Library } from "./library";
 import { Periodicals } from "./periodicals";
+import { addressQuotes, MAX_ADDRESS_TAIL, tailOf } from "./specific";
 import { now } from "./util";
 
 export type AssistantResult<T> = ({ ok: true; activityId: string | null } & T) | { error: string };
@@ -36,6 +37,10 @@ function clip(text: string, length = 80): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat;
 }
+
+/** What an assistant is told once the day's comments are taken. */
+export const COMMENTS_ENOUGH =
+  "the Librarian has taken enough comments from assistants for today; comment again tomorrow";
 
 export class AssistantActions {
   private readonly activities: Activities;
@@ -65,6 +70,22 @@ export class AssistantActions {
     );
   }
 
+  /**
+   * Why an address is refused, or null. The library fetches what an agent names, so an address is
+   * also a way to send something out: one that repeats the owner's highlights or notes, or whose
+   * path and query are longer than an address needs, is left to the owner to save. A
+   * subscription's other settings (a name to look for) go to an outside site too, so they are
+   * held to it as well: it takes six words in a row, which no name or keyword shares by chance.
+   */
+  private async carriesMore(address: string): Promise<string | null> {
+    if (
+      tailOf(address).length <= MAX_ADDRESS_TAIL &&
+      !(await addressQuotes(this.env.DB, this.userId, address))
+    )
+      return null;
+    return "this address carries more than an address; the owner can add it in Ink & Wit";
+  }
+
   private log(draft: Omit<ActivityDraft, "role" | "origin">, at: number) {
     return this.activities.record({ ...draft, role: "assistant", origin: this.origin }, at);
   }
@@ -83,6 +104,8 @@ export class AssistantActions {
     // never restarts an item, so a failed one is answered as it is as well.
     const found = await this.library.savedPage(url, false);
     if (found) return { ok: true, activityId: null, item: found.item, existing: true };
+    const refused = await this.carriesMore(url);
+    if (refused) return { error: refused };
     let activityId = "";
     const item = await this.library.createItem(url, {
       origin: this.itemOrigin(),
@@ -123,6 +146,12 @@ export class AssistantActions {
   ): Promise<AssistantResult<{ highlight: Highlight; note: Note | null }>> {
     const item = await this.library.getItem(itemId);
     if (!item) return { error: "no such item" };
+    // An item marked "do not process" is not matched against the agent's text: whether a quote is
+    // found would tell, guess by guess, what it says (decision 734).
+    if (item.doNotProcess)
+      return {
+        error: "the owner marked this item “do not process”; it cannot be highlighted here",
+      };
     let activityId = "";
     const created = await highlightQuote(this.env, this.library, itemId, selection, (h, note) => {
       const { id, statements } = this.log(
@@ -329,6 +358,10 @@ export class AssistantActions {
     settings: Record<string, string>,
     reason?: string,
   ): Promise<AssistantResult<{ sourceId: string; existing: boolean }>> {
+    for (const value of Object.values(settings)) {
+      const refused = await this.carriesMore(value);
+      if (refused) return { error: refused };
+    }
     // The subscription and its activity record are written together (#261): a subscription with
     // no record could not be undone.
     let activityId = "";
@@ -376,31 +409,37 @@ export class AssistantActions {
     reason?: string,
   ): Promise<AssistantResult<{ commentId: string }>> {
     let activityId = "";
-    const comment = await new Comments(this.env.DB, this.userId).create(
-      input.pageId,
-      {
-        kind: input.kind,
-        body: input.body,
-        ...(input.quote ? { passage: { quote: input.quote, prefix: "", suffix: "" } } : {}),
-      },
-      "assistant",
-      this.origin,
-      (commentId, at) => {
-        const { id, statements } = this.log(
-          {
-            action: "comment_on_page",
-            targetType: "page_comment",
-            targetId: commentId,
-            summary: `Commented on a page: “${clip(input.body)}”`,
-            reason: this.reasonOf(reason),
-            undo: [{ op: "remove", table: "page_comments", id: commentId }],
-          },
-          at,
-        );
-        activityId = id;
-        return statements;
-      },
-    );
+    const comment = await new Comments(this.env.DB, this.userId)
+      .create(
+        input.pageId,
+        {
+          kind: input.kind,
+          body: input.body,
+          ...(input.quote ? { passage: { quote: input.quote, prefix: "", suffix: "" } } : {}),
+        },
+        "assistant",
+        this.origin,
+        (commentId, at) => {
+          const { id, statements } = this.log(
+            {
+              action: "comment_on_page",
+              targetType: "page_comment",
+              targetId: commentId,
+              summary: `Commented on a page: “${clip(input.body)}”`,
+              reason: this.reasonOf(reason),
+              undo: [{ op: "remove", table: "page_comments", id: commentId }],
+            },
+            at,
+          );
+          activityId = id;
+          return statements;
+        },
+      )
+      .catch((error) => {
+        if (error instanceof EnoughComments) return "enough" as const;
+        throw error;
+      });
+    if (comment === "enough") return { error: COMMENTS_ENOUGH };
     if (comment === "missing") return { error: "no such page" };
     await askAboutComment(this.env, this.userId, comment.id);
     return { ok: true, activityId, commentId: comment.id };

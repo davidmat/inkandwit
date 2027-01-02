@@ -5,6 +5,7 @@
  * the member has been here lately. Runs a member asks for (Chat, a comment, a draft) and what a
  * save sets off (the pipeline, a compile) are not held by any of this.
  */
+import { ENTRY_LIFETIME_MS } from "../periodicals";
 import { registerOf } from "../store/database";
 import { now } from "../util";
 
@@ -15,11 +16,46 @@ const DAY = 24 * HOUR;
 export const SEEN_WITHIN_MS = 3 * DAY;
 /** `users.seen_at` is written at most this often per member. */
 export const SEEN_STEP_MS = HOUR;
+/**
+ * New feed entries are read at most this often (decision 1820): once the oldest has waited this
+ * long or `FEEDS_GATHERED` have come in, and never again within it. Most of what a reading costs is
+ * the same for three entries as for forty, and nothing downstream is hourly.
+ */
+export const FEEDS_EVERY_MS = 6 * HOUR;
+/** As many new entries as fill a reading are not kept waiting. */
+const FEEDS_GATHERED = 25;
 /** With no new material, upkeep's rotating slice is looked at once a week, not daily. */
 export const SLICE_EVERY_MS = 7 * DAY;
 
 /** SQL: this account's member was seen after the bound parameter. */
 export const seenSql = (alias: string) => `COALESCE(${alias}.seen_at, 0) > ?`;
+
+/**
+ * SQL: this member has feed entries to be read now: one has waited `FEEDS_EVERY_MS`, or enough
+ * have gathered. An entry is kept for a set time from the moment it came in, so its age is asked
+ * of `expires_at`, which the index `entries_waiting` is sorted by. `owner` is the account's id and
+ * `at` the time, as SQL.
+ */
+export const feedsGathered = (owner: string, at: string) => {
+  const waiting = `FROM entries e WHERE e.user_id = ${owner} AND e.state = 'unread'
+    AND e.deleted_at IS NULL AND e.expires_at > ${at}`;
+  return `(EXISTS (SELECT 1 ${waiting} AND e.expires_at <= ${at} + ${ENTRY_LIFETIME_MS - FEEDS_EVERY_MS})
+    OR (SELECT COUNT(*) FROM (SELECT 1 ${waiting} LIMIT ${FEEDS_GATHERED})) = ${FEEDS_GATHERED})`;
+};
+
+/** The reading's operation: its quarter of the day, so a trigger delivered twice is one run. */
+export function feedsSlot(at: number): string {
+  const time = new Date(at);
+  return `periodicals:${time.toISOString().slice(0, 10)}:${Math.floor(time.getUTCHours() / 6)}`;
+}
+
+/** Notes that the member's feeds were read: the next reading is `FEEDS_EVERY_MS` later. */
+export async function noteFeedsRead(db: D1Database, userId: string, at: number): Promise<void> {
+  await registerOf(db)
+    .prepare("UPDATE users SET librarian_feeds_at = ? WHERE id = ?")
+    .bind(at + FEEDS_EVERY_MS, userId)
+    .run();
+}
 
 /**
  * Notes that a member is here, at most once in `SEEN_STEP_MS`: `seenAt` is what the session check

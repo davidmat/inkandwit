@@ -129,6 +129,13 @@
     min-height: 44px;
   }
 
+  /* The way to what was deleted, beside Undo, where an item was deleted from its own page. */
+  .undo-notice > a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+
   /* A choice in a menu (the reader's text): each value is 44 pixels tall. */
   .menu-choice .segmented button {
     min-height: 44px;
@@ -138,6 +145,12 @@
   .reader-rail button:not(.chip, .icon-button) {
     margin-block: 4px;
     min-height: 36px;
+  }
+
+  /* The headings of a text, or the pages of a PDF, one under the other in its details. */
+  .reader-rail .rail-contents button:not(.chip, .icon-button) {
+    margin-block: 0;
+    min-height: 44px;
   }
 
   button.chip {
@@ -161,6 +174,16 @@
   .visual-notes button {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  /* A row of Feeds keeps its right edge for its menu, 44 by 44 in the middle of its height. */
+  .entry-rows > li.entry-row {
+    padding-right: 56px;
+  }
+
+  .entry-row > .menu {
+    right: 4px;
+    top: calc(50% - 22px);
   }
 
   .folder-toggle.icon-button {
@@ -223,6 +246,48 @@
     position: absolute;
   }
 
+  /* A row that asks "Finished?" has two things to press, one over the other (#879), so it is a
+     little taller: the title answers down to the line under it, and the question from there. */
+  .item-row:has(button.finished) {
+    padding-bottom: 12px;
+  }
+
+  .item-row:has(button.finished) > .meta {
+    display: block;
+    margin-top: 10px;
+  }
+
+  .item-row:has(button.finished) > a.item-title {
+    display: block;
+    position: relative;
+  }
+
+  .item-row:has(button.finished) > a.item-title::after {
+    inset: -14px 0 -10px;
+  }
+
+  .progress button.finished::after {
+    inset: -2px -10px auto;
+    height: 44px;
+  }
+
+  /* A change in the activity log that leads to its thing answers over its line and the one under
+     it, clear of the row's Undo beside them. */
+  .activity-summary {
+    position: relative;
+  }
+
+  .activity-summary a::after {
+    content: "";
+    inset: -10px 0 -18px;
+    position: absolute;
+  }
+
+  /* The way into each of several changes begins under what the line above them answers over. */
+  .activity-fold details {
+    margin-block: 6px;
+  }
+
   /* A source of an Encyclopedia page: its title answers over its title and the line under it,
      and the count that opens its passages is a row of its own. */
   .source-head {
@@ -270,6 +335,13 @@
     align-items: center;
     display: flex;
     gap: 6px;
+  }
+
+  /* The source of a quote on a card is a line of its own. */
+  .card-quote-from a {
+    align-items: center;
+    display: flex;
+    min-height: 44px;
   }
 
   /* Links that stand alone on a line. */

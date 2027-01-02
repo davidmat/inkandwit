@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { contentText, describe as describeSpan } from "@library/reader/text";
 import {
   ChangePage,
+  EmptiedDeleted,
   Item,
   ItemContent,
   ItemHighlights,
@@ -9,6 +10,7 @@ import {
   SearchResponse,
 } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { Deletion } from "../src/deletion";
 import { call, createUser, resetModels, vectors } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 
@@ -120,6 +122,28 @@ describe("deleting an item", () => {
     expect((await call(`/items/${id}/restore`, { method: "POST", cookie })).status).toBe(409);
   });
 
+  it("restores an item with many highlights in few statements, each in the change log", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/many-highlights", PAGE);
+    await env.DB.prepare(
+      `INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, created_at, updated_at)
+       SELECT ?2 || '-' || key, ?1, ?2, 'It’s "passage" ' || key, '', '', 1, 1
+       FROM json_each(?3)`,
+    )
+      .bind(id, itemId, JSON.stringify(Array.from({ length: 1_200 }, () => 0)))
+      .run();
+    await remove(cookie, itemId);
+    const restoration = await new Deletion(env.DB, id).restoration(itemId);
+    if (typeof restoration === "string") throw new Error(restoration);
+    expect(restoration.statements.length).toBeLessThan(20);
+    expect((await call(`/items/${itemId}/restore`, { method: "POST", cookie })).status).toBe(200);
+    const state = await replay(cookie);
+    const back = [...state].filter(([key]) => key.startsWith(`highlight:${itemId}-`));
+    expect(back).toHaveLength(1_200);
+    expect(state.get(`highlight:${itemId}-7`)).toMatchObject({ quote: 'It’s "passage" 7', itemId });
+    expect(state.get(`item:${itemId}`)).toMatchObject({ title: "Tide pools" });
+  });
+
   it("deletes permanently only from Deleted, removing rows, stored files and vectors", async () => {
     const { id: userId, cookie } = await createUser();
     const id = await saveAndProcess(cookie, "https://example.com/tide-pools", PAGE);
@@ -182,5 +206,84 @@ describe("deleting an item", () => {
     ).toBe(404);
     expect((await remove(other.cookie, id, true)).status).toBe(404);
     expect(await list(owner.cookie, "deleted")).toEqual([id]);
+  });
+});
+
+describe("Deleted, when much waits there (#875)", () => {
+  /** Items straight in Deleted: `count` of them, one a second, the first at `from`. */
+  async function waiting(userId: string, count: number, from = 1_000_000) {
+    const row = env.DB.prepare(
+      `INSERT INTO items (id, user_id, type, url, status, shelf, created_at, updated_at, deleted_at)
+       VALUES (?, ?, 'article', ?, 'ready', 'reading', 1, 1, ?)`,
+    );
+    const ids = Array.from({ length: count }, (_, i) => `${userId}-${i}`);
+    for (let i = 0; i < count; i += 50)
+      await env.DB.batch(
+        ids
+          .slice(i, i + 50)
+          .map((id, j) => row.bind(id, userId, `https://example.com/${id}`, from + (i + j) * 1000)),
+      );
+    return ids;
+  }
+  const empty = async (cookie: string, upTo: number) => {
+    const response = await call("/deleted/empty", {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({ upTo }),
+    });
+    expect(response.status).toBe(200);
+    return EmptiedDeleted.parse(await response.json()).left;
+  };
+
+  it("is read to its end a page at a time, each item with when it was deleted", async () => {
+    const { id, cookie } = await createUser();
+    const ids = await waiting(id, 450);
+    const seen: Item[] = [];
+    let before: string | null = null;
+    let pages = 0;
+    do {
+      const page: ItemList = ItemList.parse(
+        await (
+          await call(`/items?view=deleted&limit=200${before ? `&before=${before}` : ""}`, {
+            cookie,
+          })
+        ).json(),
+      );
+      seen.push(...page.items);
+      before = page.next;
+      pages++;
+    } while (before);
+    expect(pages).toBe(3);
+    expect(seen.map((item) => item.id)).toEqual([...ids].reverse());
+    expect(seen[0]?.deletedAt).toBe(1_000_000 + 449_000);
+    expect((await call("/items?view=deleted&before=nonsense", { cookie })).status).toBe(400);
+  });
+
+  it("is emptied in parts, up to what the member was shown and never another's", async () => {
+    const alice = await createUser();
+    const bob = await createUser();
+    await waiting(alice.id, 60);
+    await waiting(bob.id, 2);
+    // Deleted after Alice looked: it stays.
+    const late = `${alice.id}-late`;
+    await env.DB.prepare(
+      `INSERT INTO items (id, user_id, type, url, status, shelf, created_at, updated_at, deleted_at)
+       VALUES (?, ?, 'article', 'https://example.com/late', 'ready', 'reading', 1, 1, 9000000)`,
+    )
+      .bind(late, alice.id)
+      .run();
+    const upTo = 1_000_000 + 59_000;
+    const first = await empty(alice.cookie, upTo);
+    // A part of them: what is left is still there, and is said.
+    expect(first).toBeGreaterThanOrEqual(10);
+    expect(await list(alice.cookie, "deleted")).toHaveLength(first + 1);
+    let left = first;
+    for (let i = 0; left && i < 60; i++) left = await empty(alice.cookie, upTo);
+    expect(left).toBe(0);
+    expect(await list(alice.cookie, "deleted")).toEqual([late]);
+    expect(await list(bob.cookie, "deleted")).toHaveLength(2);
+    expect(
+      (await call("/deleted/empty", { method: "POST", cookie: alice.cookie, body: "{}" })).status,
+    ).toBe(400);
   });
 });

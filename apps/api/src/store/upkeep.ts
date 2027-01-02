@@ -12,8 +12,11 @@ import { SEEN_WITHIN_MS } from "../agent/idle";
 import { modelsFor } from "../ai";
 import { fadeCards, reportChanges, usersWithUnreported } from "../cards";
 import { pruneChat } from "../chat";
+import { askAgain } from "../encyclopedia/ask";
+import { askAgainAt } from "../encyclopedia/comments";
 import { backfillPending } from "../encyclopedia/pending";
 import { rewriteOldSummaries } from "../enrichment";
+import { backfillPassages } from "../passages";
 import { runSchedule } from "../periodicals";
 import { stalledStages } from "../pipeline";
 import { memberPush } from "../push";
@@ -44,6 +47,9 @@ export async function memberUpkeep(
   id: string,
   at = now(),
   asked?: JobName,
+  /** Told the name of a part that failed. */
+  failed: (part: string, error: unknown) => void = (part, error) =>
+    console.error("A store's housekeeping failed", part, error),
 ): Promise<number | null> {
   const library = env.DB;
   const account = await registerOf(library)
@@ -57,7 +63,7 @@ export async function memberUpkeep(
     try {
       await work();
     } catch (error) {
-      console.error("A store's housekeeping failed", name, error);
+      failed(name, error);
     }
   };
 
@@ -100,8 +106,12 @@ export async function memberUpkeep(
   });
   // "Run now" of the summaries' step rewrites them for a member who is away too, as the shared
   // step does for every library.
-  if (seen || asked === "summaries")
+  if (seen || asked === "summaries") {
     await part("summaries", () => rewriteOldSummaries(env, (userId) => modelsFor(env, userId)));
+    await part("passages", () => backfillPassages(env, (userId) => modelsFor(env, userId)));
+  }
+  // A comment the Librarian has not answered yet, whoever is away: it was asked for.
+  await part("comments", () => askAgain(env, id, at));
   // Items saved before the Encyclopedia existed, a batch a look.
   if (seen) await part("backfill", () => backfillPending(library, at));
 
@@ -120,7 +130,9 @@ export async function memberUpkeep(
          (SELECT MIN(fades_at) FROM cards WHERE user_id = ?1 AND state IN ('new', 'seen')
             AND deleted_at IS NULL) AS fades,
          (SELECT MIN(next_check_at) FROM sources WHERE user_id = ?1 AND deleted_at IS NULL) AS due,
-         (SELECT MIN(expires_at) FROM reports WHERE user_id = ?1 AND ended_at IS NULL) AS shares`,
+         (SELECT MIN(expires_at) FROM reports WHERE user_id = ?1 AND ended_at IS NULL) AS shares,
+         (SELECT MIN(${askAgainAt("c")}) FROM page_comments c INDEXED BY page_comments_waiting
+            WHERE c.user_id = ?1 AND c.state <> 'answered' AND c.deleted_at IS NULL) AS comments`,
     )
     .bind(id)
     .first<{
@@ -129,6 +141,7 @@ export async function memberUpkeep(
       fades: number | null;
       due: number | null;
       shares: number | null;
+      comments: number | null;
     }>();
   const times = [
     // A stage on its way is looked at again at the schedule's step while the member is around.
@@ -139,6 +152,7 @@ export async function memberUpkeep(
     waits?.fades ?? null,
     reads ? (waits?.due ?? null) : null,
     waits?.shares ?? null,
+    waits?.comments ?? null,
     leaves,
     tells,
   ].filter((time): time is number => time !== null);

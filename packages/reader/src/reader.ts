@@ -1,7 +1,10 @@
 import type { Block, BlockTranscript } from "@library/schema";
 import { drawDiagrams } from "./diagrams";
 import {
+  type Heading,
   HIGHLIGHT_CLASS,
+  headingsOf,
+  keepSelection,
   leafLength,
   leaves,
   offsetAtTop,
@@ -9,8 +12,9 @@ import {
   rangeToPosition,
   scrollToOffset,
   unfold,
-  unpaint,
+  unwrap,
 } from "./dom";
+import { paintWaiting } from "./painters";
 import {
   type LongRecording,
   type MediaTime,
@@ -20,8 +24,10 @@ import {
 } from "./played";
 import { onePlaysAtATime, playFrom, stopHearing } from "./players";
 import { type RenderOptions, renderBlocks } from "./render";
+import { reachWideTables } from "./tables";
 import { contentText, describe, type Position, type Selector } from "./text";
 import { drawTranscriptState, TRANSCRIPT_STATE } from "./transcripts";
+import { followPlaces } from "./within";
 
 export interface ShownHighlight {
   id: string;
@@ -43,6 +49,11 @@ export interface ReaderOptions extends RenderOptions {
    * when the app plays it in a player of its own, and nothing is then put in the page.
    */
   onPlayVideo?: (src: string, seconds: number) => boolean;
+  /**
+   * Called when a picture in the text is pressed, or chosen with the keyboard: each can then be
+   * reached with Tab. A drawing has no address of its own, and is not offered (decision 1059).
+   */
+  onImagePress?: (image: HTMLImageElement) => void;
   /** Called with a player's address when the reader asks for its transcript. */
   onGetTranscript?: (src: string) => void;
   /**
@@ -59,9 +70,19 @@ export interface ReaderOptions extends RenderOptions {
    * the room under each player (decision 1056).
    */
   onRecordings?: (recordings: LongRecording[]) => void;
+  /**
+   * Called when a link inside the text moved the reader to another place in it, with the way back;
+   * with null when none is to be offered, as at a note with its own "↩" (decision 1678).
+   */
+  onMoved?: (back: (() => void) | null) => void;
 }
 
 const TRANSCRIPT = ".reader-transcript";
+/** A picture of the page itself, and not a drawing kept in the text. */
+const PICTURE = ".reader-image:not(.reader-drawing) img";
+const NOTED = "has-note";
+/** Sent from the text when its code and its formulas were painted after it was drawn. */
+export const PAINTED = "reader-painted";
 
 /** The figures of the videos and recordings in the text, in order. */
 const players = (root: HTMLElement) =>
@@ -79,6 +100,8 @@ export class ReaderView {
   /** The text model of the content (text.ts). */
   text: string;
   private readonly shown = new Map<string, ShownHighlight>();
+  /** The marks of each highlight, in the text's order, so none is looked for in a long text. */
+  private readonly marks = new Map<string, HTMLElement[]>();
   private readonly stops: (() => void)[];
   private readonly onClick = (event: Event) => {
     const mark = (event.target as Element | null)?.closest?.<HTMLElement>(
@@ -96,6 +119,8 @@ export class ReaderView {
       }
       return;
     }
+    const image = this.pressable(event.target);
+    if (image && !selecting) return this.options.onImagePress?.(image);
     // A click (not the end of a selection) on a transcript passage plays it.
     const timed = (event.target as Element | null)?.closest?.<HTMLElement>("p[data-start]");
     if (!timed || !this.root.contains(timed) || selecting) return;
@@ -103,6 +128,13 @@ export class ReaderView {
     const figure = playerOf(timed);
     if (figure) this.play(figure, seconds);
     else this.options.onTimeClick?.(seconds);
+  };
+  private readonly onKey = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const image = this.pressable(event.target);
+    if (!image) return;
+    event.preventDefault();
+    this.options.onImagePress?.(image);
   };
   /** Before the poster's own button hears it. */
   private readonly onPoster = (event: Event) => {
@@ -122,12 +154,25 @@ export class ReaderView {
     root.replaceChildren(renderBlocks(root.ownerDocument, blocks, options).fragment);
     root.addEventListener("click", this.onClick);
     root.addEventListener("click", this.onPoster, true);
+    root.addEventListener("keydown", this.onKey);
+    if (options.onImagePress)
+      for (const image of Array.from(root.querySelectorAll<HTMLImageElement>(PICTURE))) {
+        image.tabIndex = 0;
+        image.setAttribute("role", "button");
+        image.setAttribute("aria-label", image.alt ? `${image.alt} (capture)` : "Capture image");
+      }
     const { onCaptureMoment, onMediaTime, onRecordings, placeOf } = options;
     for (const figure of players(root)) {
       const place = placeOf?.(figure.dataset.media ?? "");
       if (place) figure.dataset.place = String(place);
     }
-    this.stops = [onePlaysAtATime(root.ownerDocument), drawDiagrams(root)];
+    this.stops = [
+      onePlaysAtATime(root.ownerDocument),
+      drawDiagrams(root),
+      reachWideTables(root),
+      followPlaces(root, options.onMoved),
+      this.paintLater(),
+    ];
     if (onCaptureMoment || onMediaTime)
       this.stops.push(
         watchTimes(root, (figure, time) => {
@@ -152,34 +197,74 @@ export class ReaderView {
     return this.selectorFor(selection.getRangeAt(0));
   }
 
+  /** Paints the code and the formulas whose library is not here yet, once it is. */
+  private paintLater(): () => void {
+    return paintWaiting(this.root, (paintText) => {
+      const shown = [...this.shown.values()];
+      keepSelection(this.root, () => {
+        for (const { id } of shown) this.hide(id);
+        paintText();
+        for (const highlight of shown) this.show(highlight);
+      });
+      // What is above the reader's place may be taller now: the page puts it back (PAINTED).
+      this.root.dispatchEvent(new Event(PAINTED, { bubbles: true }));
+    });
+  }
+
+  private pressable(target: EventTarget | null): HTMLImageElement | null {
+    const element = target as Element | null;
+    return this.options.onImagePress && element?.matches?.(PICTURE)
+      ? (element as HTMLImageElement)
+      : null;
+  }
+
   /** Shows a highlight, replacing an earlier one with the same ID. */
   show(highlight: ShownHighlight): HTMLElement[] {
     this.hide(highlight.id);
     this.shown.set(highlight.id, highlight);
-    return paint(
+    const marks = paint(
       this.root,
       highlight.id,
       highlight.position,
-      highlight.hasNote ? ["has-note"] : [],
+      highlight.hasNote ? [NOTED] : [],
     );
+    this.marks.set(highlight.id, marks);
+    return marks;
   }
 
   hide(id: string): void {
     if (!this.shown.delete(id)) return;
-    unpaint(this.root, id);
+    unwrap(this.marks.get(id) ?? []);
+    this.marks.delete(id);
   }
 
-  /** Shows exactly these highlights. */
+  /** Shows exactly these highlights. One that stays as it was is not touched (#899). */
   setHighlights(highlights: ShownHighlight[]): void {
-    for (const id of [...this.shown.keys()]) this.hide(id);
-    for (const highlight of highlights) this.show(highlight);
+    const wanted = new Map(highlights.map((highlight) => [highlight.id, highlight]));
+    const gone = [...this.shown.values()].filter(({ id, position }) => {
+      const to = wanted.get(id)?.position;
+      return to?.start !== position.start || to.end !== position.end;
+    });
+    const stays = new Set(this.shown.keys());
+    for (const { id } of gone) stays.delete(id);
+    const came = [...wanted.values()].filter(({ id }) => !stays.has(id));
+    for (const id of stays) {
+      const highlight = wanted.get(id) as ShownHighlight;
+      if (Boolean(this.shown.get(id)?.hasNote) !== Boolean(highlight.hasNote))
+        for (const mark of this.marks.get(id) ?? [])
+          mark.classList.toggle(NOTED, highlight.hasNote ?? false);
+      this.shown.set(id, highlight);
+    }
+    if (!gone.length && !came.length) return;
+    keepSelection(this.root, () => {
+      for (const { id } of gone) this.hide(id);
+      for (const highlight of came) this.show(highlight);
+    });
   }
 
   /** The first mark of a highlight, to scroll to or anchor a popover on. */
   markOf(id: string): HTMLElement | null {
-    for (const mark of Array.from(this.root.querySelectorAll<HTMLElement>("mark[data-highlight]")))
-      if (mark.dataset.highlight === id) return mark;
-    return null;
+    return this.marks.get(id)?.[0] ?? null;
   }
 
   /**
@@ -289,6 +374,11 @@ export class ReaderView {
     return true;
   }
 
+  /** The headings of the text, in order: its contents. */
+  headings(): Heading[] {
+    return headingsOf(this.root);
+  }
+
   /** Text-model offset of the content at the top of the viewport (below `top` pixels). */
   offsetAtTop(top = 0): number {
     return offsetAtTop(this.root, top);
@@ -301,9 +391,11 @@ export class ReaderView {
   destroy(): void {
     this.root.removeEventListener("click", this.onClick);
     this.root.removeEventListener("click", this.onPoster, true);
+    this.root.removeEventListener("keydown", this.onKey);
     for (const stop of this.stops) stop();
     stopHearing(this.root);
     this.root.replaceChildren();
     this.shown.clear();
+    this.marks.clear();
   }
 }

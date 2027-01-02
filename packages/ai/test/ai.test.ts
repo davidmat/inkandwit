@@ -4,7 +4,7 @@ import { cascade } from "../src/cascade.ts";
 import { applySettings, costMicroEur, settingOf, type WorkloadConfig } from "../src/config.ts";
 import { CallTimedOut } from "../src/deadline.ts";
 import { decideEnrichment } from "../src/enrich.ts";
-import { findQuote, proposeLinks } from "../src/links.ts";
+import { findQuote, namesByLabel, proposeLinks, STARTER_RELATION_TYPES } from "../src/links.ts";
 import { visualPass, watchTranscript } from "../src/media.ts";
 import {
   BudgetRefused,
@@ -179,13 +179,10 @@ describe("answers off the question, end to end (#265)", () => {
         {
           summary: "S.",
           keyPoints: ["K."],
-          whyItMatters: "W.",
-          language: "en",
           tags: [],
-          topics: [],
         },
         [],
-        { topics: [], recent: [] },
+        { topics: [] },
       );
       expect(decided.triage).toBeGreaterThanOrEqual(0);
       expect(decided.triage).toBeLessThanOrEqual(1);
@@ -212,6 +209,84 @@ describe("answers off the question, end to end (#265)", () => {
       );
       expect(links, generated).toEqual([]);
     }
+  });
+});
+
+describe("what the explanation of a link may say (#1041)", () => {
+  const propose = async (given: string, entry: Record<string, unknown>) => {
+    const asked: string[] = [];
+    const runner: Runner = async (model, body) => {
+      if (model === "decision-model")
+        return {
+          answers: { related_0: { noul: 0.99 }, relation_0: { choice: given, confidence: 0.99 } },
+        };
+      asked.push(JSON.stringify(body));
+      return chatReply({
+        links: [
+          {
+            pair: 0,
+            explanation: "The highlight and “Hectography” describe the same mirror image.",
+            sourceQuote: "the wax is a mirror image",
+            targetQuote: "takes it up as a mirror image",
+            ...entry,
+          },
+        ],
+      });
+    };
+    const { links } = await proposeLinks(
+      new Models(config, runner, gate().gate),
+      { quote: "On a master the wax is a mirror image.", note: null, itemTitle: "Duplicators" },
+      [
+        {
+          kind: "item",
+          id: "i2",
+          title: "Hectography",
+          text: "The gelatin takes it up as a mirror image.",
+        },
+      ],
+      STARTER_RELATION_TYPES,
+    );
+    return { links, asked };
+  };
+
+  it("lets the call that reads both texts change the relation, and confirm a contradiction", async () => {
+    expect((await propose("contradicts", { relation: "supports" })).links).toMatchObject([
+      { relationType: "supports", decidedBy: "generative" },
+    ]);
+    expect((await propose("contradicts", { relation: "contradicts" })).links).toMatchObject([
+      { relationType: "contradicts", decidedBy: "decision" },
+    ]);
+    // Not confirmed, refused, or a relation nobody has: no link.
+    expect((await propose("contradicts", {})).links).toEqual([]);
+    expect((await propose("contradicts", { keep: false })).links).toEqual([]);
+    expect((await propose("supports", { relation: "made_up" })).links).toEqual([]);
+    // A contradiction raises a card, so this call alone does not make one.
+    expect((await propose("supports", { relation: "contradicts" })).links).toEqual([]);
+    // The name of a relation is as good as its key.
+    expect((await propose("supports", { relation: "example of" })).links).toMatchObject([
+      { relationType: "example_of" },
+    ]);
+    expect((await propose("example_of", {})).asked.join()).toContain(
+      "proposed relation: example_of",
+    );
+    expect((await propose("supports", {})).links).toMatchObject([{ relationType: "supports" }]);
+  });
+
+  it("names the texts as the member knows them, and keeps no explanation that does not", async () => {
+    const { asked } = await propose("supports", {});
+    expect(asked.join()).not.toMatch(/\bB\d|Passage A|\bA \(from/);
+    expect(
+      (await propose("supports", { explanation: "A states this and B0 backs it." })).links,
+    ).toEqual([]);
+    for (const named of ["A says so.", "It backs A's claim.", "So does B.", "Passage 0 agrees."])
+      expect(namesByLabel(named, "a text"), named).toBe(true);
+    for (const plain of [
+      "A later study finds the same.",
+      "Both say a B-tree is balanced.",
+      "A queue drains faster.",
+    ])
+      expect(namesByLabel(plain, "a text"), plain).toBe(false);
+    expect(namesByLabel("Both explain the B2 visa.", "How a B2 visa works")).toBe(false);
   });
 });
 

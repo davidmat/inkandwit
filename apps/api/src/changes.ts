@@ -58,6 +58,39 @@ export function changeRowRead(
     .bind(userId, entity, entityId, now(), ...read.bind);
 }
 
+/** Characters of rows one statement of `changeRows` carries; D1 takes two million bytes. */
+const ROWS_CHARS = 400_000;
+
+/**
+ * Records many rows in few statements, in their order, so that a batch keeps within the number of
+ * statements D1 runs for one request however many highlights an item has.
+ */
+export function changeRows(
+  db: D1Database,
+  userId: string,
+  rows: { entity: SyncedEntity; id: string; fields: Record<string, unknown> }[],
+): D1PreparedStatement[] {
+  const groups: string[][] = [];
+  let room = 0;
+  for (const { entity, id, fields } of rows) {
+    const row = JSON.stringify([entity, id, JSON.stringify(fields)]);
+    if (row.length > room) {
+      groups.push([]);
+      room = ROWS_CHARS;
+    }
+    groups.at(-1)?.push(row);
+    room -= row.length;
+  }
+  return groups.map((group) =>
+    db
+      .prepare(
+        `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+         SELECT ?, value ->> 0, value ->> 1, 'upsert', value ->> 2, ? FROM json_each(?) ORDER BY key`,
+      )
+      .bind(userId, now(), `[${group.join(",")}]`),
+  );
+}
+
 export async function changesSince(
   db: D1Database,
   userId: string,

@@ -40,6 +40,8 @@ export const BODIES: Record<
   makeSource: () => ({
     body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
   }),
+  // Empties Bob's own Deleted: what Alice deleted is not named, and stays (deletion.test.ts).
+  emptyDeleted: () => ({ body: { upTo: Date.now() + 86_400_000 } }),
   upload: () => ({ body: null }),
   updateItem: () => ({ body: { doNotProcess: true } }),
   moveToShelf: () => ({ body: { shelf: "reference" } }),
@@ -67,6 +69,8 @@ export const BODIES: Record<
   subscribe: () => ({
     body: { kind: "rss", address: "https://example.com/bob.xml", settings: {} },
   }),
+  updateFolder: () => ({ body: { folder: "Alice's folder", name: "Bob's" }, outcome: "not found" }),
+  checkSources: (a) => ({ body: { source: a.source }, outcome: "not found" }),
   importSources: () => ({ body: null }),
   updateSource: () => ({ body: { name: "Bob's name" } }),
   markAllRead: (a) => ({ body: { source: a.source, before: Date.now() + 86_400_000 } }),

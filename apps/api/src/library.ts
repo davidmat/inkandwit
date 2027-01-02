@@ -204,15 +204,24 @@ export class Library {
       shelf?: Shelf | undefined;
       type?: ItemType | undefined;
       collection?: string | undefined;
+      tag?: string | undefined;
+      topic?: string | undefined;
+      /** Only what was saved at this moment or later. */
+      since?: number | undefined;
+      /** Leaves out items marked "do not process" (decision 734). */
+      skipWithheld?: boolean | undefined;
     } = {},
   ): Promise<{ items: Item[]; next: string | null }> {
-    const { shelf, type, collection } = filter;
+    const { shelf, type, collection, tag, topic, since, skipWithheld } = filter;
     const [beforeAt, beforeId] = parseCursor(before);
     const { results } = await this.db
       .prepare(
         `SELECT ${ITEM_COLUMNS} FROM items WHERE user_id = ? AND deleted_at IS NULL
          ${shelf ? "AND shelf = ?" : ""} ${type ? "AND type = ?" : ""}
          ${collection ? "AND id IN (SELECT ci.item_id FROM collection_items ci JOIN collections c ON c.id = ci.collection_id AND c.user_id = ci.user_id WHERE ci.user_id = ? AND ci.collection_id = ? AND ci.deleted_at IS NULL AND c.deleted_at IS NULL)" : ""}
+         ${tag ? "AND id IN (SELECT item_id FROM item_tags WHERE user_id = ? AND tag_id = ? AND deleted_at IS NULL)" : ""}
+         ${topic ? "AND id IN (SELECT item_id FROM item_topics WHERE user_id = ? AND topic_id = ? AND deleted_at IS NULL)" : ""}
+         ${since === undefined ? "" : "AND created_at >= ?"} ${skipWithheld ? "AND do_not_process = 0" : ""}
          AND (created_at < ? OR (created_at = ? AND id > ?)) ORDER BY created_at DESC, id LIMIT ?`,
       )
       .bind(
@@ -220,6 +229,9 @@ export class Library {
         ...(shelf ? [shelf] : []),
         ...(type ? [type] : []),
         ...(collection ? [this.userId, collection] : []),
+        ...(tag ? [this.userId, tag] : []),
+        ...(topic ? [this.userId, topic] : []),
+        ...(since === undefined ? [] : [since]),
         beforeAt,
         beforeAt,
         beforeId,
@@ -621,7 +633,16 @@ export class Library {
   }
 
   /** Records the stored snapshot, moves the item on to extraction and queues that job. */
-  async recordSnapshot(itemId: string, snapshot: Omit<SnapshotRecord, "id">): Promise<void> {
+  async recordSnapshot(
+    itemId: string,
+    {
+      type,
+      ...snapshot
+    }: Omit<SnapshotRecord, "id"> & {
+      /** Set when what came is not what the address said: open again until the content settles it. */
+      type?: ItemType;
+    },
+  ): Promise<void> {
     const at = now();
     const id = newId();
     await this.db.batch([
@@ -651,7 +672,14 @@ export class Library {
         createdAt: at,
         updatedAt: at,
       }),
-      ...this.itemUpdate(itemId, { status: "extracting" }, at),
+      ...this.itemUpdate(itemId, { status: "extracting", ...(type ? { type } : {}) }, at),
+      ...(type
+        ? [
+            this.db
+              .prepare("UPDATE items SET type_settled = 0 WHERE user_id = ? AND id = ?")
+              .bind(this.userId, itemId),
+          ]
+        : []),
       this.jobUpdate(itemId, "snapshot", "done", null, at),
       this.jobRow(itemId, "extract", "queued", at),
     ]);
@@ -745,7 +773,7 @@ export class Library {
       }
       const blocks = withTranscript(stored.blocks, src, transcript);
       const text = contentText(blocks);
-      const enrich = item.do_not_process !== 1 && item.enrichment !== "skipped";
+      const enrich = item.do_not_process !== 1;
       const place = item.reading_offset
         ? movedOffset(contentText(stored.blocks), text, item.reading_offset)
         : item.reading_offset;
@@ -790,7 +818,7 @@ export class Library {
         await this.jobDone(itemId, "visual", at, target).run();
         return;
       }
-      const enrich = !item.doNotProcess && item.enrichment !== "skipped";
+      const enrich = !item.doNotProcess;
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
         appendToItemIndex(this.db, this.userId, itemId, description),
@@ -926,11 +954,12 @@ export class Library {
     const places = JSON.parse(state?.media_places ?? "[]") as MediaPlace[];
     const addresses = new Set(mediaOf(content.blocks).map((block) => block.src));
     const held = places.filter((place) => addresses.has(place.src));
-    // Enrichment runs once per item; an item marked "do not process" is never sent to a model.
+    // Enrichment runs once per item; an item marked "do not process" is never sent to a model. One
+    // that was passed over for want of words, or while it was marked, has its turn now.
     const enrichment: EnrichmentStatus | null =
       state?.do_not_process === 1
         ? "skipped"
-        : state?.enrichment === "pending" || state?.enrichment === "failed"
+        : state && state.enrichment !== "done"
           ? "pending"
           : null;
     const settled = content.type
@@ -1025,6 +1054,14 @@ export class Library {
     });
     if (statements.length > 0) await this.db.batch(statements);
     return this.getItem(itemId);
+  }
+
+  /** Statements that have the item enriched (again); the caller sends the message. */
+  enrichAgain(itemId: string, at = now()): D1PreparedStatement[] {
+    return [
+      ...this.itemUpdate(itemId, { enrichment: "pending" }, at),
+      this.jobRow(itemId, "enrich", "queued", at),
+    ];
   }
 
   /**
@@ -1160,13 +1197,18 @@ export class Library {
 
   /**
    * Records that the owner opened an item, which touches it. Opening an archived item the Librarian
-   * resurfaced returns it to Reading (decision 207).
+   * resurfaced returns it to Reading (decision 207). `made` is when it was opened: one sent late
+   * touches the item then, and not at all when it was touched since (decision 1106).
    */
-  async recordOpened(itemId: string): Promise<Item | null> {
+  async recordOpened(itemId: string, made?: number): Promise<Item | null> {
     const item = await this.getItem(itemId);
     if (!item) return null;
     const at = now();
-    const statements = [this.event("opened", itemId, at), ...this.touchStatements(itemId, at)];
+    const opened = made ?? at;
+    const statements = [
+      this.event("opened", itemId, opened),
+      ...this.touchStatements(itemId, opened),
+    ];
     if (item.resurfaced)
       statements.push(
         ...this.shelfStatements(itemId, "reading", "owner", at),
@@ -1183,7 +1225,7 @@ export class Library {
           touchedAt: at,
           updatedAt: at,
         }
-      : { ...item, touchedAt: at };
+      : { ...item, touchedAt: Math.max(item.touchedAt, opened) };
   }
 
   private event(kind: string, itemId: string, at: number, data?: unknown): D1PreparedStatement {
@@ -1516,7 +1558,7 @@ export class Library {
   }
 }
 
-function parseCursor(cursor: string | undefined): [number, string] {
+export function parseCursor(cursor: string | undefined): [number, string] {
   if (!cursor) return [Number.MAX_SAFE_INTEGER, ""];
   const dot = cursor.indexOf(".");
   const at = Number(cursor.slice(0, dot));

@@ -14,13 +14,13 @@ import { Activities } from "../activity";
 import { EncyclopediaActions, type PageActionResult } from "../encyclopedia/actions";
 import { Comments } from "../encyclopedia/comments";
 import { PAGE_READS_PER_RUN } from "../encyclopedia/compile";
-import { asOfLabel } from "../encyclopedia/dates";
 import { embedPage } from "../encyclopedia/embed";
 import { InstructedActions } from "../encyclopedia/items";
 import { Encyclopedia } from "../encyclopedia/pages";
-import { MAX_PAGE_CHARS } from "../encyclopedia/text";
+import { MAX_PAGE_CHARS, sections } from "../encyclopedia/text";
 import type { ActionResult } from "../librarian";
 import { instructionOf } from "./cards";
+import { commentsFor, pageForRun } from "./page-reading";
 import { doNotProcess, type ToolHost } from "./tools";
 
 type Output = { output: { type: "text"; text: string }[]; isError?: boolean };
@@ -62,66 +62,60 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
   // The open comments each run has been shown by read_page ("shown"): a compile or upkeep run may
   // answer those, a comment run only its own (issue #88).
 
-  const PageArgs = obj({ pageId: str() });
+  const PageArgs = obj({
+    pageId: str(),
+    section: opt(
+      str({
+        description:
+          'The heading of one section, as the outline has it ("" for the lead): its text and only the sources it cites.',
+        maxLength: 200,
+      }),
+    ),
+    whole: opt(
+      bool({
+        description: "The whole page with every source: to check, split, merge or rewrite it",
+      }),
+    ),
+  });
   const readPage: ToolRegistration<typeof PageArgs> = {
     name: "read_page",
     description:
-      "Read an Encyclopedia page: its kind, title, summary, body, what it cites (with the quotes) and its links to other pages.",
+      "Read an Encyclopedia page: one section with the sources it cites and what they say, or its lead, its sections with their lengths, its links and open comments; the whole page only when you need all of it.",
     parameters: PageArgs,
     replay: "safe",
-    async execute({ pageId }, api) {
+    async execute({ pageId, section, whole }, api) {
       const run = runOf(api.conversationId);
       if (run && !host.notes.take(run.id, "read", PAGE_READS_PER_RUN))
         return text(`Not done: at most ${PAGE_READS_PER_RUN} pages are read in one run.`, true);
       const page = await new Encyclopedia(db(), host.userId()).get(pageId);
       if (!page) return text("No such page.", true);
-      if (run)
-        host.notes.add(
-          run.id,
-          "shown",
-          page.comments.filter((c) => c.state !== "answered").map((c) => c.id),
-        );
-      // A highlight in an item marked "do not process" (perhaps after the page was written) is
-      // cited by reference only: its quote never reaches a model (decision 285).
+      // A source in an item marked "do not process" (perhaps after the page was written) is cited
+      // by reference only: its words never reach a model (decision 285).
       const withheld = await doNotProcess(
         db(),
         host.userId(),
         page.citations.map((c) => c.itemId).filter((id): id is string => !!id),
       );
-      // The owner's notes and the comments' authors stay out: notes never reach a model.
-      return text({
-        id: page.id,
-        kind: page.kind,
-        title: page.title,
-        summary: page.summary,
-        status: page.status,
-        unreadOnly: page.unreadOnly,
-        body: page.body,
-        cites: page.citations.map((c) => ({
-          ref: `[${c.type}:${c.id}]`,
-          item: c.itemId,
-          title: c.title,
-          shelf: c.shelf,
-          asOf: asOfLabel(c.asOf),
-          quote:
-            c.type === "highlight" && !(c.itemId && withheld.has(c.itemId)) ? c.quote : undefined,
-        })),
-        links: page.links.map((l) => ({
-          relation: l.relation.key,
-          direction: l.direction,
-          page: `[page:${l.page.id}]`,
-          title: l.page.title,
-        })),
-        openComments: page.comments
-          .filter((c) => c.state !== "answered")
-          .map((c) => ({
-            id: c.id,
-            kind: c.kind,
-            mark: c.mark,
-            quote: c.quote,
-            said: c.messages.at(-1)?.body,
-          })),
-      });
+      // The owner's notes on the page stay out: no model sees them.
+      const own = run?.kind === "comment" ? (run.commentId ?? null) : null;
+      const answer = pageForRun(page, { section, whole }, withheld, own);
+      if (!answer)
+        return text(
+          `No section headed “${section}”. Its sections: ${
+            sections(page.body)
+              .map((s) => s.heading)
+              .filter(Boolean)
+              .join(" | ") || "none"
+          }.`,
+          true,
+        );
+      if (run && answer.openComments)
+        host.notes.add(
+          run.id,
+          "shown",
+          commentsFor(page, own).shown.map((c) => c.id),
+        );
+      return text(answer);
     },
   };
 
@@ -157,15 +151,31 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
     }),
     body: bodyField,
     parents: opt(arr(ParentArgs, { maxItems: 5 })),
+    confirm: opt(
+      bool({
+        description: "Set only after you were shown a page much like it and it is another subject",
+      }),
+    ),
     reason: reasonField,
   });
   const createPage: ToolRegistration<typeof CreateArgs> = {
     name: "create_page",
     description:
-      "Write a new page, filed under parent pages (a Topic, a platform, a company) with typed links. Only when several sources support it.",
+      "Write a new page, filed under parent pages (a Topic, a platform, a company) with typed links. For a named subject that a source is mainly about and says enough on, or that several sources say something about; never for a mention or an author's byline.",
     parameters: CreateArgs,
-    async execute(args, api) {
+    async execute({ confirm, ...args }, api) {
       const run = runOf(api.conversationId);
+      // Two pages on one subject under nearly one name are hard to tell apart later (#1017).
+      const alike = confirm ? [] : await actions(api.conversationId).titledLike(args.title);
+      if (alike.length)
+        return text(
+          `Not done: a page like this exists: ${alike
+            .map((p) => `[page:${p.id}] ${p.kind} “${p.title}”`)
+            .join(
+              ", ",
+            )}. Write there with write_section, or call create_page again with confirm when yours is about something else.`,
+          true,
+        );
       return written(
         await actions(api.conversationId).createPage({
           ...args,
@@ -232,7 +242,7 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
   const splitPage: ToolRegistration<typeof SplitArgs> = {
     name: "split_page",
     description:
-      "Split a page that grew past the size limit or covers several subjects: the parts become pages filed under it, and it keeps the body you give.",
+      "Split a page that grew past the size limit or covers several subjects, such as a Topic page longer than an overview: the parts become pages filed under it, and it keeps the body you give.",
     parameters: SplitArgs,
     async execute(args, api) {
       return written(await actions(api.conversationId).splitPage(args));

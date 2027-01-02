@@ -6,9 +6,11 @@ import {
   pageKey,
   platformVideo,
   platformVideoPage,
+  platformVideoStart,
   sharedAddress,
   withoutFragment,
   xPost,
+  youtubePlaylistPage,
   youtubeVideoId,
 } from "./urls";
 import { WebMcpSave } from "./webmcp";
@@ -63,7 +65,38 @@ describe("URL rules (#250)", () => {
   });
 });
 
+describe("what an address on GitHub is (#1120)", () => {
+  it("files only a repository's own page as one", () => {
+    for (const path of ["honojs/hono", "honojs/hono/", "Orgs-of-old/topics"])
+      expect(itemTypeForUrl(`https://github.com/${path}`), path).toBe("repo");
+    for (const path of [
+      "topics/sqlite",
+      "orgs/honojs",
+      "sponsors/yusukebe",
+      "features/actions",
+      "marketplace/actions",
+      "trending/typescript",
+      "collections/learn-to-code",
+      "settings/profile",
+      "honojs/hono/pull/2000",
+      "honojs",
+    ])
+      expect(itemTypeForUrl(`https://github.com/${path}`), path).toBe("article");
+  });
+});
+
 describe("a platform's video", () => {
+  it("starts where its address says, and a playlist's player is its playlist", () => {
+    expect(platformVideoStart("https://www.youtube.com/embed/dQw4w9WgXcQ?start=90")).toBe(90);
+    expect(platformVideoStart("https://youtu.be/dQw4w9WgXcQ?t=1m30s")).toBe(90);
+    expect(platformVideoStart("https://youtu.be/dQw4w9WgXcQ")).toBeUndefined();
+    expect(platformVideoStart("https://video.example/x?t=9")).toBeUndefined();
+    expect(youtubePlaylistPage("https://www.youtube.com/embed/videoseries?list=PL123abc")).toBe(
+      "https://www.youtube.com/playlist?list=PL123abc",
+    );
+    expect(youtubePlaylistPage("https://www.youtube.com/embed/dQw4w9WgXcQ?list=PL1")).toBeNull();
+  });
+
   it("is read from its page and from its player, and written as its page", () => {
     const page = (url: string) => {
       const video = platformVideo(url);
@@ -138,6 +171,12 @@ describe("where content came from (decision 999)", () => {
     expect(sharedAddress("https://www.youtube.com/watch?v=dQw4w9WgXcQ#t=30")).toBe(
       "youtube:dQw4w9WgXcQ",
     );
+    // The key names no scheme and no port, so an address with others is never shared.
+    expect(sharedAddress("https://example.com:443/post")).toBe("example.com/post");
+    expect(sharedAddress("https://example.com:8443/post")).toBeNull();
+    expect(sharedAddress("http://example.com/post")).toBeNull();
+    expect(sharedAddress("http://example.com:8081/post")).toBeNull();
+    expect(sharedAddress("https://youtube.com:8443/watch?v=dQw4w9WgXcQ")).toBeNull();
     // A made-up id in the path is as good as a token: an unlisted document, a share link.
     expect(sharedAddress("https://docs.example.com/d/1aB3xZ9kQ7mN2pL5vT8wY4cR6/view")).toBeNull();
     expect(sharedAddress("https://example.com/s/550e8400-e29b-41d4-a716-446655440000")).toBeNull();

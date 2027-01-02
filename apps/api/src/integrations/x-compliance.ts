@@ -11,6 +11,7 @@ import type { Block } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { changeRow } from "../changes";
 import { Library } from "../library";
+import { removePassages } from "../passages";
 import { unindexStatement } from "../search";
 import { deleteVectors } from "../vectors";
 import { X_FILE_TIMEOUT_MS, type XApi } from "./x-api";
@@ -320,6 +321,7 @@ export async function removeCaptures(
           unindexStatement(env.DB, userId, "highlight", id),
         ]),
       );
+    await removePassages(env.DB, env.VECTORS, userId, itemId);
     await deleteVectors(env.VECTORS, [
       { kind: "item", id: itemId },
       ...passages.results.map(({ id }) => ({ kind: "highlight" as const, id })),

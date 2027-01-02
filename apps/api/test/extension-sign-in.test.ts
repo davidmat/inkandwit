@@ -5,13 +5,17 @@
  */
 import { env } from "cloudflare:test";
 import {
+  EXTENSION_CONNECTED_MESSAGE,
   EXTENSION_SIGN_IN_MESSAGE,
   ExtensionConnections,
   ExtensionSession,
   Me,
   SaveResponse,
 } from "@library/schema";
+import { CONTRACT } from "@library/schema/contract";
 import { describe, expect, it } from "vitest";
+import extensionApi from "../../extension/src/api.ts?raw";
+import { EXTENSION_ROUTES, NOT_FOR_EXTENSION } from "../src/extension-routes";
 import { CODE_TTL_MS, EXTENSION_SESSION_TTL_MS } from "../src/extension-sign-in";
 import { call, createUser, testEnv, WEB_ORIGIN } from "./helpers";
 
@@ -75,6 +79,17 @@ describe("the extension's sign-in hand-off", () => {
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toContain("unsafe-inline");
+  });
+
+  it("says that the extension is connected only once the extension has said so (#780)", async () => {
+    const { cookie } = await createUser();
+    const html = await (await handOff(cookie)).text();
+    // What is written as the code is handed over promises nothing; "connected" is in the answer.
+    const [answered, handed] = html.split("window.opener.postMessage(");
+    expect(handed).not.toContain("The extension is connected");
+    expect(answered).toContain(`event.origin !== "${EXTENSION}"`);
+    expect(answered).toContain(EXTENSION_CONNECTED_MESSAGE);
+    expect(answered).toContain("The extension is connected. This tab closes by itself.");
   });
 
   it("sends a signed-out owner to the web app's sign-in, which comes back", async () => {
@@ -233,6 +248,46 @@ describe("the extension's session", () => {
       expect(
         (await call(`/membership/extensions/${id}`, { method: "DELETE", cookie })).status,
       ).toBe(404);
+  });
+
+  it("opens the routes the extension uses and no other (#782)", async () => {
+    const { cookie } = await createUser();
+    const token = await connect(cookie);
+    const ask = (method: string, path: string) =>
+      call(path, {
+        method,
+        headers: { Origin: EXTENSION, Authorization: `Bearer ${token}` },
+        ...(method === "GET" ? {} : { body: "{}" }),
+      });
+    const allowed = new Set<string>(EXTENSION_ROUTES);
+    for (const op of CONTRACT.filter((op) => op.auth !== false)) {
+      const method = op.method.toUpperCase();
+      const answer = await ask(method, op.path.replace(/\{\w+\}/g, "x"));
+      const body = await answer.text();
+      const refused = answer.status === 403 && body.includes(NOT_FOR_EXTENSION);
+      expect(refused, op.id).toBe(
+        !allowed.delete(`${method} ${op.path.replace(/\{(\w+)\}/g, ":$1")}`),
+      );
+    }
+    // Every route on the list is one the contract has.
+    expect([...allowed]).toEqual([]);
+    // The refusal is no end of the session, and the iPhone app's and the web app's stay whole.
+    expect((await asExtension(token)).status).toBe(200);
+    expect((await call("/shelves", { cookie })).status).toBe(200);
+  });
+
+  it("holds the list to what the extension calls (#782)", () => {
+    const calls = [...extensionApi.matchAll(/client\.(GET|POST|PUT|PATCH|DELETE)\(\s*"([^"]+)"/g)]
+      .map(([, method, path = ""]) => `${method} ${path.replace(/\{(\w+)\}/g, ":$1")}`)
+      .filter((route) => !route.endsWith(" /extension/sessions"));
+    // Each call is written out, so none can be missed here.
+    expect(extensionApi.match(/\bclient\.(?:GET|POST|PUT|PATCH|DELETE)\b/g)?.length).toBe(
+      calls.length + 2,
+    );
+    expect(calls.length).toBeGreaterThan(10);
+    expect(
+      calls.filter((route) => !(EXTENSION_ROUTES as readonly string[]).includes(route)),
+    ).toEqual([]);
   });
 
   it("stops after it expires", async () => {
