@@ -1,0 +1,7 @@
+{
+  "url": "https://blog.dnsimple.com/2017/03/create-beautiful-slide-decks/",
+  "capturedAt": "2027-01-02T12:22:46Z",
+  "captureMethod": "client",
+  "category": "engineering-blog",
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+}

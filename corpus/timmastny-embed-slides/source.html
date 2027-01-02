@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en-US"><head>
+    <link rel="preload" href="/css/SourceSerif4-Regular.otf.woff" as="font" type="font/woff2" crossorigin="">
+    <link rel="preload" href="/css/SourceSerif4-It.otf.woff" as="font" type="font/woff2" crossorigin="">
+    <link rel="preload" href="/css/SourceSerif4-Semibold.otf.woff" as="font" type="font/woff2" crossorigin="">
+    <link rel="preload" href="/css/SourceSerif4-SemiboldIt.otf.woff" as="font" type="font/woff2" crossorigin="">
+    <link rel="preload" href="/css/SourceSerif4-Bold.otf.woff" as="font" type="font/woff2" crossorigin="">
+    <link rel="preload" href="/css/SourceSerif4-BoldIt.otf.woff" as="font" type="font/woff2" crossorigin="">
+
+    <link rel="stylesheet" href="/css/bootstrap.css">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Embed Slides in Your Blog | Tim Mastny</title>
+    
+    <link rel="canonical" href="https://timmastny.com/blog/embed-slides-knitr-blogdown/">
+    
+    
+    <meta name="description" content="How embed slides into your blogdown website with knitr">
+    
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/fonts.css">
+
+    
+    
+      <link rel="stylesheet" href="/css/prism-vs.css">
+
+    
+    
+
+    <meta name="google-site-verification" content="kiSw2dMVmIJ4PPDykjzswwTNDXKaN-v-osLdj22UlNU">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.png" type="image/png" sizes="512x512">
+<link rel="alternate" href="https://timmastny.com/index.xml" type="application/rss+xml" title="Tim Mastny">
+
+  <script type="text/javascript" async="" src="https://www.googletagmanager.com/gtag/js?id=G-XSWRND9622&amp;cx=c&amp;_slc=1"></script><script async="" src="https://www.google-analytics.com/analytics.js"></script><style type="text/css">.MathJax_Hover_Frame {border-radius: .25em; -webkit-border-radius: .25em; -moz-border-radius: .25em; -khtml-border-radius: .25em; box-shadow: 0px 0px 15px #83A; -webkit-box-shadow: 0px 0px 15px #83A; -moz-box-shadow: 0px 0px 15px #83A; -khtml-box-shadow: 0px 0px 15px #83A; border: 1px solid #A6D ! important; display: inline-block; position: absolute}
+.MathJax_Menu_Button .MathJax_Hover_Arrow {position: absolute; cursor: pointer; display: inline-block; border: 2px solid #AAA; border-radius: 4px; -webkit-border-radius: 4px; -moz-border-radius: 4px; -khtml-border-radius: 4px; font-family: 'Courier New',Courier; font-size: 9px; color: #F0F0F0}
+.MathJax_Menu_Button .MathJax_Hover_Arrow span {display: block; background-color: #AAA; border: 1px solid; border-radius: 3px; line-height: 0; padding: 4px}
+.MathJax_Hover_Arrow:hover {color: white!important; border: 2px solid #CCC!important}
+.MathJax_Hover_Arrow:hover span {background-color: #CCC!important}
+</style><style type="text/css">#MathJax_About {position: fixed; left: 50%; width: auto; text-align: center; border: 3px outset; padding: 1em 2em; background-color: #DDDDDD; color: black; cursor: default; font-family: message-box; font-size: 120%; font-style: normal; text-indent: 0; text-transform: none; line-height: normal; letter-spacing: normal; word-spacing: normal; word-wrap: normal; white-space: nowrap; float: none; z-index: 201; border-radius: 15px; -webkit-border-radius: 15px; -moz-border-radius: 15px; -khtml-border-radius: 15px; box-shadow: 0px 10px 20px #808080; -webkit-box-shadow: 0px 10px 20px #808080; -moz-box-shadow: 0px 10px 20px #808080; -khtml-box-shadow: 0px 10px 20px #808080; filter: progid:DXImageTransform.Microsoft.dropshadow(OffX=2, OffY=2, Color='gray', Positive='true')}
+#MathJax_About.MathJax_MousePost {outline: none}
+.MathJax_Menu {position: absolute; background-color: white; color: black; width: auto; padding: 5px 0px; border: 1px solid #CCCCCC; margin: 0; cursor: default; font: menu; text-align: left; text-indent: 0; text-transform: none; line-height: normal; letter-spacing: normal; word-spacing: normal; word-wrap: normal; white-space: nowrap; float: none; z-index: 201; border-radius: 5px; -webkit-border-radius: 5px; -moz-border-radius: 5px; -khtml-border-radius: 5px; box-shadow: 0px 10px 20px #808080; -webkit-box-shadow: 0px 10px 20px #808080; -moz-box-shadow: 0px 10px 20px #808080; -khtml-box-shadow: 0px 10px 20px #808080; filter: progid:DXImageTransform.Microsoft.dropshadow(OffX=2, OffY=2, Color='gray', Positive='true')}
+.MathJax_MenuItem {padding: 1px 2em; background: transparent}
+.MathJax_MenuArrow {position: absolute; right: .5em; padding-top: .25em; color: #666666; font-size: .75em}
+.MathJax_MenuActive .MathJax_MenuArrow {color: white}
+.MathJax_MenuArrow.RTL {left: .5em; right: auto}
+.MathJax_MenuCheck {position: absolute; left: .7em}
+.MathJax_MenuCheck.RTL {right: .7em; left: auto}
+.MathJax_MenuRadioCheck {position: absolute; left: .7em}
+.MathJax_MenuRadioCheck.RTL {right: .7em; left: auto}
+.MathJax_MenuLabel {padding: 1px 2em 3px 1.33em; font-style: italic}
+.MathJax_MenuRule {border-top: 1px solid #DDDDDD; margin: 4px 3px}
+.MathJax_MenuDisabled {color: GrayText}
+.MathJax_MenuActive {background-color: #606872; color: white}
+.MathJax_MenuDisabled:focus, .MathJax_MenuLabel:focus {background-color: #E8E8E8}
+.MathJax_ContextMenu:focus {outline: none}
+.MathJax_ContextMenu .MathJax_MenuItem:focus {outline: none}
+#MathJax_AboutClose {top: .2em; right: .2em}
+.MathJax_Menu .MathJax_MenuClose {top: -10px; left: -10px}
+.MathJax_MenuClose {position: absolute; cursor: pointer; display: inline-block; border: 2px solid #AAA; border-radius: 18px; -webkit-border-radius: 18px; -moz-border-radius: 18px; -khtml-border-radius: 18px; font-family: 'Courier New',Courier; font-size: 24px; color: #F0F0F0}
+.MathJax_MenuClose span {display: block; background-color: #AAA; border: 1.5px solid; border-radius: 18px; -webkit-border-radius: 18px; -moz-border-radius: 18px; -khtml-border-radius: 18px; line-height: 0; padding: 8px 0 6px}
+.MathJax_MenuClose:hover {color: white!important; border: 2px solid #CCC!important}
+.MathJax_MenuClose:hover span {background-color: #CCC!important}
+.MathJax_MenuClose:hover:focus {outline: none}
+</style><style type="text/css">.MathJax_Preview .MJXf-math {color: inherit!important}
+</style><style type="text/css">.MJX_Assistive_MathML {position: absolute!important; top: 0; left: 0; clip: rect(1px, 1px, 1px, 1px); padding: 1px 0 0 0!important; border: 0!important; height: 1px!important; width: 1px!important; overflow: hidden!important; display: block!important; -webkit-touch-callout: none; -webkit-user-select: none; -khtml-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none}
+.MJX_Assistive_MathML.MJX_Assistive_MathML_Block {width: 100%!important}
+</style><style type="text/css">#MathJax_Zoom {position: absolute; background-color: #F0F0F0; overflow: auto; display: block; z-index: 301; padding: .5em; border: 1px solid black; margin: 0; font-weight: normal; font-style: normal; text-align: left; text-indent: 0; text-transform: none; line-height: normal; letter-spacing: normal; word-spacing: normal; word-wrap: normal; white-space: nowrap; float: none; -webkit-box-sizing: content-box; -moz-box-sizing: content-box; box-sizing: content-box; box-shadow: 5px 5px 15px #AAAAAA; -webkit-box-shadow: 5px 5px 15px #AAAAAA; -moz-box-shadow: 5px 5px 15px #AAAAAA; -khtml-box-shadow: 5px 5px 15px #AAAAAA; filter: progid:DXImageTransform.Microsoft.dropshadow(OffX=2, OffY=2, Color='gray', Positive='true')}
+#MathJax_ZoomOverlay {position: absolute; left: 0; top: 0; z-index: 300; display: inline-block; width: 100%; height: 100%; border: 0; padding: 0; margin: 0; background-color: white; opacity: 0; filter: alpha(opacity=0)}
+#MathJax_ZoomFrame {position: relative; display: inline-block; height: 0; width: 0}
+#MathJax_ZoomEventTrap {position: absolute; left: 0; top: 0; z-index: 302; display: inline-block; border: 0; padding: 0; margin: 0; background-color: white; opacity: 0; filter: alpha(opacity=0)}
+</style><style type="text/css">.MathJax_Preview {color: #888}
+#MathJax_Message {position: fixed; left: 1px; bottom: 2px; background-color: #E6E6E6; border: 1px solid #959595; margin: 0px; padding: 2px 8px; z-index: 102; color: black; font-size: 80%; width: auto; white-space: nowrap}
+#MathJax_MSIE_Frame {position: absolute; top: 0; left: 0; width: 0px; z-index: 101; border: 0px; margin: 0px; padding: 0px}
+.MathJax_Error {color: #CC0000; font-style: italic}
+</style><style type="text/css">.MJXp-script {font-size: .8em}
+.MJXp-right {-webkit-transform-origin: right; -moz-transform-origin: right; -ms-transform-origin: right; -o-transform-origin: right; transform-origin: right}
+.MJXp-bold {font-weight: bold}
+.MJXp-italic {font-style: italic}
+.MJXp-scr {font-family: MathJax_Script,'Times New Roman',Times,STIXGeneral,serif}
+.MJXp-frak {font-family: MathJax_Fraktur,'Times New Roman',Times,STIXGeneral,serif}
+.MJXp-sf {font-family: MathJax_SansSerif,'Times New Roman',Times,STIXGeneral,serif}
+.MJXp-cal {font-family: MathJax_Caligraphic,'Times New Roman',Times,STIXGeneral,serif}
+.MJXp-mono {font-family: MathJax_Typewriter,'Times New Roman',Times,STIXGeneral,serif}
+.MJXp-largeop {font-size: 150%}
+.MJXp-largeop.MJXp-int {vertical-align: -.2em}
+.MJXp-math {display: inline-block; line-height: 1.2; text-indent: 0; font-family: 'Times New Roman',Times,STIXGeneral,serif; white-space: nowrap; border-collapse: collapse}
+.MJXp-display {display: block; text-align: center; margin: 1em 0}
+.MJXp-math span {display: inline-block}
+.MJXp-box {display: block!important; text-align: center}
+.MJXp-box:after {content: " "}
+.MJXp-rule {display: block!important; margin-top: .1em}
+.MJXp-char {display: block!important}
+.MJXp-mo {margin: 0 .15em}
+.MJXp-mfrac {margin: 0 .125em; vertical-align: .25em}
+.MJXp-denom {display: inline-table!important; width: 100%}
+.MJXp-denom > * {display: table-row!important}
+.MJXp-surd {vertical-align: top}
+.MJXp-surd > * {display: block!important}
+.MJXp-script-box > *  {display: table!important; height: 50%}
+.MJXp-script-box > * > * {display: table-cell!important; vertical-align: top}
+.MJXp-script-box > *:last-child > * {vertical-align: bottom}
+.MJXp-script-box > * > * > * {display: block!important}
+.MJXp-mphantom {visibility: hidden}
+.MJXp-munderover, .MJXp-munder {display: inline-table!important}
+.MJXp-over {display: inline-block!important; text-align: center}
+.MJXp-over > * {display: block!important}
+.MJXp-munderover > *, .MJXp-munder > * {display: table-row!important}
+.MJXp-mtable {vertical-align: .25em; margin: 0 .125em}
+.MJXp-mtable > * {display: inline-table!important; vertical-align: middle}
+.MJXp-mtr {display: table-row!important}
+.MJXp-mtd {display: table-cell!important; text-align: center; padding: .5em 0 0 .5em}
+.MJXp-mtr > .MJXp-mtd:first-child {padding-left: 0}
+.MJXp-mtr:first-child > .MJXp-mtd {padding-top: 0}
+.MJXp-mlabeledtr {display: table-row!important}
+.MJXp-mlabeledtr > .MJXp-mtd:first-child {padding-left: 0}
+.MJXp-mlabeledtr:first-child > .MJXp-mtd {padding-top: 0}
+.MJXp-merror {background-color: #FFFF88; color: #CC0000; border: 1px solid #CC0000; padding: 1px 3px; font-style: normal; font-size: 90%}
+.MJXp-scale0 {-webkit-transform: scaleX(.0); -moz-transform: scaleX(.0); -ms-transform: scaleX(.0); -o-transform: scaleX(.0); transform: scaleX(.0)}
+.MJXp-scale1 {-webkit-transform: scaleX(.1); -moz-transform: scaleX(.1); -ms-transform: scaleX(.1); -o-transform: scaleX(.1); transform: scaleX(.1)}
+.MJXp-scale2 {-webkit-transform: scaleX(.2); -moz-transform: scaleX(.2); -ms-transform: scaleX(.2); -o-transform: scaleX(.2); transform: scaleX(.2)}
+.MJXp-scale3 {-webkit-transform: scaleX(.3); -moz-transform: scaleX(.3); -ms-transform: scaleX(.3); -o-transform: scaleX(.3); transform: scaleX(.3)}
+.MJXp-scale4 {-webkit-transform: scaleX(.4); -moz-transform: scaleX(.4); -ms-transform: scaleX(.4); -o-transform: scaleX(.4); transform: scaleX(.4)}
+.MJXp-scale5 {-webkit-transform: scaleX(.5); -moz-transform: scaleX(.5); -ms-transform: scaleX(.5); -o-transform: scaleX(.5); transform: scaleX(.5)}
+.MJXp-scale6 {-webkit-transform: scaleX(.6); -moz-transform: scaleX(.6); -ms-transform: scaleX(.6); -o-transform: scaleX(.6); transform: scaleX(.6)}
+.MJXp-scale7 {-webkit-transform: scaleX(.7); -moz-transform: scaleX(.7); -ms-transform: scaleX(.7); -o-transform: scaleX(.7); transform: scaleX(.7)}
+.MJXp-scale8 {-webkit-transform: scaleX(.8); -moz-transform: scaleX(.8); -ms-transform: scaleX(.8); -o-transform: scaleX(.8); transform: scaleX(.8)}
+.MJXp-scale9 {-webkit-transform: scaleX(.9); -moz-transform: scaleX(.9); -ms-transform: scaleX(.9); -o-transform: scaleX(.9); transform: scaleX(.9)}
+.MathJax_PHTML .noError {vertical-align: ; font-size: 90%; text-align: left; color: black; padding: 1px 3px; border: 1px solid}
+</style></head>
+
+  <body><div id="MathJax_Message" style="display: none;"></div>
+    <nav>
+    <ul class="menu">
+      
+      <li><a href="/">Home</a></li>
+      
+      <li><a href="/blog/">Blog</a></li>
+      
+      <li><a href="/projects/">Projects</a></li>
+      
+      <li><a href="/about/">About</a></li>
+      
+      <li><a href="/index.xml">Subscribe</a></li>
+      
+    </ul>
+    <hr>
+    </nav>
+
+<div class="article-meta">
+<h1><span class="title">Embed Slides in Your Blog</span></h1>
+
+<h2 class="date">2018/02/02</h2>
+</div>
+
+<main>
+
+
+<div id="TOC">
+<ul>
+<li><a href="#introduction">Introduction</a></li>
+<li><a href="#embed-in-one-line-of-code">Embed in one line of code</a></li>
+<li><a href="#specific-slides">Specific slides</a></li>
+<li><a href="#upload-your-slideshow-to-your-website">Upload your slideshow to your website</a></li>
+<li><a href="#future-work">Future work</a></li>
+<li><a href="#acknowledgements">Acknowledgements</a></li>
+</ul>
+</div>
+
+<div id="introduction" class="section level2">
+<h2>Introduction</h2>
+<p>It’s <a href="https://www.rstudio.com/conference/"><code>rstudio::conf</code></a> time and I’ve seen a lot of great presentations shared on twitter. Unfortunately I couldn’t come to the conference, but I thought I would do my part and write a short blog post on how to embed slideshows into a blog post. <a href="https://yihui.name/">Yihui Xie’s</a> knitr makes this very simple.</p>
+<p>But why would you want to embed your slideshow?</p>
+<ol style="list-style-type: decimal">
+<li><p>An embedded slideshow makes it easier to talk about in a larger context.</p></li>
+<li><p>You can show specific slides without taking screenshots.</p></li>
+<li><p>You could place a series of plots into a slide deck and show them in your blog post. Instead of using vertical space, which is very difficult for the reader, this efficiently uses horizontal space and encourages the reader to explore the plots.</p></li>
+</ol>
+</div>
+<div id="embed-in-one-line-of-code" class="section level2">
+<h2>Embed in one line of code</h2>
+<p>Embedding a slideshow is easy. If it has a URL, you can embed with a single line of code:</p>
+<pre class="r language-r" tabindex="0"><code class="language-r">knitr<span class="token operator">::</span>include_url<span class="token punctuation">(</span><span class="token string">'https://timmastny.rbind.io/slides/first_presentation#1'</span><span class="token punctuation">)</span></code></pre>
+<iframe src="https://timmastny.rbind.io/slides/first_presentation#1" width="672" height="400px">
+</iframe>
+<p>Your entire presentation is now an HTML iframe embedded in your blog post. This means you can</p>
+<ul>
+<li>copy text and images</li>
+<li>advance slides</li>
+<li>click links</li>
+</ul>
+<p>Basically anything you can normally do with your slideshow.</p>
+<p>To advance, simply click the slideshow and use the arrow keys to go forward or back. Or mouse over and scroll.</p>
+</div>
+<div id="specific-slides" class="section level2">
+<h2>Specific slides</h2>
+<p>If you’d like to embed a specific slide, just reference that slide in the url. For example, I’ll change <code>#1</code> to <code>#2</code> in my url:</p>
+<pre class="r language-r" tabindex="0"><code class="language-r">knitr<span class="token operator">::</span>include_url<span class="token punctuation">(</span><span class="token string">'https://timmastny.rbind.io/slides/first_presentation#2'</span><span class="token punctuation">)</span></code></pre>
+<iframe src="https://timmastny.rbind.io/slides/first_presentation#2" width="672" height="400px">
+</iframe>
+<p>This is a great replcaement for screenshots, because if you need to edit your slides your blog post updates automatically.</p>
+</div>
+<div id="upload-your-slideshow-to-your-website" class="section level2">
+<h2>Upload your slideshow to your website</h2>
+<p>You’ll notice that all my slides are hosted on my domain:</p>
+<pre class="r language-r" tabindex="0"><code class="language-r">https<span class="token operator">:</span><span class="token operator">/</span><span class="token operator">/</span>timmastny.rbind.io</code></pre>
+<p>Your website is the perfect place to host your slides, and Yihui has a tutorial in the <a href="https://bookdown.org/yihui/blogdown/static-files.html">blogdown bookdown</a> about how to include and build slideshows on your blogdown website.</p>
+<p>Moreover, my slides are written with Rmarkdown and can execute R code. I recommend you check out <a href="https://github.com/yihui/xaringan">xaringan</a>, Yihui’s R package for creating slideshows with Rmarkdown.</p>
+<p>He also has a <a href="https://blogdown-static.yihui.name/slides/xaringan#1">slideshow tutorial</a>, but here is a quick summary:</p>
+<ol style="list-style-type: decimal">
+<li><p>Install <a href="https://github.com/yihui/xaringan">xaringan</a>.</p></li>
+<li><p>Make a new slideshow with</p></li>
+</ol>
+<pre class="r language-r" tabindex="0"><code class="language-r">File <span class="token operator">-&gt;</span> New File <span class="token operator">-&gt;</span> R Markdown <span class="token operator">-&gt;</span> From Template <span class="token operator">-&gt;</span> Ninja Presentation</code></pre>
+<ol start="3" style="list-style-type: decimal">
+<li>Save it somewhere in the static directory of your website.</li>
+</ol>
+<pre class="r language-r" tabindex="0"><code class="language-r">static<span class="token operator">/</span>slides<span class="token operator">/</span>First_Presentation.html</code></pre>
+<p>This location will give your slideshow the following url:</p>
+<pre class="eval"><code>https://timmastny.rbind.io/slides/first_presentation#1</code></pre>
+<ol start="4" style="list-style-type: decimal">
+<li>Assuming you are using the <code>blogdown::serve_site()</code> <a href="https://bookdown.org/yihui/blogdown/rstudio-ide.html">workflow</a>, you only need to change a few things to build your slides. First, create a new folder <code>R</code> at the top level of your website’s directory that contains a script <code>build.R</code>:</li>
+</ol>
+<pre class="r language-r" tabindex="0"><code class="language-r">R<span class="token operator">/</span>build.R</code></pre>
+<p>And <code>build.R</code> only needs one line:</p>
+<pre class="r language-r" tabindex="0"><code class="language-r">blogdown<span class="token operator">::</span>build_dir<span class="token punctuation">(</span><span class="token string">"static"</span><span class="token punctuation">)</span></code></pre>
+<p>Now you can write, build, and maintain your slideshows on your website!</p>
+</div>
+<div id="future-work" class="section level2">
+<h2>Future work</h2>
+<p>I’d like to be able to use a relative reference to the slideshow’s HTML file in the <code>static/</code> directory, but I think <code>knitr::include_url()</code> requires a live URL. I’ll have to do more research.</p>
+<p>I’m also investigating to see if I can trim the iframe so I only see the slides and not the gray bars on the side.</p>
+</div>
+<div id="acknowledgements" class="section level2">
+<h2>Acknowledgements</h2>
+<p>This required so little work on my part, it is basically an undocumented feature of Yihui’s blogdown. <a href="https://bookdown.org/yihui/blogdown/static-files.html">Section 2.7</a> of the blogdown bookdown was very helpful, as well as his <a href="https://blogdown-static.yihui.name/">example website</a>.</p>
+<p>Shoutout to the the <a href="https://stackoverflow.com/a/45181338/6637133">Stackoverflow question</a> that got me thinking about embedding slides, and pointed me to the <a href="https://bookdown.org/yihui/bookdown/web-pages-and-shiny-apps.html">bookdown bookdown</a> section that explains <code>knitr::include_url()</code>.</p>
+</div>
+
+</main>
+
+
+<br><br>
+<nav class="post-nav">
+  <span class="nav-prev">← <a href="/blog/git-blogdown-projects-workflow/">Use git to Blog(down) About Your Projects</a></span>
+  <span class="nav-next"><a href="/blog/kaggle-contest-r-package/">My First Kaggle Contest and R Package</a> →</span>
+</nav>
+<br><br>
+
+
+  <footer>
+
+  
+    <script src="//yihui.name/js/math-code.js"></script>
+<script type="text/x-mathjax-config;executed=true">
+MathJax.Hub.Config({
+  tex2jax: {
+    inlineMath: [['$','$'], ['\\(','\\)']],
+    displayMath: [['$$','$$'], ['\\[','\\]']],
+    processEscapes: true,
+    processEnvironments: true
+  },
+  TeX: { equationNumbers: { autoNumber: "AMS" } }
+});
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
+
+<script async="" src="//yihui.name/js/center-img.js"></script> 
+
+
+<script type="application/javascript">
+var doNotTrack = false;
+if (!doNotTrack) {
+	(function(i,s,o,g,r,a,m){i['GoogleAnalyticsObject']=r;i[r]=i[r]||function(){
+	(i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),
+	m=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)
+	})(window,document,'script','https://www.google-analytics.com/analytics.js','ga');
+	ga('create', 'UA-110017486-1', 'auto');
+	
+	ga('send', 'pageview');
+}
+</script>
+
+  
+
+
+
+
+<script>
+var divs = document.querySelectorAll('pre');
+var languages = {'r': true, 'python': true, 'html': true, 'bash': true, 'javascript': true, 'c': true}
+
+for (var i = 0; i < divs.length; i++) {
+  var classes = divs[i].className.split(/\s+/);
+
+  for (var j = 0; j < classes.length; j++) {
+    if (languages[classes[j]]) {
+      divs[i].classList.add("language-" + classes[j]);
+    }
+  }
+}
+</script>
+
+<script src="/js/prism.js"></script>
+
+<script>
+  Prism.languages.r = Prism.languages.extend('r', {
+    'keyword': /\b(?:if|else|repeat|while|function|for|in|next|break|NULL|NA|NA_integer_|NA_real_|NA_complex_|NA_character_|library)\b/
+  })
+</script>
+
+
+
+  
+
+  
+  <hr>
+  Tim Mastny | <a href="https://github.com/tmastny">Github</a> | <a href="https://twitter.com/timmastny">Twitter</a> | <a href="https://www.linkedin.com/in/timothy-mastny-7b438112a/">LinkedIn</a> | <a href="mailto:tim@timmastny.com">Email</a>
+  
+  
+    
+    
+    
+    
+      
+    
+    
+  
+  </footer>
+  
+
+
+</body></html>

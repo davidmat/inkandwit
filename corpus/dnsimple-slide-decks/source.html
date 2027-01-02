@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html><head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  
+<script type="text/javascript" async="" src="//tag.getdrip.com/9686301.js"></script><script type="text/javascript" async="" src="https://app.posthog.com/static/array.js"></script><script>
+  !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.async=!0,p.src=s.api_host+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="capture identify alias people.set people.set_once set_config register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset isFeatureEnabled onFeatureFlags".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+  posthog.init('phc_sEjNzo9c8KB8Njj2rXSGhjyyuShmO820Ii2DNYS3igL',{
+    api_host:'https://app.posthog.com',
+    autocapture: {
+      event_allowlist: ['click'], // DOM events from this list ['click', 'change', 'submit']
+      element_allowlist: ['button', 'a'] // DOM elements from this list ['a', 'button', 'form', 'input', 'select', 'textarea', 'label']
+    },
+    disable_session_recording: true
+  })
+</script>
+
+
+
+
+<script async="" src="https://www.googletagmanager.com/gtag/js?id=G-L4ZSEESS96"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-L4ZSEESS96');
+</script>
+
+
+  <title>
+  
+    Create beautiful slide decks - DNSimple Blog
+  
+  </title>
+  <meta name="description" content="A handy guide to create stunning slides empowering a great presentation to a (not only) technical audience.">
+
+  <meta name="HandheldFriendly" content="True">
+  <meta name="MobileOptimized" content="320">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/css/main.css">
+
+  
+    <meta name="twitter:card" content="summary_large_image">
+    <meta property="og:title" content="Create beautiful slide decks">
+    <meta property="og:type" content="website">
+
+    
+    <meta property="og:url" content="https://blog.dnsimple.com/2017/03/create-beautiful-slide-decks/">
+    <meta property="og:description" content="A handy guide to create stunning slides empowering a great presentation to a (not only) technical audience.">
+  
+
+  <link rel="alternate" type="application/rss+xml" title="Feed" href="https://blog.dnsimple.com/feed.xml">
+  <link rel="canonical" href="https://blog.dnsimple.com/2017/03/create-beautiful-slide-decks/">
+  
+  
+
+  <script src="https://dnsimple.com/components/marketing.js"></script>
+</head>
+
+<body>
+  <div class="bg-navy"></div>
+<dnsimple-marketing-banner padding-left="64" max-width="1536"><template shadowrootmode="open"><div class="marketing-banner-container">
+      <div class="marketing-banner-content">
+        <span></span>
+        <span>From HashiCorp Terraform to OpenTofu: 3,000+ resources, two migration paths.</span>
+        <a href="https://blog.dnsimple.com/2026/12/hcp-terraform-to-opentofu-migration"><strong>Here's how, and what we learned</strong></a>
+      </div>
+    </div>
+  <style>
+      .marketing-banner-container {
+        background-color: #d9c7f6;
+        display: flex;
+        justify-content: center;
+        font-size: 16px;
+
+        .marketing-banner-content {
+          max-width: 1536px;
+          padding: 8px 64px;
+          box-sizing: border-box;
+          color: #333333;
+          text-align: center;
+          width: 100%;
+          box-sizing: border-box;
+        }
+
+        a {
+          color: black;
+          text-decoration: underline;
+        }
+      }
+
+      @media only screen and (max-width: 960px) {
+        .marketing-banner-content {
+          padding-left: 15px !important;
+          padding-right: 15px !important;
+        }
+      }
+    </style></template></dnsimple-marketing-banner>
+
+<div class="mw9 center pv3 ph3 ph3-m ph5-ns">
+  <div class="flex flex-wrap justify-between items-center">
+    <div class="flex items-center pv2">
+      <div class="flex-shrink-0">
+        <div class="flex flex-wrap justify-center">
+          <a href="/" title="DNSimple Blog"><img src="/assets/images/dnsimple-logo-blog-dark.svg" class="v-mid pr3-ns pr2" style="width: 172px"></a>
+          <dnsimple-marketing-hiring></dnsimple-marketing-hiring>
+        </div>
+      </div>
+
+      <input type="search" name="q" value="" id="input-search" class="dn dib-ns w4-ns w-100-l input-search input-reset outline-0 ba br-pill b--black-20 pv2 ph3 ml2-ns" placeholder="Search..." autocomplete="off">
+    </div>
+
+    <nav class="pv2">
+      <div class="dn dib-l">
+        <a href="/all/" class="mr2-s mr3 link black-60 hover-black ttu b link-nav">All</a>
+        <a href="/category/features/" class="mr2 mr3-l link black-60 hover-black ttu b link-nav">Features</a>
+        <a href="/category/engineering/" class="mr2 mr3-l link black-60 hover-black ttu b link-nav">Engineering</a>
+        <a href="/category/learning/" class="mr2 mr3-l link black-60 hover-black ttu b link-nav">Learning</a>
+        <a href="/category/culture/" class="mr2 mr3-l link black-60 hover-black ttu b link-nav">Culture</a>
+      </div>
+
+      <div class="dual-cta-container">
+        <a href="https://dnsimple.com/signup?utm_source=blog&amp;utm_medium=web&amp;utm_content=cta-header" class="primary">Get Started</a>
+        <a href="https://dnsimple.com/enterprises?utm_source=blog&amp;utm_medium=web&amp;utm_content=cta-header#contact-sales" class="secondary">Contact Sales</a>
+      </div>
+    </nav>
+  </div>
+</div>
+
+<div id="main">
+    <div class="mw9 center mt4">
+      <div class="pv5 ph3 ph5-ns br3-ns bg-navy" style="background:linear-gradient(to bottom right, rgba(32, 1, 144, 0.8), rgba(99, 32, 255, 0.8));">
+      
+      <div class="mw8 center pv4 pv4-m pv6-ns ph3">
+        <span class="tracked ttu f7 white-70">Learning</span>
+        <h1 class="ma0 f1 f1-m f-subheadline-ns lh-solid white">Create beautiful slide decks</h1>
+        <div class="pt3">
+          <img class="br-100 v-mid mr2 ba bw1 b--white w3" src="https://s.gravatar.com/avatar/4c50caee0c6a446a0b60f827a2a1e5e5?s=180" alt="Ole Michaelis's profile picture" title="Ole Michaelis">
+          <span class="white-70">Ole Michaelis</span>
+          <span class="white-40">on <time datetime="2017-03-30">Mar 30, 2017</time></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mw7 center ph3 pt5">
+    <div class="f5 f4-ns lh-copy">
+      <p>I've been to quite a few software engineering conferences already. Usually at said conferences you'll see professional developers entering a field they don't feel comfortable with: <em>public speaking</em>. I appreciate everyone that speaks from their heart and takes the time and courage to share what they have been up to. People doing it for the first time are often super nervous, but then you've got ones that look like they do this for a living. You see people who are prepared as if they were doing nothing but practicing for the past month, and others that are always <em>busy creating slides while at the conference</em>. Usually you can see by the presentation to which group a certain speaker belongs. Ceating a great slide deck takes time, but there are some other tips and tricks I learned over the last years giving talks at conferences that can help you in the process. I've also become so obsessed with slide decks that I've built my own slide sharing tool <a href="https://slidr.io/">slidr.io</a>.</p>
+
+<p>As I mentioned in the introduction, first of all <em>you need time</em> to create a stunning slide deck; doing it last minute is not only disrespectful to your audience but also will lead to bad results. But this post should not be about time management. If you walk away with anything from this post, please let it be this one handy trick:</p>
+
+<h1 id="get-your-notes-off-the-display">Get your notes off the display!</h1>
+
+<p>That's it, you got the essence of creating stunning slides. I've seen so many speakers reading out their deck to the audience, there is a lot of room for improvement here. Let me be clear why this is so bad:</p>
+
+<ol>
+  <li>Lots of text on the slides draws the audience attention away from you presenting, because people are reading the slides and only when they are done are you again center of the focus - at that point you've probably lost them.</li>
+  <li>I can read myself! I know it sounds silly, but there is no point reading something for me, I can do it myself, and usually I can read faster than someone else can say it out loud.</li>
+  <li>Wall-of-text. If you flip slides and the next thing that people see is this huge wall of text, you could lose your audiences attention because the wall of text is often intimidating and/or uniniteresting.</li>
+</ol>
+
+<p>So here is what I do: I start the same, I write on the slides what I want to say on that particular part of the talk. But I don't stop there; once done, I walk over all slides and move the text into the speaker notes and add a image, a animation or a tagline to the slides. This way I ensure it's still a swift and easy-to-follow experience for the audience.</p>
+
+<p>Here is a quick example of a slide deck I recently used at CodeMash to talk about Elixir:</p>
+
+<iframe allowfullscreen="true" mozallowfullscreen="true" webkitallowfullscreen="true" allowtransparency="true" frameborder="0" src="https://slidr.io/nesQuick/implementing-binary-protocols-with-elixir-1?embed" style="border:0; padding:0; margin:0; background:transparent; width: 100%; min-height: 490px" width="100%"></iframe>
+
+<h2 id="a-quick-note-on-speaker-notes">A quick note on speaker notes</h2>
+
+<p>Talking about speaker notes, even though it's a bit off topic (<em>technically</em> it does not make betters slides), add what ever <em>you</em> want and need to your notes. I always say:</p>
+
+<blockquote>
+  <p>The notes are my castle</p>
+</blockquote>
+
+<p>I also never share them. For all you know, my notes could be instructions written in 100px font all caps german not to say "<em>ääähhhmmm</em>" or jokes, or all kinds of other silly things. The notes are your place to get yourself everything you need to make it a great talk, they're not meant for other people to see.</p>
+
+<h2 id="use-more-slides">Use more slides</h2>
+
+<p>Less text on the slides usually means more text on the notes, as I explained above. This leads to another problem:</p>
+
+<ol>
+  <li>Your audience stares at a single slide for 5 minutes and gets bored.</li>
+</ol>
+
+<p>You can work around this problems by just adding more slides. While this is the obvious solution to the problem it also comes with another great benefit. When you move all that text from the slides to your speaker notes, your notes become quite bloated and hard to parse quickly. Splitting your talking points over multiple slides is a great help. <em>Let me give you a life-hack on that one: You can even use this trick, when the slides contain the same content and no transition, so people won't notice there was a slide change.</em> Also adding more slides helps you and your audience keep a certain flow during the talk. I usually go for 2 slides per minute as an average, but this is a very personal value and would need some experimentation from you.</p>
+
+<h2 id="just-make-it-swift">Just make it swift</h2>
+
+<p>All points mentioned above lead to the conclusion that presentation flow is key! Remember to get your notes off the screen and make sure to change slides and/or screen content every once in a while, especially since a single talking point can easily cover 3 to 5 slides. Adding animations also helps, but animations are a tricky topic. This is something that I'll cover in detail in a future post.</p>
+
+<p>In the meantime, go check out some of the talks (slide decks) we recently presented at <a href="https://study.dnsimple.com/topics/CodeMash/">CodeMash</a>.</p>
+
+<p><a href="https://study.dnsimple.com/resources/anatomy-of-a-ddos-codemash/"><img src="/files/2017/codemash-talks-aaron.png#small" alt="Screenshot showing dnstudy card for Aaron's DDoS talk"></a>
+<a href="https://study.dnsimple.com/resources/beyond-the-language-the-importance-of-algorithms/"><img src="/files/2017/codemash-talks-simone.png#small" alt="Screenshot showing dnstudy card for Simone's algorithm talk"></a>
+<a href="https://study.dnsimple.com/resources/birth-of-a-language-elixir/"><img src="/files/2017/codemash-talks-anthony.png#small" alt="Screenshot showing dnstudy card for Anthony's Elixir talk"></a>
+<a href="https://study.dnsimple.com/resources/implementing-binary-protocols-elixir/"><img src="/files/2017/codemash-talks-ole.png#small" alt="Screenshot showing dnstudy card for my binary parsing talk"></a>
+<a href="https://study.dnsimple.com/resources/millenial-vanlife/"><img src="/files/2017/codemash-talks-antoine.png#small" alt="Screenshot showing dnstudy card for Antoine's #vanlife talk"></a>
+<a href="https://study.dnsimple.com/resources/programmers-dont-have-to-suck-at-ux-ui/"><img src="/files/2017/codemash-talks-sebastian.png#small" alt="Screenshot showing dnstudy card for Sebastian's designer talk"></a>
+<a href="https://study.dnsimple.com/resources/the-great-3-year-api-redesign/"><img src="/files/2017/codemash-talks-anthony-2.png#small" alt="Screenshot showing dnstudy card for Anthony's API talk"></a></p>
+
+      <p class="pt3 i">
+        Share on <a href="http://twitter.com/share?text=Create beautiful slide decks&amp;url=https://blog.dnsimple.com/2017/03/create-beautiful-slide-decks/" title="Tweet this post" onclick="window.open(this.href, 'twitter-share', 'width=550,height=235');return false;">Twitter</a>
+        and <a href="https://www.facebook.com/sharer/sharer.php?u=https://blog.dnsimple.com/2017/03/create-beautiful-slide-decks/" title="Share on Facebook" onclick="window.open(this.href, 'facebook-share','width=580,height=296');return false;">Facebook</a>
+      </p>
+      <div class="flex items-center pv5 f5">
+        <img class="br-100 v-mid mr3 ba bw1 b--white w3" src="https://s.gravatar.com/avatar/4c50caee0c6a446a0b60f827a2a1e5e5?s=180" alt="Ole Michaelis's profile picture" title="Ole Michaelis">
+        <div class="dib">
+          <h4 class="ma0">Ole Michaelis</h4>
+          <p class="ma0 measure">Conference junkie, user groupie and boardgame geek also knows how to juggle. Oh, and software.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mw8 center pv5 tc bg-white br3">
+    <p class="ph2 f4 measure center"><strong>We think domain management should be easy.</strong> <br>That's why we continue building DNSimple.</p>
+<a href="https://dnsimple.com?utm_source=blog&amp;utm_medium=web&amp;utm_content=cta-callout" class="dib link dim br3 ph4 pv3 white bg-red b">Try us free for 30 days</a>
+<div class="center">
+  <img src="/assets/images/rating.png" alt="4.5 stars" class="db pt3 w4 center">
+  <p class="ma0"><strong>4.5</strong> out of 5 stars.</p>
+  <p class="ma0">Based on <a class="link blue underline" href="https://www.trustpilot.com/review/dnsimple.com" target="_blank">Trustpilot.com</a> and <a class="link blue underline" href="https://www.g2.com/products/dnsimple/reviews" target="_blank">G2.com</a> reviews.</p>
+</div>
+
+  </div>
+
+  <div class="bg-whitee">
+  <div class="mw9 center pv5 ph3 ph5-ns">
+    <div class="flex flex-wrap justify-between">
+      
+
+      
+        
+          <div class="w-100 w-30-ns">
+            
+<a href="/2025/11/register-bank-and-insurance/" class="link post-link black">
+  <div class="pv4">
+    
+      <span class="f7 tracked ttu">Features</span>
+    
+    <h2 class="f3 lh-title ma0 measure"><span>Register &amp; Manage .BANK or .INSURANCE Domains</span></h2>
+    <p class="lh-copy measure">Learn how DNSimple helps you easily register and manage your .BANK and .INSURANCE domains.</p>
+    <div class="">
+      <img class="br-100 v-mid" src="https://secure.gravatar.com/avatar/31254903db793bf6f84bbd607fe092fd?s=40" alt="Anthony Eden's profile picture" title="Anthony Eden">
+      <span>Anthony Eden</span>
+    </div>
+  </div>
+</a>
+
+
+          </div>
+        
+      
+        
+          <div class="w-100 w-30-ns">
+            
+<a href="/2026/12/hcp-terraform-to-opentofu-migration/" class="link post-link black">
+  <div class="pv4">
+    
+      <span class="f7 tracked ttu">Engineering</span>
+    
+    <h2 class="f3 lh-title ma0 measure"><span>Migrating from HCP Terraform to OpenTofu: What We Learned</span></h2>
+    <p class="lh-copy measure">How we moved more than 3,000 resources from HCP Terraform to OpenTofu: rebuilding state with import blocks, migrating real state files, and the pitfalls.</p>
+    <div class="">
+      <img class="br-100 v-mid" src="https://s.gravatar.com/avatar/2c01aa31c7fad043f05f0cb17b6613f5?s=40" alt="Stephen Nelson's profile picture" title="Stephen Nelson">
+      <span>Stephen Nelson</span>
+    </div>
+  </div>
+</a>
+
+
+          </div>
+        
+      
+        
+          <div class="w-100 w-30-ns">
+            
+<a href="/2017/08/debugging-dns/" class="link post-link black">
+  <div class="pv4">
+    
+      <span class="f7 tracked ttu">Learning</span>
+    
+    <h2 class="f3 lh-title ma0 measure"><span>Debugging DNS</span></h2>
+    <p class="lh-copy measure">In this post we share some tips and tools you can use to troubleshoot DNS issues on your own like a pro.</p>
+    <div class="">
+      <img class="br-100 v-mid" src="https://s.gravatar.com/avatar/4c50caee0c6a446a0b60f827a2a1e5e5?s=40" alt="Ole Michaelis's profile picture" title="Ole Michaelis">
+      <span>Ole Michaelis</span>
+    </div>
+  </div>
+</a>
+
+
+          </div>
+        
+      
+    </div>
+  </div>
+</div>
+
+</div>
+
+
+  <footer class="bg-near-black bg-pipes pt5 pb5 white-80">
+    <div class="mw9 center pa3 ph5-ns">
+      <div class="flex flex-wrap justify-between">
+        <div class="w-100 w-70-l pb5 tc tl-ns">
+          <img src="/assets/images/dnsimple-logo-light.svg" alt="DNSimple Help">
+          <h2 class="white ma0 pt2 pb2 b">Get Help From Developers</h2>
+          <p class="measure">Everyone at DNSimple enjoys writing blog posts.<br>We love simplifying your domain management, too.<br></p>
+          <a href="https://dnsimple.com?utm_source=blog&amp;utm_medium=web&amp;utm_content=cta-footer" class="link dim br2 ph4 pv3 mb2 dib white bg-blue hover-white b">Start your 30-day free trial today</a>
+
+          <div class="social-media flex justify-start-ns justify-center items-center pv4">
+  <!-- twitter / x -->
+  <a href="https://twitter.com/dnsimple" rel="noopener noreferrer" aria-label="Visit us on X" target="_blank" class="grow mr4">
+    <svg xmlns="http://www.w3.org/2000/svg" height="32" width="32" viewBox="0 0 512 512">
+      <!--!Font Awesome Free 6.7.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc.-->
+      <path fill="#888888" d="M389.2 48h70.6L305.6 224.2 487 464H345L233.7 318.6 106.5 464H35.8L200.7 275.5 26.8 48H172.4L272.9 180.9 389.2 48zM364.4 421.8h39.1L151.1 88h-42L364.4 421.8z"></path>
+    </svg>
+  </a>
+
+  <!-- youtube -->
+  <a href="https://www.youtube.com/channel/UC_BHoTHFiZ1GTo3-rkfjHkA" aria-label="Visit us on YouTube" rel="noopener noreferrer" target="_blank" class="grow mr4">
+    <svg xmlns="http://www.w3.org/2000/svg" height="32" width="36" viewBox="0 0 576 512">
+      <!--!Font Awesome Free 6.7.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc.-->
+      <path fill="#888888" d="M549.7 124.1c-6.3-23.7-24.8-42.3-48.3-48.6C458.8 64 288 64 288 64S117.2 64 74.6 75.5c-23.5 6.3-42 24.9-48.3 48.6-11.4 42.9-11.4 132.3-11.4 132.3s0 89.4 11.4 132.3c6.3 23.7 24.8 41.5 48.3 47.8C117.2 448 288 448 288 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zm-317.5 213.5V175.2l142.7 81.2-142.7 81.2z"></path>
+    </svg>
+  </a>
+
+  <!-- linkedin -->
+  <a href="https://www.linkedin.com/company/dnsimple/" target="_blank" rel="noopener noreferrer" class="grow mr4">
+    <svg xmlns="http://www.w3.org/2000/svg" height="32" width="28" viewBox="0 0 448 512">
+      <!--!Font Awesome Free 6.7.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc.-->
+      <path fill="#888888" d="M100.3 448H7.4V148.9h92.9zM53.8 108.1C24.1 108.1 0 83.5 0 53.8a53.8 53.8 0 0 1 107.6 0c0 29.7-24.1 54.3-53.8 54.3zM447.9 448h-92.7V302.4c0-34.7-.7-79.2-48.3-79.2-48.3 0-55.7 37.7-55.7 76.7V448h-92.8V148.9h89.1v40.8h1.3c12.4-23.5 42.7-48.3 87.9-48.3 94 0 111.3 61.9 111.3 142.3V448z"></path>
+    </svg>
+  </a>
+
+  <!-- bluesky -->
+  <a href="https://bsky.app/profile/dnsimple.bsky.social" aria-label="Visit us on Blue Sky Social" rel="noopener noreferrer" target="_blank" class="grow mr4">
+    <svg xmlns="http://www.w3.org/2000/svg" height="32" width="32" viewBox="0 0 512 512">
+      <!--!Font Awesome Free 6.7.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc.-->
+      <path fill="#888888" d="M111.8 62.2C170.2 105.9 233 194.7 256 242.4c23-47.6 85.8-136.4 144.2-180.2c42.1-31.6 110.3-56 110.3 21.8c0 15.5-8.9 130.5-14.1 149.2C478.2 298 412 314.6 353.1 304.5c102.9 17.5 129.1 75.5 72.5 133.5c-107.4 110.2-154.3-27.6-166.3-62.9l0 0c-1.7-4.9-2.6-7.8-3.3-7.8s-1.6 3-3.3 7.8l0 0c-12 35.3-59 173.1-166.3 62.9c-56.5-58-30.4-116 72.5-133.5C100 314.6 33.8 298 15.7 233.1C10.4 214.4 1.5 99.4 1.5 83.9c0-77.8 68.2-53.4 110.3-21.8z"></path>
+    </svg>
+  </a>
+
+  <!-- facebook -->
+  <a href="https://www.facebook.com/dnsimple" aria-label="Visit us on Facebook" rel="noopener noreferrer" target="_blank" class="grow mr4">
+    <svg xmlns="http://www.w3.org/2000/svg" height="32" width="20" viewBox="0 0 320 512">
+      <!--!Font Awesome Free 6.7.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc.-->
+      <path fill="#888888" d="M80 299.3V512H196V299.3h86.5l18-97.8H196V166.9c0-51.7 20.3-71.5 72.7-71.5c16.3 0 29.4 .4 37 1.2V7.9C291.4 4 256.4 0 236.2 0C129.3 0 80 50.5 80 159.4v42.1H14v97.8H80z"></path>
+    </svg>
+  </a>
+
+  <!-- mastodon -->
+  <a href="https://dnsimple.social/@trusty" aria-label="Visit us on Mastodon" rel="noopener noreferrer" target="_blank" class="grow mr4">
+    <svg xmlns="http://www.w3.org/2000/svg" height="32" width="28" viewBox="0 0 448 512">
+      <!--!Font Awesome Free 6.7.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc.-->
+      <path fill="#888888" d="M433 179.1c0-97.2-63.7-125.7-63.7-125.7-62.5-28.7-228.6-28.4-290.5 0 0 0-63.7 28.5-63.7 125.7 0 115.7-6.6 259.4 105.6 289.1 40.5 10.7 75.3 13 103.3 11.4 50.8-2.8 79.3-18.1 79.3-18.1l-1.7-36.9s-36.3 11.4-77.1 10.1c-40.4-1.4-83-4.4-89.6-54a102.5 102.5 0 0 1 -.9-13.9c85.6 20.9 158.7 9.1 178.8 6.7 56.1-6.7 105-41.3 111.2-72.9 9.8-49.8 9-121.5 9-121.5zm-75.1 125.2h-46.6v-114.2c0-49.7-64-51.6-64 6.9v62.5h-46.3V197c0-58.5-64-56.6-64-6.9v114.2H90.2c0-122.1-5.2-147.9 18.4-175 25.9-28.9 79.8-30.8 103.8 6.1l11.6 19.5 11.6-19.5c24.1-37.1 78.1-34.8 103.8-6.1 23.7 27.3 18.4 53 18.4 175z"></path>
+    </svg>
+  </a>
+</div>
+
+
+        </div>
+        <div class="w-100 w-30-l tc tl-ns">
+          <nav>
+            <a href="https://dnsimple.com?utm_source=blog&amp;utm_medium=web&amp;utm_content=link-footer" class="pb2 db link white-80 hover-white">DNSimple.com</a>
+            <a href="https://support.dnsimple.com/" class="pb2 db link white-80 hover-white">Support</a>
+            <a href="https://dnsimple.com/contact" class="pb2 db link white-80 hover-white">Contact</a>
+            <a href="http://dnsimplestatus.com/" class="pb2 db link white-80 hover-white">Status</a>
+            <a href="https://developer.dnsimple.com/" class="db link white-80 hover-white">API</a>
+          </nav>
+
+          <div class="pv3">
+            <p class="mb2">Get the latest news in your inbox</p>
+            <form action="https://forms.userlist.com/2b6c11f8-1ca3-441d-98bf-f828ff571917/submissions" method="POST" accept-charset="UTF-8" onsubmit="this['fields[subscribed_to_blog_at]'].value = new Date().toISOString()">
+  <input type="hidden" name="fields[subscribed_to_blog]" value="true">
+  <input type="hidden" name="fields[subscribed_to_blog_at]" value="">
+  <label for="email" class="dib mb2">Enter your email</label>
+  <div class="relative w-100">
+    <input type="email" name="fields[email]" value="" placeholder="you@dnsimple.com" class="input-reset pa2 outline-0 ba b--black-20 br2 w-100 bg-white-10 white" required="" autocomplete="email">
+    <input type="submit" name="btnSubmit" value="→" aria-label="Subscribe to blog" class="button-reset btn-subscribe gray">
+  </div>
+</form>
+
+          </div>
+
+          <p class="white-50 pt4 f6">© 2026 DNSimple Corporation</p>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Drip -->
+<script type="text/javascript" crossorigin="anonymous" src="https://us-assets.i.posthog.com/static/1.467.15/dead-clicks-autocapture.js"></script><script type="text/javascript" crossorigin="anonymous" src="https://us-assets.i.posthog.com/static/1.467.15/surveys.js"></script><script type="text/javascript">
+  var _dcq = _dcq || [];
+  var _dcs = _dcs || {}; 
+  _dcs.account = '9686301';
+  
+  (function() {
+    var dc = document.createElement('script');
+    dc.type = 'text/javascript'; dc.async = true; 
+    dc.src = '//tag.getdrip.com/9686301.js';
+    var s = document.getElementsByTagName('script')[0];
+    s.parentNode.insertBefore(dc, s);
+  })();
+</script>
+  <script src="/dist/main.js"></script>
+
+
+</body></html>
