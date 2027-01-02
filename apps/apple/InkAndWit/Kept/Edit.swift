@@ -75,8 +75,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// The item, the entry, the draft or the Collection it is about; none for a change to many.
     var item: String {
         switch self {
-        case .move(let item, _), .hold(let item, _, _), .delete(let item), .restore(let item),
-            .opened(let item),
+        case .move(let item, _), .hold(let item, _, _), .delete(let item), .restore(let item), .opened(let item),
             .place(let item, _, _, _), .playing(let item, _, _), .heard(let item, _, _, _),
             .highlight(_, let item, _), .capture(_, let item, _), .removeHighlight(_, let item),
             .addNote(_, _, let item, _), .editNote(_, let item, _), .removeNote(_, let item),

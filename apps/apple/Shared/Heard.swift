@@ -1,8 +1,9 @@
 import Foundation
 
 /// A sentence the API wrote, in the language of the app: a failure, a line of the activity log, a
-/// button of a card. The API says them in English, and `Heard.xcstrings` holds those the web app knows
-/// too, with what differs in braces (decision 1923). One it does not hold is shown as it came.
+/// button of a card. The API says them in English, and `Heard.xcstrings` is to hold those the web
+/// app knows too, with what differs in braces (decision 1923). One it does not hold is shown as it
+/// came, and until the translations are here (#1229) that is every one.
 nonisolated func heard(_ sentence: String) -> String { Heard.shared.said(sentence) }
 
 nonisolated struct Heard: Sendable {
