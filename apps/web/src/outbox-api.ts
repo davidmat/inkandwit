@@ -635,7 +635,15 @@ export function listAsWillBe(items: Item[], query: Partial<ItemQuery>, changes: 
         item.createdAt !== undefined &&
         (!query.type || item.type === query.type),
     );
-  return [...came.reverse(), ...shown];
+  if (query.order !== "oldest") return [...came.reverse(), ...shown];
+  // Oldest first each has its place by when it was saved. One that belongs after a full page is
+  // left to the page that holds it, or it would stand in the middle of the list.
+  const last = items.at(-1);
+  const isWhole = items.length < (query.limit ?? 0);
+  return [
+    ...shown,
+    ...came.filter((item) => isWhole || (last && item.createdAt <= last.createdAt)),
+  ].sort((a, b) => a.createdAt - b.createdAt);
 }
 
 /** Up next without what moved off Reading meanwhile. */

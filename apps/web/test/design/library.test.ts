@@ -152,7 +152,7 @@ describe("the Library's states keep their place (#382)", () => {
         });
         const ready = await drawn();
         expect(unsettled.upNext?.[3], size).toBe((ready.upNext?.[3] ?? 0) + 37);
-        expect(ready.tabs, size).toEqual(["Unread 9", "Archive 2", "All 15"]);
+        expect(ready.tabs, size).toEqual(["Unread 9", "Read 1", "Archive 2", "All 15"]);
         expect(ready.place, size).toBe(false);
         expect(ready.cards, size).toBe(5);
 

@@ -1,6 +1,6 @@
 /** The demo API's answers for its shelves, its Collections and what was deleted. */
 
-import type { Shelf } from "@library/schema";
+import type { ItemQuery, Shelf } from "@library/schema";
 import type { LibraryApi } from "../../src/api/library.ts";
 import * as F from "../fixtures.ts";
 import { data, found, ok, state } from "../state.ts";
@@ -12,16 +12,20 @@ const crowded = () => localStorage.getItem("screens.collections") === "many";
 const long = () => localStorage.getItem("screens.library") === "long";
 const PAGE_TAKES_MS = 400;
 
-const longPage = async ({ limit = 50, before }: { limit?: number; before?: string }) => {
+const longPage = async ({ limit = 50, before, order }: Partial<ItemQuery>) => {
   await new Promise((resolve) => setTimeout(resolve, PAGE_TAKES_MS));
   const from = before ? Number(before) : 0;
   const next = from + limit < F.LONG.length ? String(from + limit) : null;
-  return { items: F.LONG.slice(from, from + limit), next };
+  return { items: inOrder(F.LONG, order).slice(from, from + limit), next };
 };
 
 /** The library's items: all of them, or all but the Reading shelf's once that is read through. */
 const kept = () =>
   state === "nothing-to-read" ? F.ITEMS.filter((i) => i.shelf !== "reading") : F.ITEMS;
+
+/** The fixtures are newest first. */
+const inOrder = <T>(items: T[], order?: ItemQuery["order"]) =>
+  order === "oldest" ? items.toReversed() : items;
 
 const shelfItems = (shelf?: Shelf) => kept().filter((i) => (shelf ? i.shelf === shelf : true));
 
@@ -40,7 +44,10 @@ export const libraryDemo: LibraryApi = {
       ? data({ items: F.DELETED, next: null }, { items: [], next: null })
       : long()
         ? longPage(page)
-        : data({ items: shelfItems(page.shelf), next: null }, { items: [], next: null }),
+        : data(
+            { items: inOrder(shelfItems(page.shelf), page.order), next: null },
+            { items: [], next: null },
+          ),
   shelves: () =>
     data(counts(), { reading: 0, reference: 0, stacks: 0, done: 0, all: 0, deleted: 0 }),
   upNext: () =>

@@ -88,6 +88,23 @@ describe("lists while a move waits (#959)", () => {
     expect(listAsWillBe(list, { shelf: "reading" }, moves).map((i) => i.id)).toEqual(["9", "2"]);
   });
 
+  it("gives what came its place by date in a list read oldest first (#877)", () => {
+    const at = (id: string, createdAt: number) => item(id, "reading", { createdAt });
+    const moves = [
+      moved("between", "done", "reading", { createdAt: 5 }),
+      moved("newest", "done", "reading", { createdAt: 9 }),
+    ];
+    const ids = (limit: number) =>
+      listAsWillBe(
+        [at("first", 1), at("last", 7)],
+        { shelf: "reading", order: "oldest", limit },
+        moves,
+      ).map((i) => i.id);
+    expect(ids(50)).toEqual(["first", "between", "last", "newest"]);
+    // The page is full: what is newer than its last row is on a later one.
+    expect(ids(2)).toEqual(["first", "between", "last"]);
+  });
+
   it("leaves what moved away out of Up next", () => {
     const next = ["1", "2"].map((id, n) => ({
       rank: n + 1,

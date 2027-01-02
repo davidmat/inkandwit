@@ -6500,6 +6500,13 @@
         ],
         "additionalProperties": false
       },
+      "ItemOrder": {
+        "type": "string",
+        "enum": [
+          "newest",
+          "oldest"
+        ]
+      },
       "ItemQuery": {
         "type": "object",
         "properties": {
@@ -6519,6 +6526,9 @@
           },
           "collection": {
             "type": "string"
+          },
+          "order": {
+            "$ref": "#/components/schemas/ItemOrder"
           },
           "view": {
             "type": "string",
@@ -12387,7 +12397,7 @@
       },
       "get": {
         "operationId": "listItems",
-        "summary": "One shelf, every shelf (All) or Deleted, newest save first, optionally one type",
+        "summary": "One shelf, every shelf (All) or Deleted, newest or oldest save first, optionally one type",
         "security": [
           {
             "session": []
@@ -12450,6 +12460,18 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
             }
           },
           {

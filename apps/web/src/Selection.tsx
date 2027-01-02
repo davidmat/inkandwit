@@ -1,5 +1,6 @@
 /**
- * Choosing several rows of a list and moving them at once (#872). "Select", or `x` on a row, turns
+ * Choosing several rows of a list and moving them at once (#872). "Select" in the list's options, or
+ * `x` on a row, turns
  * the rows into boxes to tick; Shift chooses a run; a bar that stays in sight says how many are
  * chosen and holds the moves all of them have. Escape, Done and a move end it.
  */
@@ -89,36 +90,20 @@ export function useSelection(items: Item[], of: string, actions: ItemActions): S
   };
 }
 
-/**
- * Starts and ends choosing. It stays where it is, so the keyboard keeps its place on it; while
- * there is no list yet its room is held, so that nothing under it moves when the list comes.
- */
-export function SelectButton({ selection, ready }: { selection: Selection; ready: boolean }) {
-  return (
-    <button
-      type="button"
-      className="quiet-action list-select"
-      style={ready ? undefined : { visibility: "hidden" }}
-      onClick={selection.on ? selection.end : selection.start}
-    >
-      {selection.on ? "Done" : "Select"}
-    </button>
-  );
-}
-
 /** What is chosen and what can be done with it, in sight while the list scrolls under it. */
 export function SelectionBar({ selection }: { selection: Selection }) {
   const { chosen, moves } = selection;
   const narrow = useMedia(NARROW);
   const bar = useRef<HTMLDivElement>(null);
-  // Its buttons go with it when a move ends the choice: the keyboard is then given to the page's
-  // own Select, which is where the list begins.
+  // Its buttons go with it when a move ends the choice: the keyboard is then given to the list's
+  // own options, which is where the list begins.
   useEffect(() => {
     const element = bar.current;
     return () => {
       if (element?.contains(document.activeElement) || document.activeElement === document.body)
         (
-          document.querySelector<HTMLElement>(".list-select") ?? document.getElementById("content")
+          document.querySelector<HTMLElement>(".list-options button") ??
+          document.getElementById("content")
         )?.focus({ preventScroll: true });
     };
   }, []);

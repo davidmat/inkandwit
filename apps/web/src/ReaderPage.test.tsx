@@ -11,6 +11,7 @@ import { CHANGED } from "./events";
 import { withSource } from "./ItemMarks";
 import { ItemPage } from "./ItemPage";
 import { type Passage, passageIn, wordsHash } from "./linked-passage";
+import { keepOrder } from "./list-order";
 import { Notices } from "./Notices";
 import { listAt, neighboursOf } from "./neighbours";
 import { clearNotices } from "./notify";
@@ -302,6 +303,18 @@ describe("the next text (#888)", () => {
     expect(await near(row("gone", 5))).toEqual(["b", "c"]);
     expect(await near(row("a", 9))).toEqual([null, "b"]);
     expect(await near(row("c", 3))).toEqual(["b", null]);
+  });
+
+  it("follows a list that is read oldest first (#877)", async () => {
+    keepOrder("reading", "oldest");
+    const query = listAt("/");
+    expect(query).toEqual({ shelf: "reading", order: "oldest" });
+    expect(listAt("/?shelf=done")).toEqual({ shelf: "done" });
+    keepOrder("reading", "newest");
+    const list = [row("c", 3), row("b", 7), row("a", 9)];
+    const library = api({ listItems: vi.fn(async () => ({ items: list, next: null })) });
+    const found = await neighboursOf(library, row("b", 7), query ?? {});
+    expect([found.previous?.id, found.next?.id]).toEqual(["c", "a"]);
   });
 
   it("is asked for past the first page, where this one is further down", async () => {

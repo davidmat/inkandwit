@@ -224,6 +224,13 @@ describe("shelves", () => {
     expect(await ids("?shelf=reference")).toEqual([tool]);
     expect(await ids("?shelf=stacks")).toEqual([stacked]);
     expect(await ids("")).toEqual([tool, stacked, newer, done, older]);
+    // The other way round, a page at a time, on a shelf and in All (#877).
+    expect(await ids("?shelf=reading&order=oldest")).toEqual([older, newer]);
+    expect(await ids("?order=newest")).toEqual([tool, stacked, newer, done, older]);
+    const oldest = await json("/items?order=oldest&limit=2", cookie, ItemList);
+    expect(oldest.items.map((i) => i.id)).toEqual([older, done]);
+    expect(await ids(`?order=oldest&before=${oldest.next}`)).toEqual([newer, stacked, tool]);
+    expect((await call("/items?order=title", { cookie })).status).toBe(400);
     // The All view's filters (issue #91): one type, and one shelf with it.
     expect(await ids("?type=tool")).toEqual([tool]);
     expect(await ids("?type=article&shelf=done")).toEqual([done]);
