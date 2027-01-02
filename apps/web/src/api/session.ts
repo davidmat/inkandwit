@@ -15,6 +15,7 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
+import { ANSWER_WAIT_MS } from "../offline-rules";
 import { type Core, json, passkeyStep } from "./core";
 
 export interface SessionApi {
@@ -26,7 +27,11 @@ export interface SessionApi {
   passkeysWork?(): boolean;
   /** Where the Chrome extension and the connector for an assistant are found (decision 848). */
   setup(): Promise<Setup>;
-  /** The admin's message to every member that is not put away yet; null when there is none. */
+  /**
+   * The admin's message to every member that is not put away yet; null when there is none. An
+   * answer that takes long is given up, so that the call does not hold up what the page asks for
+   * (a browser sends six at once to one address over HTTP/1.1).
+   */
   announcement(): Promise<Announcement | null>;
   /** Puts it away, and answers with the next one. */
   putAnnouncementAway(id: string): Promise<Announcement | null>;
@@ -87,7 +92,9 @@ export const sessionApi = ({ client, webauthn }: Core): SessionApi => ({
     return Setup.parse(await unwrap(client.GET("/setup")));
   },
   async announcement() {
-    return AnnouncementState.parse(await unwrap(client.GET("/announcement"))).announcement;
+    const signal = AbortSignal.timeout(ANSWER_WAIT_MS);
+    return AnnouncementState.parse(await unwrap(client.GET("/announcement", { signal })))
+      .announcement;
   },
   async putAnnouncementAway(seen) {
     return AnnouncementState.parse(
