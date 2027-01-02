@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-08T00:57:32Z",
   "captureMethod": "client",
   "category": "paper",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+    "author": "Jacob Devlin, Ming-Wei Chang, Kenton Lee, Kristina Toutanova",
+    "published": "2018-10-11",
+    "language": "en"
+  }
 }

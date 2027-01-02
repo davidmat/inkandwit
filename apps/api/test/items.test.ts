@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Library } from "../src/library";
 import { StageSkipped } from "../src/media";
 import { incomingKey, runStage, StageBusy, snapshotKey } from "../src/pipeline";
+import { TryLater } from "../src/reasons";
 import { sha256Hex } from "../src/util";
 import { ARTICLE, call, createUser, drainQueue, queued, testEnv } from "./helpers";
 
@@ -189,7 +190,13 @@ describe("saving", () => {
         })
       ).json(),
     );
-    expect(again).toEqual({ id, type: "article", status: "queued", shelf: "reading" });
+    expect(again).toEqual({
+      id,
+      type: "article",
+      status: "queued",
+      shelf: "reading",
+      keptBefore: true,
+    });
     await drainQueue({ fetchPage: blocked });
     expect(await (await call(`/items/${id}`, { cookie })).json()).toMatchObject({
       status: "ready",
@@ -251,7 +258,13 @@ describe("saving", () => {
     const { id } = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
     // A second click while the first save is still in the pipeline, and a link to the same page.
     const clicked = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
-    expect(clicked).toEqual({ id, type: "article", status: "queued", shelf: "reading" });
+    expect(clicked).toEqual({
+      id,
+      type: "article",
+      status: "queued",
+      shelf: "reading",
+      keptBefore: true,
+    });
     const linked = SaveResponse.parse(
       await (await save(cookie, { url: "https://example.com/twice/" })).json(),
     );
@@ -260,7 +273,13 @@ describe("saving", () => {
     await drainQueue({ fetchPage });
     // Once it is ready, a link to it is still the same item, and nothing is fetched or re-read.
     const later = SaveResponse.parse(await (await save(cookie, { url })).json());
-    expect(later).toEqual({ id, type: "article", status: "ready", shelf: "reading" });
+    expect(later).toEqual({
+      id,
+      type: "article",
+      status: "ready",
+      shelf: "reading",
+      keptBefore: true,
+    });
     await drainQueue({ fetchPage });
     expect(fetchPage).not.toHaveBeenCalled();
     const snapshots = await env.DB.prepare("SELECT COUNT(*) AS n FROM snapshots WHERE item_id = ?")
@@ -269,6 +288,32 @@ describe("saving", () => {
     expect(snapshots?.n).toBe(1);
     const list = ItemList.parse(await (await call("/items", { cookie })).json());
     expect(list.items).toHaveLength(1);
+  });
+
+  it("knows one thing by all its addresses, and keeps it under a clean one (decision 1873)", async () => {
+    const { cookie } = await createUser();
+    const first = async (urls: string[]) => {
+      const ids = new Set<string>();
+      for (const url of urls)
+        ids.add(SaveResponse.parse(await (await save(cookie, { url })).json()).id);
+      expect([...ids], urls.join(" ")).toHaveLength(1);
+      const item = await env.DB.prepare("SELECT url FROM items WHERE id = ?")
+        .bind([...ids][0])
+        .first<{ url: string }>();
+      return item?.url;
+    };
+    await first([
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "https://youtu.be/dQw4w9WgXcQ?si=abc",
+      "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+    ]);
+    await first(["https://en.wikipedia.org/wiki/Otter", "https://en.m.wikipedia.org/wiki/Otter"]);
+    const post = await first([
+      "https://x.com/i/web/status/1790000000000000001?s=20",
+      "https://twitter.com/ada/status/1790000000000000001",
+    ]);
+    // The steps that look for kept posts go by this form (`x-compliance.ts`).
+    expect(post).toBe("https://x.com/i/status/1790000000000000001");
   });
 
   it("tries a failed link again when it is saved again, as the same item (#340)", async () => {
@@ -284,7 +329,13 @@ describe("saving", () => {
       status: "failed",
     });
     const again = SaveResponse.parse(await (await save(cookie, { url })).json());
-    expect(again).toEqual({ id, type: "article", status: "queued", shelf: "reading" });
+    expect(again).toEqual({
+      id,
+      type: "article",
+      status: "queued",
+      shelf: "reading",
+      keptBefore: true,
+    });
     await drainQueue({ fetchPage: async () => ARTICLE });
     expect(await (await call(`/items/${id}`, { cookie })).json()).toMatchObject({
       status: "ready",
@@ -327,6 +378,8 @@ describe("saving", () => {
       await (await save(owner.cookie, { url, html: ARTICLE })).json(),
     );
     expect(first.id).not.toBe(theirs.id);
+    // Nor does the answer tell that somebody else keeps it (#881).
+    expect(first).not.toHaveProperty("keptBefore");
     await drainQueue();
     await env.DB.prepare("UPDATE items SET deleted_at = ? WHERE id = ?")
       .bind(Date.now(), first.id)
@@ -335,6 +388,7 @@ describe("saving", () => {
       await (await save(owner.cookie, { url, html: ARTICLE })).json(),
     );
     expect(again.id).not.toBe(first.id);
+    expect(again).not.toHaveProperty("keptBefore");
     await drainQueue();
   });
 
@@ -359,6 +413,7 @@ describe("saving", () => {
       type: "article",
       status: "extracting",
       shelf: "reading",
+      keptBefore: true,
     });
     await drainQueue();
     expect(await (await call(`/items/${first.id}`, { cookie })).json()).toMatchObject({
@@ -367,7 +422,13 @@ describe("saving", () => {
     });
     // The next save from the browser replaces the server's page, as decision 466 has it.
     const third = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
-    expect(third).toEqual({ id: first.id, type: "article", status: "queued", shelf: "reading" });
+    expect(third).toEqual({
+      id: first.id,
+      type: "article",
+      status: "queued",
+      shelf: "reading",
+      keptBefore: true,
+    });
     await drainQueue();
     expect(await (await call(`/items/${first.id}`, { cookie })).json()).toMatchObject({
       title: "On saving things",
@@ -571,7 +632,9 @@ describe("saving", () => {
 
   it("retries a failing stage, then marks the item failed on the last attempt", async () => {
     const { cookie } = await createUser();
-    const failing = { fetchPage: async () => Promise.reject(new Error("site unreachable")) };
+    const failing = {
+      fetchPage: async () => Promise.reject(new TryLater("The site could not be reached.")),
+    };
     const { id } = SaveResponse.parse(
       await (await save(cookie, { url: "https://example.com/down" })).json(),
     );
@@ -584,7 +647,7 @@ describe("saving", () => {
     expect((await drainQueue(failing, 6))[0]?.result).toBe("ack");
     expect(await (await call(`/items/${id}`, { cookie })).json()).toMatchObject({
       status: "failed",
-      error: "site unreachable",
+      error: "The site could not be reached.",
     });
   });
 

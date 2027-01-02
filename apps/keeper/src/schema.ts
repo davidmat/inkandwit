@@ -9,16 +9,21 @@ export const LEFT_OUT: Record<string, string> = {
   admin_sessions: "The same, in the portal",
   auth_challenges: "A sign-in under way, for minutes",
   sign_in_flows: "A round trip to Google under way, for minutes",
+  assistant_connections:
+    "An assistant that was disconnected must not come back; it is connected again",
   assistant_sign_ins: "Connecting an assistant, for minutes",
   extension_sign_ins: "Connecting the extension, for minutes",
-  bench_sign_ins: "The admin's way into the test bench, for minutes",
+  bench_sign_ins: "The admin's way into the test bench, for hours at most",
   admin_sign_ins: "The admin's way into the portal, for minutes",
   email_confirmations: "A link that confirms an address, for a day; asked for again",
+  search_entries: "Where each entry of the search index is, which a restore numbers again",
   idempotency_keys: "Answers kept so that a repeated change is made once",
   dead_letters: "Work to be tried again, for days; what it is about is in the backup",
   x_capture_claims: "A read of X under way, for a minute",
+  x_read_posts: "Which posts X returned today, for the day's count",
   // X's rules want a post gone everywhere soon after it was deleted there, and no copy in a backup
-  // can follow that. An item keeps the text it was saved with; the post is read again when needed.
+  // can follow that. An item keeps the text it was saved with, and the next check with X finds the
+  // posts to ask about in the items themselves (`coverItems` in the API, decision 1909).
   x_captures: "Posts kept for every member, which X can give again",
   x_capture_posts: "Which posts those copies hold",
   x_edits: "Which of those copies X reported as edited",

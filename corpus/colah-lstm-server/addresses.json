@@ -1,0 +1,27 @@
+{
+  "pictures": [
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/RNN-rolled.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/RNN-unrolled.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/RNN-shorttermdepdencies.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/RNN-longtermdependencies.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-SimpleRNN.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-chain.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM2-notation.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-C-line.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-gate.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-focus-f.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-focus-i.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-focus-C.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-focus-o.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-var-peepholes.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-var-tied.png",
+    "https://colah.github.io/posts/2015-08-Understanding-LSTMs/img/LSTM3-var-GRU.png"
+  ],
+  "links": {
+    "The Unreasonable Effectiveness of Recurrent Neural Networks": "http://karpathy.github.io/2015/05/21/rnn-effectiveness/",
+    "Hochreiter & Schmidhuber (1997)": "http://www.bioinf.jku.at/publications/older/2604.pdf",
+    "Koutnik, et al. (2014)": "http://arxiv.org/pdf/1402.3511v1.pdf",
+    "Xu, et al. (2015)": "http://arxiv.org/pdf/1502.03044v2.pdf",
+    "Chung, et al. (2015)": "http://arxiv.org/pdf/1506.02216v3.pdf"
+  }
+}

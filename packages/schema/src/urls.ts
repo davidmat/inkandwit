@@ -9,12 +9,40 @@ import type { ItemType } from "./library";
  * the one-time `code` (decision 507).
  */
 export const EXTENSION_SIGN_IN_MESSAGE = "ink-and-wit:extension-sign-in";
+/**
+ * The `type` of what the extension's page answers the hand-off page once it has used the code,
+ * with `connected`: that page says "connected" only then (#780).
+ */
+export const EXTENSION_CONNECTED_MESSAGE = "ink-and-wit:extension-connected";
 
 const YOUTUBE_HOSTS = new Set(["youtube.com", "m.youtube.com", "music.youtube.com"]);
 const X_HOSTS = new Set(["x.com", "twitter.com", "mobile.twitter.com", "mobile.x.com"]);
 
+/**
+ * Sites that show somebody's post on X at X's own path, so that a pasted link has a preview
+ * (#1085). The post is read from X.
+ */
+const X_MIRRORS = new Set([
+  "fxtwitter.com",
+  "vxtwitter.com",
+  "fixupx.com",
+  "fixvx.com",
+  "nitter.net",
+  "xcancel.com",
+]);
+
 function host(url: URL): string {
   return url.hostname.toLowerCase().replace(/^www\./, "");
+}
+
+/** A site's name without what only says that the page is laid out for a phone. */
+function siteName(url: URL): string {
+  const h = host(url);
+  const wiki = /^([a-z-]+)\.m\.(wik[a-z]+\.org)$/.exec(h);
+  if (wiki) return `${wiki[1]}.${wiki[2]}`;
+  // What is left of `m.co.uk` is a country's ending, and no site.
+  const rest = /^(?:m|mobile)\.([^.]+\..+)$/.exec(h)?.[1];
+  return rest && !/^(?:com?|org|net|ac|gov|edu)\.[a-z]{2}$/.test(rest) ? rest : h;
 }
 
 function isWeb(url: URL): boolean {
@@ -122,11 +150,21 @@ export function youtubePlaylistPage(input: string): string | null {
     : null;
 }
 
-/** The X post a URL shows, if any: its author's handle and the post's ID. */
+/**
+ * The X post a URL shows, if any: its author's handle and the post's ID. X writes a post's address
+ * without its author too (`/i/web/status/…`), where the handle is `i`, and an Article's with the
+ * ID of the post it stands in.
+ */
 export function xPost(url: URL): { handle: string; id: string } | null {
-  if (!isWeb(url) || !X_HOSTS.has(host(url))) return null;
-  const match = url.pathname.match(/^\/(\w{1,15})\/status(?:es)?\/(\d+)/);
-  return match?.[1] && match[2] ? { handle: match[1], id: match[2] } : null;
+  if (!isWeb(url)) return null;
+  const mirror = X_MIRRORS.has(host(url));
+  if (!mirror && !X_HOSTS.has(host(url))) return null;
+  const [, handle, kind, id] =
+    url.pathname.match(/^\/(\w{1,15})\/(status(?:es)?|web\/status|article)\/(\d+)/) ?? [];
+  if (!handle || !kind || !id) return null;
+  // `/i/article/…` has the Article's own number, which is no post's.
+  if (kind === "web/status" ? handle !== "i" : kind === "article" && handle === "i") return null;
+  return mirror && !kind.startsWith("status") ? null : { handle, id };
 }
 
 /** The Bluesky post a URL shows, if any: its author (a handle or an account's id) and its key. */
@@ -207,7 +245,51 @@ export function itemTypeForUrl(input: string): ItemType {
 }
 
 /** Query parameters that only track where a visitor came from. */
-const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|ref_src|ref_url|igshid|si)$/i;
+export const TRACKING =
+  /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|ref_src|ref_url|igshid|srsltid|gad_source|gad_campaignid|gbraid|wbraid|_hsenc|_hsmi|mkt_tok|yclid|twclid|ttclid|_ga|_gl|oly_enc_id|oly_anon_id|vero_id|vero_conv)$/i;
+
+/** Sites whose `si` says who shared the link; elsewhere it may be a part of the address. */
+const SHARED_BY_SI =
+  /^(?:(?:[a-z]+\.)?youtube\.com|youtu\.be|open\.spotify\.com|(?:[a-z]+\.)?soundcloud\.com)$/;
+
+const tracks = (url: URL, name: string): boolean =>
+  TRACKING.test(name) || (name.toLowerCase() === "si" && SHARED_BY_SI.test(host(url)));
+
+/**
+ * The address a page is kept and asked for under: without the parameters that only say where its
+ * link was clicked, and a post on X by X's own address for it. Nothing else of it is written anew.
+ */
+export function savedAddress(input: string): string {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return input;
+  }
+  if (!isWeb(url)) return input;
+  const post = xPost(url);
+  // X opens a post under any name, and the upkeep looks a post up by this form.
+  if (post && !/^\/\w+\/status\/\d/.test(url.pathname)) url.pathname = statusPath(post);
+  if (post && X_MIRRORS.has(host(url))) url.host = "x.com";
+  // What X puts behind a post's address says who shared it, and nothing of the post.
+  if (post) url.search = "";
+  const query = url.search.slice(1);
+  const kept = query.split("&").filter((part) => !tracks(url, parameterName(part)));
+  if (kept.length !== query.split("&").length) url.search = kept.join("&");
+  // An address nothing was taken off stays as it was typed.
+  return url.href === new URL(input).href ? input : url.href;
+}
+
+const statusPath = ({ handle, id }: { handle: string; id: string }) => `/${handle}/status/${id}`;
+
+function parameterName(part: string): string {
+  const name = part.split("=", 1)[0] ?? "";
+  try {
+    return decodeURIComponent(name.replace(/\+/g, " "));
+  } catch {
+    return name;
+  }
+}
 
 /** What a fragment says to the page's own script: all of it but a browser's text directive. */
 function fragment(url: URL): string {
@@ -224,11 +306,15 @@ function route(url: URL): string {
 
 /**
  * The key two URLs of the same page share: no place on the page, no tracking parameters, no
- * "www.", no trailing slash, sorted query. A port that is not the scheme's own stays, and so does
- * a fragment that is a route, since each is another page. A YouTube video and an X post are keyed
- * by their IDs.
+ * "www." or "m.", no trailing slash, sorted query. A port that is not the scheme's own stays, and
+ * so does a fragment that is a route, since each is another page. A YouTube video and an X post
+ * are keyed by their IDs.
  */
 export function pageKey(input: string): string {
+  return keyOf(input, siteName);
+}
+
+function keyOf(input: string, named: (url: URL) => string): string {
   let url: URL;
   try {
     url = new URL(input);
@@ -240,11 +326,30 @@ export function pageKey(input: string): string {
   const post = xPost(url);
   if (post) return `x:${post.id}`;
   const params = [...url.searchParams.entries()]
-    .filter(([name]) => !TRACKING.test(name))
+    .filter(([name]) => !tracks(url, name))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const query = params.length ? `?${new URLSearchParams(params).toString()}` : "";
   const path = url.pathname.length > 1 ? withoutTrailingSlashes(url.pathname) : "";
-  return `${host(url)}${url.port ? `:${url.port}` : ""}${path}${query}${route(url)}`;
+  return `${named(url)}${url.port ? `:${url.port}` : ""}${path}${query}${route(url)}`;
+}
+
+/**
+ * The sites an item at the same page (`pageKey`) may be kept under, as `siteOf` writes them: all
+ * of a platform's for a video or a post, and a site's addresses for phones beside its own.
+ */
+export function pageSites(input: string): string[] {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return [];
+  }
+  if (!isWeb(url)) return [];
+  if (youtubeVideoId(url)) return ["youtu.be", ...YOUTUBE_HOSTS];
+  if (xPost(url)) return [...X_HOSTS, ...X_MIRRORS];
+  const name = siteName(url);
+  const wiki = /^([a-z-]+)\.(wik[a-z]+\.org)$/.exec(name);
+  return [name, `m.${name}`, `mobile.${name}`, ...(wiki ? [`${wiki[1]}.m.${wiki[2]}`] : [])];
 }
 
 /**
@@ -290,8 +395,9 @@ function opaque(segment: string): boolean {
  * a name or password in it, with a query string left once the tracking parameters the library
  * drops are gone, or with a made-up id in its path (an unlisted document, a link with a token). A
  * secret in a path that is short, or made of words and numbers alone, cannot be told from a page's
- * name: that much is accepted in decision 999. The key is the library's own for "already saved"
- * and takes nothing else off the address but a place on the page, which is why what is shared is
+ * name: that much is accepted in decision 999. The key is the library's own for "already saved",
+ * except that a site's address for phones stays apart here, since it can answer with another page.
+ * Nothing else is taken off the address but a place on the page, which is why what is shared is
  * read at the address without one (`withoutFragment`). A fragment that can choose or unlock what
  * is shown (a route, a setting, a made-up id) makes the address private.
  */
@@ -306,7 +412,7 @@ export function sharedAddress(input: string): string | null {
   if (url.protocol !== "https:" || url.port) return null;
   if (url.username || url.password) return null;
   if (url.pathname.split("/").some(opaque)) return null;
-  const key = pageKey(input);
+  const key = keyOf(input, host);
   // A video or a post is named by its id, whatever stands behind it.
   if (key.startsWith("youtube:") || key.startsWith("x:")) return key;
   let named = fragment(url);
@@ -343,7 +449,7 @@ export function captureOrigin(capture: {
 }
 
 /** A path without its trailing slashes, in one pass (a regex here backtracks on long runs; #252). */
-function withoutTrailingSlashes(path: string): string {
+export function withoutTrailingSlashes(path: string): string {
   let end = path.length;
   while (end > 0 && path[end - 1] === "/") end--;
   return path.slice(0, end);

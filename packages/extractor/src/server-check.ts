@@ -7,8 +7,11 @@ export const extract: typeof Declared.extract = Implemented.extract;
 export const STAGES: typeof Declared.STAGES = Implemented.STAGES;
 export const botWall: typeof Declared.botWall = Implemented.botWall;
 export const blockedText: typeof Declared.blockedText = Implemented.blockedText;
+export const visibleText: typeof Declared.visibleText = Implemented.visibleText;
 export const isShortPage: typeof Declared.isShortPage = Implemented.isShortPage;
 export const repairInput: typeof Declared.repairInput = Implemented.repairInput;
+export const REPAIR_INPUT_LIMIT: typeof Declared.REPAIR_INPUT_LIMIT =
+  Implemented.REPAIR_INPUT_LIMIT;
 export const markdownToBlocks: typeof Declared.markdownToBlocks = Implemented.markdownToBlocks;
 export const feedBlocks: typeof Declared.feedBlocks = Implemented.feedBlocks;
 export const EMBED_HOSTS: typeof Declared.EMBED_HOSTS = Implemented.EMBED_HOSTS;

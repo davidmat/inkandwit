@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:52:48Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Post-quantum cryptography is still safe",
+    "author": "JP Aumasson, Mari Galicer, Christopher Patton, Bas Westerbaan",
+    "published": "2026-12-01",
+    "language": "en"
+  }
 }

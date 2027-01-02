@@ -3,9 +3,8 @@
  * a revision of its own, and nothing that rested on a deleted source comes back with it.
  */
 import { env } from "cloudflare:test";
-import { Page } from "@library/schema";
+import { Page, UNDO_REFUSED } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { UNDO_REFUSED } from "../src/activity";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { call, createUser, resetModels } from "./helpers";
 import { article, saveAndProcess } from "./intelligence";
@@ -75,6 +74,8 @@ describe("undoing a change to a page", () => {
     expect(without.body).toContain("Brokers keep messages");
     expect(without.revision).toBe(before.revision + 1);
     expect(without.revisions.map((r) => r.cause).slice(0, 2)).toEqual(["restore", "compile"]);
+    // A change taken back says so, and the one before it is the next to offer (#931).
+    expect(without.revisions.slice(1, 3).map((r) => r.undone)).toEqual([true, false]);
     expect(without.citations.map((c) => c.id).sort()).toEqual([t.queues, t.brokers].sort());
     expect((await t.undo(a.activityId)).status).toBe(200);
     expect((await t.page()).body).toBe(t.first);

@@ -66,6 +66,7 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
     set("items", day, items);
     // Measured, not counted: the database grows with the items, and so do the vectors.
     set(STAT_CAPACITY.database, day, items * 212_000);
+    set(STAT_CAPACITY.feeds, day, 4_200_000 + day * 1_000);
     set(STAT_CAPACITY.vectors, day, items * 2 + pages);
     set(STAT_CAPACITY.backlog, day, day % 9 === 0 ? 3 : 0);
     // No draw from `random()` here: the figures after this line keep the numbers they had.
@@ -146,6 +147,8 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
     for (const [workload, calls, each] of booked) {
       set(`calls.${workload}`, day, calls);
       set(`spend.${workload}`, day, Math.round(calls) * each);
+      set(`timed.${workload}`, day, calls);
+      set(`ms.${workload}`, day, Math.round(calls) * (workload === "decide" ? 700 : 6_300));
     }
     set("transcribe.seconds", day, spoken * (540 + 900 * random()));
     const reads = Math.round(saved * 0.08);
@@ -195,11 +198,25 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
     const shown = values.slice(from);
     if (shown.some((value) => value !== 0)) figures[name] = shown;
   }
+  /** The days before, where the ninety there are reach so far back. */
+  const before = (): PortalStatistics["before"] =>
+    from < span
+      ? null
+      : {
+          sums: Object.fromEntries(
+            Object.entries(all).map(([name, values]) => [
+              name,
+              values.slice(from - span, from).reduce((sum, value) => sum + value, 0),
+            ]),
+          ),
+          members: all.members?.[from - 1] ?? 0,
+        };
   return {
     days: Array.from({ length: span }, (_, i) => first + (from + i) * DAY_MS),
     closed: Array.from({ length: span }, (_, i) => i < span - 1),
     rolledAt: at - 12 * 60_000,
     figures,
+    before: before(),
     month: { spentMicroEur: 41_300_000, ceilingMicroEur: 150_000_000 },
     groups: demoGroups(at),
   };

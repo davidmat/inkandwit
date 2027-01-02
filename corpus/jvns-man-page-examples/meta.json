@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:52:02Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Examples for the tcpdump and dig man pages",
+    "author": "Julia Evans",
+    "published": "2026-03-10",
+    "language": "en"
+  }
 }

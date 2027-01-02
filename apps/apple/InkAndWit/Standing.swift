@@ -5,7 +5,20 @@ import Foundation
 /// it leaves with the library and no other member is led to it.
 @Observable
 final class Standing {
-    enum Tab: String, Codable { case reading, reference, periodicals, librarian, search }
+    enum Tab: String, Codable { case reading, reference, periodicals, librarian, search
+        /// Places of the sidebar alone, which an iPad has.
+        case collections, desk, deleted
+
+        /// The same place in the account's sheet.
+        var place: MorePlace? {
+            switch self {
+            case .collections: .collections
+            case .desk: .desk
+            case .deleted: .deleted
+            default: nil
+            }
+        }
+    }
 
     private struct Held: Codable {
         var tab: Tab
@@ -17,13 +30,15 @@ final class Standing {
 
     var tab = Tab.reading
     /// Goes up when Reading is asked for from its top, whatever view of it was open.
-    private(set) var home = 0
+    var home = 0
     /// Which of the Librarian's places was open, when it is brought back.
     private(set) var librarian: String?
     private var open: [Tab: [LibraryPlace]] = [:]
     /// The text that is read in the place of the one its list opened: the way back does not change
     /// with a step, and what is brought back does.
-    @ObservationIgnored private var stepped: [String: String] = [:]
+    private var stepped: [String: String] = [:]
+    /// Goes up with each opening from a list that stands beside the text.
+    private(set) var opened = 0
     /// What was brought back, until the library was read again and says that it is all still there.
     @ObservationIgnored private var broughtBack: [Tab: [LibraryPlace]] = [:]
 
@@ -40,16 +55,14 @@ final class Standing {
     /// The reader went on to another text of its list.
     func step(from first: String, to id: String) { stepped[first] = id }
 
-    /// Leads to a place from outside, over nothing that was open there.
-    func go(to tab: Tab, _ places: [LibraryPlace] = []) {
-        self[tab] = places
-        self.tab = tab
-    }
+    /// What is read in the first place of a tab.
+    func shown(on tab: Tab) -> String? { self[tab].first.map { stepped[$0.id] ?? $0.id } }
 
-    /// The top of Reading, where Up next is.
-    func goHome() {
-        go(to: .reading)
-        home += 1
+    /// Opens a place from the list beside it, in place of what was open there.
+    func open(_ place: LibraryPlace, on tab: Tab) {
+        stepped[place.id] = nil
+        self[tab] = [place]
+        opened += 1
     }
 
     // MARK: Kept for the next opening
@@ -71,12 +84,14 @@ final class Standing {
         broughtBack = open
     }
 
-    /// The tests and the pictures open the app at a place, `-place search`, and on an item, `-item p1`.
+    /// The tests and the pictures open the app at a place, `-place search`, on an item,
+    /// `-item p1`, and on an entry of Feeds, `-entry en1`.
     private var isAskedFor: Bool {
         #if DEBUG
             let asked = UserDefaults.standard
             if let place = asked.string(forKey: "place").flatMap(Tab.init) { tab = place }
             if let item = asked.string(forKey: "item") { open = [.reading: [.item(item)]] }
+            if let entry = asked.string(forKey: "entry") { open[.periodicals] = [.entry(entry)] }
             return asked.string(forKey: "place") != nil || asked.string(forKey: "item") != nil
         #else
             return false
@@ -133,7 +148,7 @@ extension LibraryPlace {
         case .entry(let id): kept.entry(id) != nil
         // Kept when they were opened (decision 1110), and let go when the API no longer has them.
         case .page(let id): kept.last("page:\(id)", as: Page.self) != nil
-        case .collection(let id): kept.last("collection:\(id)", as: CollectionDetail.self) != nil
+        case .collection(let id): kept.collection(id) != nil
         case .history, .changes: true
         }
     }

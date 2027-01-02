@@ -2,19 +2,40 @@
  * X's developer policy asks that posts kept from the API be removed once they are deleted, made
  * private, or their account deactivated or suspended on X, within 24 hours. The cron step `x-compliance` (decision 668) sends the
  * IDs of every kept post to X's batch compliance endpoint every six hours and, when the job is done,
- * removes each capture that holds a post X reports, and the copy in every item saved from it.
+ * removes each capture that holds a post X reports, and the copy in every item saved from it. What
+ * is left of a thread is read again without the post, into the same items (decision 1906).
  *
  * Only what came from the API is touched: an item saved with the extension holds the page as the
  * member saw it (decision 11) and keeps it.
  */
+import type { XPostData } from "@library/extractor/server";
 import type { Block } from "@library/schema";
-import { xPost } from "@library/schema/urls";
 import { changeRow } from "../changes";
 import { Library } from "../library";
-import { unindexStatement } from "../search";
+import { removePassages } from "../passages";
+import { unindexStatements } from "../search";
 import { deleteVectors } from "../vectors";
-import type { XApi } from "./x-api";
+import { integrationOn } from "./gateway";
+import {
+  captureIds,
+  postOf,
+  REMOVER,
+  replacedCopy,
+  X_FILE_TIMEOUT_MS,
+  type XApi,
+  XPostUnavailable,
+  xCapture,
+} from "./x-api";
+import { xUpkeep } from "./x-booking";
 import { noteEdits } from "./x-edits";
+import {
+  captureAgain,
+  captureOneAgain,
+  everyLibrary,
+  type Held,
+  itemsOfPosts,
+  type Libraries,
+} from "./x-refresh";
 
 /**
  * How often a compliance job is started. X's policy asks for removal within 24 hours: a post
@@ -29,12 +50,21 @@ export const JOB_GIVEN_UP_AFTER_MS = 6 * 3600_000;
 const NOTICE =
   "This post was deleted or made private on X, or its account was closed. Ink & Wit read it through the X API, and X's terms ask for that copy to be removed, so it has been.";
 
-export const REMOVED_BLOCKS: Block[] = [
+/** The saved post is still on X, and what else its copy held is not (decision 1906). */
+const PART_NOTICE =
+  "A post in this thread, or one it quotes, was deleted or made private on X. X's terms ask for the copy that held it to be removed, so it has been. The rest of the thread is read again as soon as X gives it.";
+
+const removedBlocks = (notice: string): Block[] => [
   { type: "heading", level: 1, content: [{ text: "Removed from X" }] },
-  { type: "paragraph", content: [{ text: NOTICE }] },
+  { type: "paragraph", content: [{ text: notice }] },
 ];
 
+export const REMOVED_BLOCKS = removedBlocks(NOTICE);
+export const PART_REMOVED_BLOCKS = removedBlocks(PART_NOTICE);
+
 const REMOVED_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Removed from X</title></head><body><p>${NOTICE}</p></body></html>`;
+
+type Compliance = Libraries & Pick<Env, "SNAPSHOTS" | "VECTORS" | "INGEST" | "WORKLOADS">;
 
 interface JobAnswer {
   data?: { id: string; status: string; upload_url?: string; download_url?: string };
@@ -81,7 +111,7 @@ export function editedIds(file: string): string[] {
  * is applied once (its row moves to `done`), and a new one starts only six hours after the last (a failed one counts).
  */
 export async function runXCompliance(
-  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
+  env: Compliance,
   api: XApi | null,
   fetchImpl: typeof fetch = fetch,
   force = false,
@@ -116,12 +146,13 @@ export async function runXCompliance(
   }>();
   if (!force && last?.at && now - last.at < COMPLIANCE_EVERY_MS) return { waiting: 1 };
 
+  const covered = await coverItems(env, now);
   const rows = await env.DB.prepare("SELECT all_ids FROM x_captures WHERE removed_at IS NULL").all<{
     all_ids: string;
   }>();
   const ids = new Set<string>();
   for (const row of rows.results) for (const id of JSON.parse(row.all_ids) as string[]) ids.add(id);
-  if (!ids.size) return { posts: 0 };
+  if (!ids.size) return { posts: 0, ...covered };
 
   const job = (await api.createComplianceJob()) as JobAnswer;
   const created = job.data;
@@ -140,6 +171,7 @@ export async function runXCompliance(
       method: "PUT",
       headers: { "Content-Type": "text/plain", ...api.fileHeaders(created.upload_url) },
       body: `${[...ids].join("\n")}\n`,
+      signal: AbortSignal.timeout(X_FILE_TIMEOUT_MS),
     });
     if (!upload.ok) failure = `X's compliance upload answered ${upload.status}`;
   } catch (error) {
@@ -153,7 +185,7 @@ export async function runXCompliance(
       .run();
     throw new Error(failure);
   }
-  return { started: 1, posts: ids.size };
+  return { started: 1, posts: ids.size, ...covered };
 }
 
 /** An answer worth trying again on the next run (a rate limit or X being down). */
@@ -164,7 +196,7 @@ function transient(status: number): boolean {
 }
 
 async function collect(
-  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
+  env: Compliance,
   api: XApi,
   fetchImpl: typeof fetch,
   job: { id: string; download_url: string; created_at: number },
@@ -193,6 +225,7 @@ async function collect(
     new Transient(`X's compliance download failed: ${(error as Error).message}`);
   const download = await fetchImpl(job.download_url, {
     headers: api.fileHeaders(job.download_url),
+    signal: AbortSignal.timeout(X_FILE_TIMEOUT_MS),
   }).catch((error) => {
     throw unreachable(error);
   });
@@ -205,10 +238,10 @@ async function collect(
   });
   // Applying is ours to finish: an error here (D1, R2) leaves the job `uploaded`, so the next run
   // collects it again instead of dropping what X reported (removal is safe to repeat).
-  let removed: { captures: number; items: number };
+  let removed: Awaited<ReturnType<typeof removeCaptures>>;
   let edits = 0;
   try {
-    removed = await removeCaptures(env, removedIds(file), now);
+    removed = await removeCaptures(env, removedIds(file), now, api);
     // After the removals, so that an edited post in a capture that just went is not kept.
     edits = await noteEdits(env.DB, editedIds(file), now);
     await env.DB.batch([
@@ -226,113 +259,383 @@ async function collect(
   return { applied: 1, ...removed, ...(edits ? { edits } : {}) };
 }
 
-/** Removes every capture holding one of `ids`, and the copy in each item saved from it. */
+/**
+ * Most captures read again while a removal is applied. Each is a thread with a post that went, in
+ * an item somebody has; what is left waits, with its items emptied, for the runs that follow.
+ */
+const READS_A_REMOVAL = 10;
+/** And in each run after it, as for edited posts and old Articles. */
+const READS_A_RUN = 3;
+/** Posts of one thread X is asked for, before it is taken to be gone whole. */
+const POSTS_ASKED = 3;
+/** How long the rest of a thread is waited for. */
+const REST_WAIT_MS = 7 * 86_400_000;
+
+/** What is left of a thread whose posts X reported in part (`x_captures.reread`). */
+interface Rest {
+  posts: string[];
+  without: string[];
+}
+
+/**
+ * Reads what is left of a thread, as the app's own upkeep: the posts of the new copy, which holds
+ * none of the reported ones; "gone" when X shows no other post of it either; null when it could
+ * not be read whole now.
+ */
+async function readRest(
+  env: Compliance,
+  api: XApi,
+  { posts, without }: Rest,
+  now: number,
+): Promise<{ key: string; posts: string[] } | "gone" | null> {
+  for (const key of posts.slice(0, POSTS_ASKED)) {
+    try {
+      await xCapture(env.DB, api, `https://x.com/i/status/${key}`, {
+        reader: xUpkeep(env),
+        again: true,
+        without: new Set(without),
+        now,
+      });
+    } catch (error) {
+      if (error instanceof XPostUnavailable) continue;
+      console.error("Reading the rest of an X thread failed; trying on a later run", error);
+      return null;
+    }
+    const copy = await replacedCopy(env.DB, key, now);
+    return copy ? { key, posts: copy } : null;
+  }
+  return posts.length > POSTS_ASKED ? null : "gone";
+}
+
+/**
+ * Removes every capture holding one of `ids`, and the copy in each item saved from it. Of a thread
+ * that lost a post, or a post it quotes, the rest is read again first: its items are captured from
+ * the new copy, so the highlights in the posts that remain stay. An item is emptied when its own
+ * post is gone, or when the rest cannot be read now; then it is captured once it can be.
+ */
 export async function removeCaptures(
-  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
+  env: Compliance,
   ids: string[],
   now = Date.now(),
-): Promise<{ captures: number; items: number }> {
+  api: XApi | null = null,
+): Promise<{ captures: number; items: number; trimmed?: number; unreached?: number }> {
   if (!ids.length) return { captures: 0, items: 0 };
   const gone = new Set(ids);
   const captures = await env.DB.prepare(
-    "SELECT post_id, post_ids, all_ids FROM x_captures WHERE removed_at IS NULL",
-  ).all<{ post_id: string; post_ids: string; all_ids: string }>();
+    `SELECT post_id, post_ids, all_ids,
+       (SELECT json_group_array(json_extract(value, '$.id')) FROM json_each(thread)) AS holds
+     FROM x_captures WHERE removed_at IS NULL`,
+  ).all<{ post_id: string; post_ids: string; all_ids: string; holds: string }>();
   const hit = captures.results.filter((row) =>
     (JSON.parse(row.all_ids) as string[]).some((id) => gone.has(id)),
   );
   if (!hit.length) return { captures: 0, items: 0 };
-  const threadIds = new Set(hit.flatMap((row) => JSON.parse(row.post_ids) as string[]));
+  // The posts that are gone too: a new copy, when one is asked about again, does not name them.
+  const threadIds = new Set([
+    ...ids,
+    ...hit.flatMap((row) => JSON.parse(row.post_ids) as string[]),
+  ]);
   // Every server snapshot (a link save) of an item whose address is a post of a removed capture,
   // trashed items and older snapshots included: each stored copy of the API's text is overwritten.
   // The item's content is replaced only when its current snapshot is one of these; an item
   // captured again with the extension since keeps that capture.
-  const rows = await env.DB.prepare(
-    `SELECT i.id, i.user_id, i.url, s.r2_key, s.capture_method AS method,
-       (SELECT id FROM snapshots WHERE item_id = i.id AND user_id = i.user_id AND deleted_at IS NULL
-        ORDER BY created_at DESC LIMIT 1) = s.id AS current
-     FROM items i JOIN snapshots s ON s.item_id = i.id AND s.user_id = i.user_id
-     WHERE s.capture_method = 'server'
-       AND (i.url LIKE '%x.com/%/status%' OR i.url LIKE '%twitter.com/%/status%')`,
-  ).all<{ id: string; user_id: string; url: string; r2_key: string; current: number }>();
-  const scrub = new Map<string, string>(); // item id -> its user, when its content goes
-  for (const row of rows.results) {
-    let target: { id: string } | null = null;
-    try {
-      target = xPost(new URL(row.url));
-    } catch {
-      continue;
+  // A store that cannot be asked holds up no other library's removal: its items are found by a
+  // later check (below, and `coverItems`).
+  const unreached: string[] = [];
+  const rows = (
+    await everyLibrary(
+      env,
+      async (library) =>
+        (
+          await library
+            .prepare(
+              `SELECT i.id, i.user_id, i.url, i.status, i.error, i.enrichment, i.deleted_at, s.r2_key,
+                 (SELECT id FROM snapshots WHERE item_id = i.id AND user_id = i.user_id AND deleted_at IS NULL
+                  ORDER BY created_at DESC LIMIT 1) = s.id AS current
+               FROM items i JOIN snapshots s ON s.item_id = i.id AND s.user_id = i.user_id
+               WHERE s.capture_method = 'server'
+                 AND (i.url LIKE '%x.com/%/status%' OR i.url LIKE '%twitter.com/%/status%')`,
+            )
+            .all<
+              Omit<Held, "library"> & { deleted_at: number | null; r2_key: string; current: number }
+            >()
+        ).results,
+      unreached,
+    )
+  ).flatMap((row) => {
+    const post = postOf(row.url);
+    return post && threadIds.has(post) ? [{ ...row, post }] : [];
+  });
+
+  // What is left of each thread that an item holds, read again without the posts that are gone.
+  const kept = new Set<string>(); // the posts a new copy holds
+  const copies: string[] = []; // the captures those copies are in
+  const waiting = new Map<string, Rest>();
+  let reads = 0;
+  for (const row of hit) {
+    const posts = (JSON.parse(row.holds) as string[]).filter((id) => !gone.has(id));
+    const named = new Set(JSON.parse(row.post_ids) as string[]);
+    const held = rows.some(({ current, post }) => current && named.has(post) && !gone.has(post));
+    if (!posts.length || !held || !api) continue;
+    // Another capture of the same thread, read a moment ago.
+    if (posts.every((id) => kept.has(id))) continue;
+    const rest: Rest = {
+      // The capture's own post first: its new copy then takes the old one's place.
+      posts: posts.sort((a, b) => Number(b === row.post_id) - Number(a === row.post_id)),
+      without: (JSON.parse(row.all_ids) as string[]).filter((id) => gone.has(id)),
+    };
+    const copy = reads++ < READS_A_REMOVAL ? await readRest(env, api, rest, now) : null;
+    if (copy === null) waiting.set(row.post_id, rest);
+    else if (copy !== "gone") {
+      copies.push(copy.key);
+      for (const id of copy.posts) kept.add(id);
     }
-    if (!target || !threadIds.has(target.id)) continue;
-    await env.SNAPSHOTS.put(row.r2_key, REMOVED_HTML, {
-      httpMetadata: { contentType: "text/html; charset=utf-8" },
-      customMetadata: { url: row.url, captureMethod: "server", removed: "x-compliance" },
-    });
-    if (row.current) scrub.set(row.id, row.user_id);
   }
-  for (const [itemId, userId] of scrub) {
-    await new Library(env.DB, userId).recordContent(itemId, {
-      blocks: REMOVED_BLOCKS,
-      extractor: { name: "x-compliance", version: "1" },
-      quality: 0,
-      trace: { removedBy: "x-compliance" },
-      title: "Removed from X",
-      author: null,
-      language: "en",
-    });
-    // What models wrote from the post goes too: its summary, key points and the like, and the
-    // item's embedding. The member's own notes stay: they are the member's writing.
-    const renditions = await env.DB.prepare(
-      "SELECT id FROM renditions WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL",
-    )
-      .bind(userId, itemId)
-      .all<{ id: string }>();
-    if (renditions.results.length)
-      await env.DB.batch(
-        renditions.results.flatMap(({ id }) => [
-          env.DB.prepare(
-            "UPDATE renditions SET data = NULL, deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?",
-          ).bind(now, now, userId, id),
-          changeRow(env.DB, userId, "rendition", id, {}, "delete"),
-        ]),
-      );
-    // A highlight's passage is the post's words, so it goes too; the member's note on it stays.
-    const passages = await env.DB.prepare(
-      "SELECT id FROM highlights WHERE user_id = ? AND item_id = ? AND kind = 'text' AND deleted_at IS NULL AND quote <> ''",
-    )
-      .bind(userId, itemId)
-      .all<{ id: string }>();
-    if (passages.results.length)
-      await env.DB.batch(
-        passages.results.flatMap(({ id }) => [
-          env.DB.prepare(
-            "UPDATE highlights SET quote = '', prefix = '', suffix = '', start_offset = NULL, end_offset = NULL, updated_at = ? WHERE user_id = ? AND id = ?",
-          ).bind(now, userId, id),
-          changeRow(env.DB, userId, "highlight", id, {
-            quote: "",
-            prefix: "",
-            suffix: "",
-            startOffset: null,
-            endOffset: null,
-            updatedAt: now,
-          }),
-          unindexStatement(env.DB, userId, "highlight", id),
-        ]),
-      );
-    await deleteVectors(env.VECTORS, [
-      { kind: "item", id: itemId },
-      ...passages.results.map(({ id }) => ({ kind: "highlight" as const, id })),
-    ]);
+  const comesBack = new Set([...waiting.values()].flatMap(({ posts }) => posts));
+
+  // A new copy that the next check finds by the posts that are gone, as the old one was.
+  const askAgain = async () => {
+    if (!copies.length) return;
+    await env.DB.batch(
+      copies.map((key) =>
+        env.DB.prepare(
+          `UPDATE x_captures SET all_ids =
+             (SELECT json_group_array(value) FROM (SELECT value FROM json_each(x_captures.all_ids)
+                UNION SELECT value FROM json_each(?)))
+           WHERE post_id = ?`,
+        ).bind(JSON.stringify(ids), key),
+      ),
+    );
+  };
+
+  let items = 0;
+  let trimmed = 0;
+  try {
+    const again: (Held & { post: string })[] = [];
+    const empty = new Map<string, Held & { post: string }>();
+    for (const row of rows) {
+      await env.SNAPSHOTS.put(row.r2_key, REMOVED_HTML, {
+        httpMetadata: { contentType: "text/html; charset=utf-8" },
+        customMetadata: { url: row.url, captureMethod: "server", removed: REMOVER },
+      });
+      if (!row.current) continue;
+      if (kept.has(row.post) && row.deleted_at === null) again.push(row);
+      else empty.set(row.id, row);
+    }
+    for (const item of again)
+      if (await captureOneAgain(env, item)) trimmed++;
+      else empty.set(item.id, item);
+    for (const item of empty.values()) {
+      const part = comesBack.has(item.post) || kept.has(item.post);
+      await emptyItem(env, item, part ? PART_REMOVED_BLOCKS : REMOVED_BLOCKS, now);
+      items++;
+    }
+  } catch (error) {
+    // The job is collected again, and has to find the items this run did not reach.
+    await askAgain().catch(() => {});
+    throw error;
   }
-  const count = scrub.size;
+  if (unreached.length) await askAgain();
   // The captures are marked removed last: if this run stops part way, the job is collected again
   // and finds them still, and scrubbing an item twice does no harm.
-  await env.DB.batch(
-    hit.map((row) =>
-      env.DB.prepare("UPDATE x_captures SET thread = NULL, removed_at = ? WHERE post_id = ?").bind(
-        now,
-        row.post_id,
-      ),
-    ),
+  const old = hit.filter((row) => !copies.includes(row.post_id));
+  if (old.length)
+    await env.DB.batch(
+      old.map((row) => {
+        const rest = waiting.get(row.post_id);
+        return env.DB.prepare(
+          "UPDATE x_captures SET thread = NULL, removed_at = ?, reread = ? WHERE post_id = ?",
+        ).bind(now, rest ? JSON.stringify(rest) : null, row.post_id);
+      }),
+    );
+  return {
+    captures: hit.length,
+    items,
+    ...(trimmed ? { trimmed } : {}),
+    ...(unreached.length ? { unreached: unreached.length } : {}),
+  };
+}
+
+/**
+ * Takes a post's words out of an item: its content, what models wrote from it, the passages of
+ * its highlights and their vectors. The member's own notes stay: they are the member's writing.
+ */
+async function emptyItem(
+  env: Pick<Env, "VECTORS">,
+  { id: itemId, user_id: userId, library: db }: Pick<Held, "id" | "user_id" | "library">,
+  blocks: Block[],
+  now: number,
+): Promise<void> {
+  await new Library(db, userId).recordContent(itemId, {
+    blocks,
+    extractor: { name: REMOVER, version: "1" },
+    quality: 0,
+    trace: { removedBy: REMOVER },
+    title: "Removed from X",
+    author: null,
+    language: "en",
+  });
+  // What models wrote from the post: its summary, key points and the like.
+  const renditions = await db
+    .prepare("SELECT id FROM renditions WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL")
+    .bind(userId, itemId)
+    .all<{ id: string }>();
+  if (renditions.results.length)
+    await db.batch(
+      renditions.results.flatMap(({ id }) => [
+        db
+          .prepare(
+            "UPDATE renditions SET data = NULL, deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?",
+          )
+          .bind(now, now, userId, id),
+        changeRow(db, userId, "rendition", id, {}, "delete"),
+      ]),
+    );
+  // A highlight's passage is the post's words, so it goes too; the member's note on it stays.
+  const passages = await db
+    .prepare(
+      "SELECT id FROM highlights WHERE user_id = ? AND item_id = ? AND kind = 'text' AND deleted_at IS NULL AND quote <> ''",
+    )
+    .bind(userId, itemId)
+    .all<{ id: string }>();
+  if (passages.results.length)
+    await db.batch(
+      passages.results.flatMap(({ id }) => [
+        db
+          .prepare(
+            "UPDATE highlights SET quote = '', prefix = '', suffix = '', start_offset = NULL, end_offset = NULL, updated_at = ? WHERE user_id = ? AND id = ?",
+          )
+          .bind(now, userId, id),
+        changeRow(db, userId, "highlight", id, {
+          quote: "",
+          prefix: "",
+          suffix: "",
+          startOffset: null,
+          endOffset: null,
+          updatedAt: now,
+        }),
+        ...unindexStatements(db, userId, "highlight", id),
+      ]),
+    );
+  await removePassages(db, env.VECTORS, userId, itemId);
+  await deleteVectors(env.VECTORS, [
+    { kind: "item", id: itemId },
+    ...passages.results.map(({ id }) => ({ kind: "highlight" as const, id })),
+  ]);
+}
+
+/**
+ * Reads the threads that lost a post and could not be read again then, and captures their emptied
+ * items from the new copies. Safe to run twice: what was read waits no more.
+ */
+export async function readWhatIsLeft(
+  env: Compliance,
+  api: XApi,
+  now = Date.now(),
+): Promise<Record<string, number>> {
+  // Switched off in the portal (decision 844): nothing is read from X, so this waits.
+  if (!(await integrationOn(env.DB, "x"))) return {};
+  const rows = await env.DB.prepare(
+    "SELECT post_id, reread, removed_at FROM x_captures WHERE reread IS NOT NULL ORDER BY RANDOM() LIMIT ?",
+  )
+    .bind(READS_A_RUN)
+    .all<{ post_id: string; reread: string; removed_at: number | null }>();
+  let restored = 0;
+  for (const row of rows.results) {
+    const copy = await readRest(env, api, JSON.parse(row.reread) as Rest, now);
+    if (copy !== null && copy !== "gone")
+      restored += await captureAgain(env, await itemsOfPosts(env, copy.posts));
+    // Read, gone, or waited for long enough.
+    if (copy !== null || now - (row.removed_at ?? 0) > REST_WAIT_MS)
+      await env.DB.prepare("UPDATE x_captures SET reread = NULL WHERE post_id = ?")
+        .bind(row.post_id)
+        .run();
+  }
+  return restored ? { restored } : {};
+}
+
+/** Most items looked into before one check: each costs a read of its snapshot. */
+const COVERED_A_RUN = 50;
+
+/**
+ * Makes sure that X is asked about every post an item holds (decision 1909). The kept copies are in
+ * no backup, so after a restore an item can hold posts that no copy names any more, or that were
+ * removed since the backup. The posts are in the item's own snapshot, as the API gave them: a copy
+ * that names them is kept again, for the check alone, since nothing says that it is whole. An item
+ * whose snapshot this step overwrote got its text back from a backup, and is emptied again.
+ */
+async function coverItems(env: Compliance, now: number): Promise<Record<string, number>> {
+  const items = await everyLibrary(
+    env,
+    async (library) =>
+      (
+        await library
+          .prepare(
+            `SELECT i.id, i.user_id, i.url, s.r2_key, s.created_at
+             FROM contents c
+             JOIN items i ON i.id = c.item_id AND i.user_id = c.user_id
+             JOIN snapshots s ON s.user_id = c.user_id AND s.item_id = c.item_id
+             WHERE c.extractor_name = 'site-x' AND i.status = 'ready' AND s.capture_method = 'server'
+               AND s.id = (SELECT id FROM snapshots WHERE item_id = i.id AND user_id = i.user_id AND deleted_at IS NULL
+                           ORDER BY created_at DESC LIMIT 1)`,
+          )
+          .all<{ id: string; user_id: string; url: string; r2_key: string; created_at: number }>()
+      ).results,
+    [], // a store that cannot be asked is looked into before the next check
   );
-  return { captures: hit.length, items: count };
+  if (!items.length) return {};
+  const { results: copies } = await env.DB.prepare(
+    "SELECT post_ids FROM x_captures WHERE removed_at IS NULL",
+  ).all<{ post_ids: string }>();
+  const named = new Set(copies.flatMap((row) => JSON.parse(row.post_ids) as string[]));
+  const unnamed = items
+    .filter((item) => !named.has(postOf(item.url) ?? ""))
+    // In no set order, so that the few that cannot be told never keep the others out.
+    .map((item) => ({ item, order: Math.random() }))
+    .sort((a, b) => a.order - b.order)
+    .slice(0, COVERED_A_RUN);
+  let covered = 0;
+  let emptied = 0;
+  for (const { item } of unnamed) {
+    const post = postOf(item.url);
+    const file = post ? await env.SNAPSHOTS.get(item.r2_key) : null;
+    if (!post || !file) continue;
+    if (file.customMetadata?.removed === REMOVER) {
+      await emptyItem(env, item, REMOVED_BLOCKS, now);
+      emptied++;
+      continue;
+    }
+    const thread = capturedPosts(await file.text());
+    if (!thread) continue; // read as a page, not through the API
+    await env.DB.prepare(
+      `INSERT INTO x_captures (post_id, thread, post_ids, all_ids, fetched_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (post_id) DO UPDATE SET thread = excluded.thread, post_ids = excluded.post_ids,
+         all_ids = excluded.all_ids, fetched_at = excluded.fetched_at, removed_at = NULL, reread = NULL
+       WHERE x_captures.removed_at IS NOT NULL`,
+    )
+      .bind(
+        post,
+        JSON.stringify(thread),
+        JSON.stringify([...new Set([post, ...thread.map(({ id }) => id)])]),
+        JSON.stringify([...new Set([post, ...captureIds(thread)])]),
+        item.created_at,
+      )
+      .run();
+    covered++;
+  }
+  return { ...(covered ? { covered } : {}), ...(emptied ? { emptied } : {}) };
+}
+
+/** The posts in a capture document (`renderXCapture`), or null when it is a page. */
+function capturedPosts(html: string): XPostData[] | null {
+  const json = /<script type="application\/json" id="library-x-thread">(.*?)<\/script>/s.exec(
+    html,
+  )?.[1];
+  if (!json) return null;
+  try {
+    const { posts } = JSON.parse(json) as { posts?: XPostData[] };
+    return posts?.length ? posts : null;
+  } catch {
+    return null;
+  }
 }

@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Hash_table_5_0_1_1_1_1_1_LL.svg/960px-Hash_table_5_0_1_1_1_1_1_LL.svg.png?utm_source=de.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Hash_table_5_0_1_1_1_1_0_SP.svg/960px-Hash_table_5_0_1_1_1_1_0_SP.svg.png?utm_source=de.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "Informatik": "https://de.wikipedia.org/wiki/Informatik",
+    "injektiv": "https://de.wikipedia.org/wiki/Injektivit%C3%A4t",
+    "Liste": "https://de.wikipedia.org/wiki/Liste_(Datenstruktur)",
+    "Hashwerte": "https://de.wikipedia.org/wiki/Hashwert",
+    "Symboltabellen": "https://de.wikipedia.org/wiki/Symboltabelle"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Supervised_machine_learning_in_a_nutshell.svg/960px-Supervised_machine_learning_in_a_nutshell.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/Linear_regression.svg/500px-Linear_regression.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Clusters.svg/500px-Clusters.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Reinforcement_learning_diagram.svg/500px-Reinforcement_learning_diagram.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Neural_network.svg/500px-Neural_network.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Gradient_descent.svg/500px-Gradient_descent.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/Overfitting.svg/500px-Overfitting.svg.png?utm_source=es.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "ciencias de la computación": "https://es.wikipedia.org/wiki/Ciencias_de_la_computaci%C3%B3n",
+    "redes neuronales artificiales": "https://es.wikipedia.org/wiki/Red_neuronal_artificial",
+    "programación dinámica": "https://es.wikipedia.org/wiki/Programaci%C3%B3n_din%C3%A1mica",
+    "descenso del gradiente": "https://es.wikipedia.org/wiki/Descenso_del_gradiente",
+    "lenguaje escrito": "https://es.wikipedia.org/wiki/Lenguaje_escrito"
+  }
+}

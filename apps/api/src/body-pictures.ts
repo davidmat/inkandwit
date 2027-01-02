@@ -8,7 +8,6 @@ import { inlinesText } from "@library/reader/text";
 import type { ImageBlock, Item } from "@library/schema";
 import { effectiveConfig } from "./ai";
 import { drawingMarkup, isFigure, picturesOf } from "./body-media";
-import { REFUSED } from "./body-transcripts";
 import { fairUseLevel } from "./fair-use";
 import type { Library } from "./library";
 import { StageSkipped } from "./media";
@@ -21,8 +20,10 @@ import {
   isVisionType,
 } from "./media-captures";
 import type { PipelineMessage } from "./pipeline";
+import { REFUSED } from "./recording";
 import { workedOnce } from "./shared-work";
 import { sha256Hex } from "./util";
+import { fileFailure } from "./what-came";
 
 /** The describe model and its fallback, as a shared key names them. */
 async function describedBy(env: Parameters<typeof effectiveConfig>[0]): Promise<string> {
@@ -65,7 +66,7 @@ async function pictureAt(
       if (!response.ok) {
         await response.body?.cancel().catch(() => {});
         if (REFUSED.has(response.status)) return null;
-        throw new Error(`the picture's site answered ${response.status}`);
+        throw fileFailure(src, response);
       }
       read = await imageIn(response);
     }

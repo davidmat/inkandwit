@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { handleAppLinks } from "./links";
-import { CHECK_POLL_LIMIT_MS, CHECK_POLL_MS, PeriodicalsPage } from "./Periodicals";
+import { CHECK_POLL_MS, LOOK_MS, PeriodicalsPage } from "./Periodicals";
 import { readPlace } from "./periodicals-place";
 import { emptyApi } from "./testing";
 
@@ -158,7 +158,7 @@ describe("Feeds", () => {
     }
   });
 
-  it("stops looking after a while when a check never finishes (PR 106 review)", async () => {
+  it("looks less and less often while a check does not finish, and does not read the entries again (PR 106 review, #912)", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const sources = vi.fn(async () => ({
@@ -176,10 +176,14 @@ describe("Feeds", () => {
       );
       await screen.findByText("Checking for the first time…");
       const entryCalls = entries.mock.calls.length;
-      await act(() => vi.advanceTimersByTimeAsync(CHECK_POLL_LIMIT_MS + CHECK_POLL_MS * 2));
+      // After 3, 6, 12, 24, 48 and then every 60 seconds, beside the page's own look each minute.
+      await act(() => vi.advanceTimersByTimeAsync(CHECK_POLL_MS * 31));
       const calls = sources.mock.calls.length;
-      await act(() => vi.advanceTimersByTimeAsync(CHECK_POLL_MS * 5));
-      expect(sources.mock.calls.length).toBe(calls);
+      expect(calls).toBeLessThanOrEqual(8);
+      await act(() => vi.advanceTimersByTimeAsync(LOOK_MS * 5));
+      const later = sources.mock.calls.length - calls;
+      expect(later).toBeGreaterThanOrEqual(5);
+      expect(later).toBeLessThanOrEqual(12);
       expect(entries.mock.calls.length).toBe(entryCalls); // entries are not reloaded on each look
     } finally {
       vi.useRealTimers();
@@ -303,18 +307,24 @@ describe("Feeds", () => {
 
   it("unsubscribes and checks on request", async () => {
     const unsubscribe = vi.fn(async () => {});
-    const checkSource = vi.fn(async () => {});
+    const checkSources = vi.fn(async () => ({ sources: [] }));
     const sources = vi
       .fn()
       .mockResolvedValueOnce({ sources: [source({})] })
+      .mockResolvedValueOnce({ sources: [source({})] })
       .mockResolvedValue({ sources: [] });
-    render(<Periodicals api={api({ sources, unsubscribe, checkSource })} />);
+    render(<Periodicals api={api({ sources, unsubscribe, checkSources })} />);
     // A source's actions are in its menu.
     fireEvent.click(await screen.findByRole("button", { name: /^More for / }));
     fireEvent.click(screen.getByRole("button", { name: "Check now" }));
-    await waitFor(() => expect(checkSource).toHaveBeenCalledWith("s1"));
+    await waitFor(() => expect(checkSources).toHaveBeenCalledWith({ source: "s1" }));
     fireEvent.click(screen.getByRole("button", { name: /^More for / }));
-    fireEvent.click(screen.getByRole("button", { name: "Unsubscribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unsubscribe…" }));
+    // It asks first, and says what goes (#905).
+    const dialog = screen.getByRole("dialog", { name: "Unsubscribe from Field Notes?" });
+    expect(dialog.textContent).toContain("2 of them unread");
+    expect(unsubscribe).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Unsubscribe" }));
     await waitFor(() => expect(unsubscribe).toHaveBeenCalledWith("s1"));
     // The last subscription is gone: the page is its empty state, with the one Subscribe (#386).
     expect(await screen.findByText(/^No subscriptions yet\./)).toBeTruthy();

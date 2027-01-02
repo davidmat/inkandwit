@@ -14,7 +14,7 @@ enum MorePlace: Hashable {
         case .membership: "Membership"
         case .invitations: "Invitations"
         case .runs: "The Librarian’s runs"
-        case .phone: "On this \(UIDevice.current.model)"
+        case .phone: "On this \(ThisDevice.name)"
         case .part(let part): part.words
         }
     }

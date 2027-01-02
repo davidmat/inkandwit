@@ -169,7 +169,7 @@ struct FaultsTests {
         await model.save(.page(url: "https://example.com/a", html: nil))
         #expect(
             model.state
-                == .refused("Ink & Wit needs an update. The link waits on this iPhone until then."))
+                == .refused("Ink & Wit needs an update. The link waits on this \(ThisDevice.name) until then."))
         #expect(waiting.count(for: "ada") == 1)
         let sent = await waiting.save(with: server.library().api, for: "ada")
         #expect(sent.saved == 0 && sent.refused.isEmpty)

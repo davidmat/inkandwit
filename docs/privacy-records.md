@@ -57,10 +57,10 @@ A private person can be the customer under these terms: Cloudflare's speak of an
 | Company | In the app's configuration | What it receives |
 |---|---|---|
 | X | X | The number of a post a member saved a link to. The API's terms ask the app to delete a post that X reports as deleted, which it does |
-| Apple | Podcast directory | The number of an episode or a show a member saved a link to |
+| Apple | Podcast directory | The number of an episode or a show a member saved or followed a link to, on Apple Podcasts or Overcast |
 | Bluesky | Mastodon and Bluesky | The address of a post a member saved a link to. Not who asked |
 | Sites that run Mastodon | Mastodon and Bluesky | The number of a post on that server a member saved a link to. Not who asked |
-| Google, Vimeo | (players) | When a member presses play on a video inside a page, or in the iPhone app the video of an item, that platform's own player opens and sees their internet address. Before that only the still picture is loaded, for YouTube from Google |
+| Google, Vimeo | (players) | When a member presses play on a video inside a page, or in the iPhone app the video of an item, that platform's own player opens and sees their internet address. The page of an item that is itself such a video opens with the player in place. Inside a page, before play is pressed, only the still picture is loaded, for YouTube from Google |
 | Google | (signing in) | That a person signed in to Ink & Wit, and when, if they chose to |
 | Google, Apple, Mozilla, Microsoft | (notifications) | An encrypted message for a device |
 | Sites members save from and follow | (fetching) | A request from Cloudflare for a page, a feed or a figure to describe; from the member's own browser for a video or picture shown from the site |
@@ -114,7 +114,7 @@ Models read what a member saves and write summaries, links, Encyclopedia pages, 
 
 The guidelines say that two are in most cases enough. Three apply, so this is the assessment, and not a reason why none is needed.
 
-**What happens and why.** The text of an item goes through the AI Gateway to a model, and the answer is stored in the member's library. Without it there is no summary, no search by meaning and no Librarian, which is what a member comes for. Only what a task needs is sent: one item for a summary, passages for a relation, what the Librarian opens for an answer.
+**What happens and why.** The text of an item goes through the AI Gateway to a model, and the answer is stored in the member's library. Without it there is no summary, no search by meaning and no Librarian, which is what a member comes for. Only what a task needs is sent: one item for a summary, with up to three of the member's own passages, notes or titles nearest to it for the line on why it matters, passages for a relation, what the Librarian opens for an answer.
 
 | What could go wrong | What is done about it | What is left |
 |---|---|---|
@@ -147,13 +147,13 @@ A member asks in Membership and the admin answers in the portal within a month (
 
 ## To be confirmed
 
-| What | By | State on 25/12/2026 |
+| What | By | State on 01/01/2027 |
 |---|---|---|
-| The controller's name and a contact address (`CONTROLLER_NAME`, `CONTACT_EMAIL`) | The owner | Open |
-| The country whose law the terms are under (`CONTROLLER_COUNTRY`), set with the two above | The owner | Open: the terms give the rule without the name until then (decision 873) |
+| The controller's name and a contact address (`CONTROLLER_NAME`, `CONTACT_EMAIL`) | The owner | Done on 01/01/2027, after a test message to the address arrived |
+| The country whose law the terms are under (`CONTROLLER_COUNTRY`), set with the two above | The owner | Done on 01/01/2027 (decision 873) |
 | Cloudflare's addendum is agreed to for this account | The owner | Covered, by the terms read on 25/12/2026: the self-serve agreement makes the addendum part of itself, so there is nothing to sign. The account was not checked |
 | Anthropic's key belongs to an account under the commercial terms | The owner | Covered, by the terms read on 25/12/2026: they cover every use of an API key, and the app calls Anthropic with one. The account was not checked |
-| Google's key belongs to a project with billing on | The owner | Open: it shows only in Google AI Studio, under the key's project |
+| Google's key belongs to a project with billing on | The owner | Done: the owner saw on 01/01/2027, in Google AI Studio, that it is on |
 | An agreement with Exa, or another provider for web search | Claude | Another provider since 25/12/2026: Ceramic, which Cloudflare lists as keeping nothing and whose terms rule out training without consent (decision 972). Its agreement is part of its terms, on the next line |
 | A data processing agreement with Ceramic, since a search can hold personal data, such as a name asked about in Chat | Claude | Nothing to sign, by the terms read again on 25/12/2026: section 9.5 makes Ceramic's agreement part of them wherever it handles personal data for a customer (decision 975) |
 | What Ceramic's agreement says of other companies it uses and of data leaving Europe | The owner | Open: its text is in Ceramic's [trust center](https://trust.ceramic.ai/), which could not be opened from a Claude session |

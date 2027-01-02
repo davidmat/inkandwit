@@ -1,0 +1,3 @@
+/* The reader's styles with KaTeX's, for a page that paints formulas as it draws (painted.ts). */
+@import "katex/dist/katex.min.css";
+@import "./reader.css";

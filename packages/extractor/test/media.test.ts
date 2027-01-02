@@ -19,7 +19,54 @@ describe("media in saved pages", () => {
           format: "vtt",
         },
       ],
+      youtube: null,
     });
+  });
+
+  it("takes the file that plays everywhere, wherever the page lists it (#1130)", () => {
+    const at = "https://blog.example/post";
+    const player = (kind: string, ...sources: string[]) =>
+      findMedia(`<body><${kind}>${sources.join("")}</${kind}></body>`, at);
+    const source = (src: string, type = "") => `<source src="${src}"${type && ` type='${type}'`}>`;
+    const mp3 = source("/a.mp3", "audio/mpeg");
+    const mp4 = source("/a.mp4", "video/mp4");
+    expect(player("audio", source("/a.ogg", "audio/ogg"), mp3).audio).toMatch(/a\.mp3$/);
+    expect(player("audio", source("/a.ogg"), source("/a.mp3")).audio).toMatch(/a\.mp3$/);
+    expect(player("video", source("/a.webm", "video/webm"), mp4).video).toMatch(/a\.mp4$/);
+    expect(player("video", source("/a.ogv", "video/ogg"), mp4).video).toMatch(/a\.mp4$/);
+    expect(
+      player("video", source("/new.mp4", 'video/mp4; codecs="av01.0.05M.08"'), mp4).video,
+    ).toMatch(/a\.mp4$/);
+    // A playlist is taken only where there is no file, and a script's own address never.
+    const playlist = source("/a.m3u8", "application/x-mpegURL");
+    expect(player("video", playlist, mp4).video).toMatch(/a\.mp4$/);
+    expect(player("video", playlist).video).toMatch(/a\.m3u8$/);
+    expect(player("video", source("blob:https://blog.example/1")).video).toBeNull();
+    // What the page lists first stays first among files that are as good.
+    expect(player("audio", source("/b.mp3"), mp3).audio).toMatch(/b\.mp3$/);
+  });
+
+  it("reads what a YouTube page says of its video (#1134)", () => {
+    const state = (data: unknown, meta = "") =>
+      findMedia(
+        `<html><head>${meta}</head><body><script>var ytInitialPlayerResponse = ${JSON.stringify(data)};</script></body></html>`,
+        "https://www.youtube.com/watch?v=abcdefghijk",
+      ).youtube;
+    const videoDetails = { videoId: "abcdefghijk", lengthSeconds: "14400" };
+    expect(state({ videoDetails })).toEqual({ seconds: 14_400, away: null });
+    expect(state({ videoDetails: { ...videoDetails, isLive: true } })?.away).toBe("live");
+    const refused = (playabilityStatus: unknown) => state({ playabilityStatus });
+    expect(refused({ status: "ERROR", reason: "Video unavailable" })?.away).toBe("gone");
+    expect(
+      refused({ status: "LOGIN_REQUIRED", messages: ["This is a private video."] })?.away,
+    ).toBe("private");
+    // A data centre is asked to sign in for a video anybody can watch: that says nothing.
+    expect(
+      state(
+        { playabilityStatus: { status: "LOGIN_REQUIRED", reason: "Sign in to confirm" } },
+        '<meta itemprop="duration" content="PT1H2M3S">',
+      ),
+    ).toEqual({ seconds: 3723, away: null });
   });
 
   it("finds an episode on a podcast app's page from its player card (#451)", () => {

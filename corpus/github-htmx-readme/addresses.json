@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://raw.githubusercontent.com/bigskysoftware/htmx/master/www/static/img/htmx_logo.1.png"
+  ],
+  "links": {
+    "AJAX": "https://htmx.org/docs#ajax",
+    "attributes": "https://htmx.org/reference#attributes",
+    "dependency-free": "https://github.com/bigskysoftware/htmx/blob/master/package.json",
+    "hx-swap": "https://htmx.org/attributes/hx-swap",
+    "become a sponsor": "https://github.com/sponsors/bigskysoftware#sponsors"
+  }
+}

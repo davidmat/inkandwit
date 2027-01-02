@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://raw.githubusercontent.com/honojs/hono/main/docs/images/hono-title.png",
+    "https://camo.githubusercontent.com/51f1b478d0cdf7fffd95d98f6470374e0f3f3967519ec56a3d627e1af194f564/68747470733a2f2f6a73722e696f2f6261646765732f40686f6e6f2f686f6e6f"
+  ],
+  "links": {
+    "hono.dev": "https://hono.dev/",
+    "Discord channel": "https://discord.gg/KMh2eNSdxV",
+    "@usualoma": "https://github.com/sponsors/usualoma",
+    "all contributors": "https://github.com/honojs/hono/graphs/contributors",
+    "https://github.com/usualoma": "https://github.com/usualoma"
+  }
+}

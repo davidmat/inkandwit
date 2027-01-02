@@ -38,6 +38,9 @@ describe("an answer that failed, in plain words (decision 906)", () => {
     expect(await said(new Response("Forbidden", { status: 403 }))).toBe(NOT_DONE);
     // JSON, but with no sentence in it.
     expect(await said(Response.json({ success: false }, { status: 400 }))).toBe(NOT_DONE);
+    // The API's words for a body it could not read are a program's (#939).
+    const unread = Response.json({ error: "invalid request", issues: [] }, { status: 400 });
+    expect(await said(unread)).toBe(NOT_DONE);
   });
 
   it("says that a thing is not there, for the API's bare words and for none", async () => {

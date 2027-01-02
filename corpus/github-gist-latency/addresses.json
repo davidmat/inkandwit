@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://camo.githubusercontent.com/21e9781dff39ae0055959d1c686278591144f412c759dc77ebe1843e25376024/687474703a2f2f692e696d6775722e636f6d2f6b307431652e706e67",
+    "https://camo.githubusercontent.com/94fc093d0542701596890e3e9eda831dc1d5444d9697afee422d96fed07f397f/687474703a2f2f692e696d6775722e636f6d2f384c49775634432e6a7067"
+  ],
+  "links": {
+    "Latency Numbers Every Programmer Should Know": "https://gist.github.com/jboner/2841832",
+    "Jeff Dean": "http://research.google.com/people/jeff/",
+    "Peter Norvig": "http://norvig.com/21-days.html#answers",
+    "Latency Numbers for Programmers": "https://prezi.com/pdkvgys-r0y6/latency-numbers-for-programmers-web-development/"
+  }
+}

@@ -11,10 +11,12 @@ const BROWSER = [
   "test/drop.test.ts",
   "test/headers.test.ts",
   "test/offline.test.ts",
+  "test/reader.test.ts",
   "test/outbox.test.ts",
   "test/push.test.ts",
   "test/service-worker.test.ts",
   "test/share.test.ts",
+  "test/start.test.ts",
   "test/webmcp.test.ts",
 ];
 
@@ -66,6 +68,9 @@ export default defineConfig({
     setupFiles: ["./test/setup.ts"],
     sequence: { sequencer: WeightedShards },
     testTimeout: 15_000,
+    // A poll ends when it is answered, so its limit costs nothing where the page is quick. The
+    // default second was too short for a fade of 0.2 s on a runner with every core taken (#1222).
+    expect: { poll: { timeout: 8_000 } },
     projects: [
       {
         extends: true,

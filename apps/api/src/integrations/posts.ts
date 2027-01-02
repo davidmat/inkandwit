@@ -8,8 +8,8 @@
 import { postTitle, xSize, xVideoHtml } from "@library/extractor/server";
 import { blueskyPost, serverPost, surelyServerPost } from "@library/schema";
 import { FetchError, publicFetch, readTextCapped } from "@library/schema/fetch";
-import { StageSkipped } from "../media";
-import { retryAfter, SAVE_IT_YOURSELF, TryLater } from "../what-came";
+import { StageSkipped, TryLater } from "../reasons";
+import { retryAfter, SAVE_IT_YOURSELF, troubledMessage } from "../what-came";
 import { failureOfStatus, integrationOn, recordCall } from "./gateway";
 
 /** Bluesky's public service, the host its documentation names for reads without an account. */
@@ -123,7 +123,7 @@ async function ask(
     }));
   } catch {
     await record("unreachable");
-    if (counted) throw new TryLater("Bluesky did not answer");
+    if (counted) throw new TryLater("Bluesky did not answer. It is tried again by itself.");
     return { ok: false, status: 0 };
   }
   const { status } = response;
@@ -132,8 +132,7 @@ async function ask(
   await record(status === 400 || status === 404 ? null : failureOfStatus(status));
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
-    if (passes && waits)
-      throw new TryLater(`the post's server answered ${status}`, retryAfter(response));
+    if (passes && waits) throw new TryLater(troubledMessage(address), retryAfter(response));
     return { ok: false, status };
   }
   try {

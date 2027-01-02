@@ -1,0 +1,44 @@
+{
+  "page": "https://karriere.nordwerk.example/stellen",
+  "lang": "de",
+  "kind": "jobs",
+  "recipe": {
+    "entry": "table.stellen tbody tr",
+    "link": ".stelle a",
+    "title": null,
+    "date": ".datum",
+    "summary": null
+  },
+  "entries": [
+    {
+      "url": "https://karriere.nordwerk.example/stelle/4711-elektroniker",
+      "title": "Elektroniker für Betriebstechnik (m/w/d)",
+      "published": 1797465600000
+    },
+    {
+      "url": "https://karriere.nordwerk.example/stelle/4708-projektleitung",
+      "title": "Projektleitung Anlagenbau (m/w/d)",
+      "published": 1796947200000
+    },
+    {
+      "url": "https://karriere.nordwerk.example/stelle/4702-ausbildung-mechatronik",
+      "title": "Ausbildung Mechatronik 2027",
+      "published": 1796256000000
+    },
+    {
+      "url": "https://karriere.nordwerk.example/stelle/4699-buchhaltung",
+      "title": "Sachbearbeitung Buchhaltung in Teilzeit",
+      "published": 1795478400000
+    },
+    {
+      "url": "https://karriere.nordwerk.example/stelle/4690-werkstudent-it",
+      "title": "Werkstudent IT-Support (m/w/d)",
+      "published": 1794268800000
+    },
+    {
+      "url": "https://karriere.nordwerk.example/stelle/4684-schichtleitung",
+      "title": "Schichtleitung Produktion (m/w/d)",
+      "published": 1793232000000
+    }
+  ]
+}

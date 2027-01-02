@@ -11,6 +11,7 @@ export const Route = createFileRoute("/desk/drafts/$draftId")({
       <DraftPage
         api={api}
         draftId={draftId}
+        go={(href) => void router.navigate({ href })}
         onMoved={(id) =>
           void router.navigate({
             to: "/desk/drafts/$draftId",

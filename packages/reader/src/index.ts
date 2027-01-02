@@ -1,4 +1,5 @@
 export {
+  type Heading,
   HIGHLIGHT_CLASS,
   leafAt,
   leaves,
@@ -10,8 +11,11 @@ export {
   unpaint,
 } from "./dom";
 export {
+  attachedFiles,
   enclosureKind,
+  entryText,
   fileName,
+  leadPicture,
   playable,
   shownEnclosures,
   withoutShown,
@@ -31,13 +35,14 @@ export {
   type PdfViewOptions,
 } from "./pdf-view";
 export { isLong, type LongRecording, type MediaTime } from "./played";
-export { FRAME_REFERRER, hearPlayer } from "./players";
-export { type ReaderOptions, ReaderView, type ShownHighlight } from "./reader";
 export {
-  formatTime,
-  highlightCode,
-  knownLanguage,
-  type RenderOptions,
-  renderBlocks,
-} from "./render";
+  FRAME_REFERRER,
+  frameSays,
+  hearPlayer,
+  playFrameFrom,
+  safeMediaSrc,
+  vimeoFrame,
+} from "./players";
+export { PAINTED, type ReaderOptions, ReaderView, type ShownHighlight } from "./reader";
+export { type RenderOptions, renderBlocks } from "./render";
 export * from "./text";

@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Lib/dataclasses.py": "https://github.com/python/cpython/tree/3.15/Lib/dataclasses.py",
+    "__hash__()": "https://docs.python.org/3/reference/datamodel.html#object.__hash__",
+    "weakref-able": "https://docs.python.org/3/library/weakref.html#weakref.ref",
+    "copy.deepcopy()": "https://docs.python.org/3/library/copy.html#copy.deepcopy",
+    "__init__()": "https://docs.python.org/3/reference/datamodel.html#object.__init__"
+  }
+}

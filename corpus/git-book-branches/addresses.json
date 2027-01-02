@@ -1,0 +1,16 @@
+{
+  "pictures": [
+    "https://git-scm.com/book/en/v2/images/commit-and-tree.png",
+    "https://git-scm.com/book/en/v2/images/commits-and-parents.png",
+    "https://git-scm.com/book/en/v2/images/branch-and-history.png",
+    "https://git-scm.com/book/en/v2/images/two-branches.png",
+    "https://git-scm.com/book/en/v2/images/head-to-master.png",
+    "https://git-scm.com/book/en/v2/images/head-to-testing.png",
+    "https://git-scm.com/book/en/v2/images/advance-testing.png",
+    "https://git-scm.com/book/en/v2/images/checkout-master.png",
+    "https://git-scm.com/book/en/v2/images/advance-master.png"
+  ],
+  "links": {
+    "Divergent history": "https://git-scm.com/book/en/v2/ch00/divergent_history"
+  }
+}

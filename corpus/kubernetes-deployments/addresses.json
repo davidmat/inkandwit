@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Pods": "https://kubernetes.io/docs/concepts/workloads/pods/",
+    "Watch": "https://kubernetes.io/docs/reference/using-api/api-concepts/#api-verbs",
+    "using kubectl to manage resources": "https://kubernetes.io/docs/concepts/overview/working-with-objects/object-management/",
+    "control plane": "https://kubernetes.io/docs/reference/glossary/?all=true#term-control-plane",
+    "kube-controller-manager": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-controller-manager/"
+  }
+}

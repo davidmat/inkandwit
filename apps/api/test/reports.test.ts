@@ -11,6 +11,7 @@ import { type ActivityList, type ItemReport, REPORT_DAYS, REPORT_NOTE_MAX } from
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../src/admin-audit";
 import { runJob } from "../src/jobs";
+import { TryLater } from "../src/reasons";
 import {
   endExpiredReports,
   listReports,
@@ -200,7 +201,7 @@ describe("a share ends", () => {
     expect(await stopped.json()).toEqual({ report: null });
     expect(await current(alice, item)).toBeNull();
     expect(await listed(alice)).toEqual([]);
-    const gone = { error: "This page is not shared, or no longer." };
+    const gone = { error: "This page is not shared, or no longer.", kind: "missing" };
     expect(await readReport(testEnv, admin, share.id)).toEqual(gone);
     expect(await readReportCopy(testEnv, admin, share.id)).toEqual(gone);
     // The member's words go with the share, at once: the row that waits for the sweep is empty.
@@ -263,9 +264,11 @@ describe("a share ends", () => {
     expect(await listed(alice, share.until)).toEqual([]);
     expect(await readReport(testEnv, admin, share.id, share.until)).toEqual({
       error: "This page is not shared, or no longer.",
+      kind: "missing",
     });
     expect(await readReportCopy(testEnv, admin, share.id, share.until)).toEqual({
       error: "This page is not shared, or no longer.",
+      kind: "missing",
     });
 
     // Thirty days on, before the schedule swept it: the member sees none, and can share anew.
@@ -323,9 +326,11 @@ describe("a share ends", () => {
     expect(await openReports(testEnv)).toBe(count - 1);
     expect(await readReport(testEnv, admin, share.id)).toEqual({
       error: "This page is not shared, or no longer.",
+      kind: "missing",
     });
     expect(await readReportCopy(testEnv, admin, share.id)).toEqual({
       error: "This page is not shared, or no longer.",
+      kind: "missing",
     });
     // A page in Deleted is not there to report either.
     expect((await report(alice, item)).status).toBe(404);
@@ -347,6 +352,7 @@ describe("a share ends", () => {
     expect(await rows(alice)).toEqual([]);
     expect(await readReport(testEnv, admin, share.id)).toEqual({
       error: "This page is not shared, or no longer.",
+      kind: "missing",
     });
   });
 
@@ -360,6 +366,7 @@ describe("a share ends", () => {
     expect(await listed(alice)).toEqual([]);
     expect(await readReport(testEnv, adminActor(), share.id)).toEqual({
       error: "This page is not shared, or no longer.",
+      kind: "missing",
     });
     // The account is kept after all: the share is as it was.
     await env.DB.prepare("UPDATE users SET paused_at = NULL, removal_at = NULL WHERE id = ?")
@@ -441,7 +448,7 @@ describe("what the admin reads of a shared page", () => {
       {
         ...noFetch,
         fetchPage: async () => {
-          throw new Error("the site answered 503");
+          throw new TryLater("The site answered 503.");
         },
       },
       10,
@@ -466,6 +473,7 @@ describe("what the admin reads of a shared page", () => {
     // No copy was kept, and nothing is recorded as handed out.
     expect(await readReportCopy(testEnv, admin, share.id)).toEqual({
       error: "No copy of this page was kept.",
+      kind: "missing",
     });
     expect((await audit(admin)).map((record) => record.action)).toEqual(["report.read"]);
   });
@@ -488,6 +496,7 @@ describe("what the admin reads of a shared page", () => {
       .run();
     expect(await readReportCopy(testEnv, admin, share.id)).toEqual({
       error: "The saved copy is too large to hand out here.",
+      kind: "refused",
     });
     expect((await audit(admin)).map((record) => record.action)).toEqual(["report.read"]);
   });
@@ -563,7 +572,7 @@ describe("a share of a page in a member's own store", () => {
     ];
     await moveToStore(cy.id);
     const admin = adminActor();
-    const gone = { error: "This page is not shared, or no longer." };
+    const gone = { error: "This page is not shared, or no longer.", kind: "missing" };
     const first = (await shared(await report(cy, stopped))) as ItemReport;
     const second = (await shared(await report(cy, undone))) as ItemReport;
     const third = (await shared(await report(cy, ranOut))) as ItemReport;
@@ -602,7 +611,7 @@ describe("a share of a page in a member's own store", () => {
     const first = (await shared(await report(cy, kept))) as ItemReport;
     const second = (await shared(await report(cy, deleted))) as ItemReport;
     const admin = adminActor();
-    const gone = { error: "This page is not shared, or no longer." };
+    const gone = { error: "This page is not shared, or no longer.", kind: "missing" };
 
     await call(`/items/${deleted}`, { method: "DELETE", cookie: cy.cookie });
     expect(await readReport(testEnv, admin, second.id)).toEqual(gone);

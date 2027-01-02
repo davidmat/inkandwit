@@ -83,6 +83,39 @@ async function settle(at: number): Promise<void> {
   while ((await rollUp(env.DB, at)).days > 0) {}
 }
 
+describe("the period before", () => {
+  it("is added up only when every day of it was counted whole", async () => {
+    const first = Date.UTC(1999, 2, 10);
+    const day = (n: number) => first + n * DAY;
+    const figure = (n: number, metric: string, value: number) =>
+      env.DB.prepare("INSERT INTO stat_days (day, metric, value) VALUES (?, ?, ?)").bind(
+        day(n),
+        metric,
+        value,
+      );
+    const roll = (n: number, closed: number) =>
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO stat_rolls (day, closed, rolled_at) VALUES (?, ?, ?)",
+      ).bind(day(n), closed, day(n) + DAY);
+    await env.DB.batch([
+      // The day before the two that are compared with, and the two shown.
+      figure(-1, "items.saved", 100),
+      figure(0, "items.saved", 3),
+      figure(1, "items.saved", 4),
+      figure(2, "items.saved", 50),
+      figure(0, "members", 5),
+      figure(1, "members", 6),
+      figure(2, "members", 9),
+      roll(0, 1),
+      roll(1, 0),
+    ]);
+    const earlier = async () => (await statistics(env.DB, 2, day(3) + HOUR)).before;
+    expect(await earlier()).toBeNull();
+    await roll(1, 1).run();
+    expect(await earlier()).toEqual({ sums: { "items.saved": 7, members: 11 }, members: 6 });
+  });
+});
+
 describe("the daily roll-up", () => {
   it("counts what happened in a day over every account, and names nobody", async () => {
     const day = Date.UTC(2001, 4, 20);
@@ -106,12 +139,12 @@ describe("the daily roll-up", () => {
          VALUES (?, ?, 'compile', 'done', ?, ?, 5), (?, ?, 'chat', 'failed', ?, ?, 2)`,
       ).bind(newId(), ann.id, noon - 60_000, noon, newId(), bob.id, noon - 30_000, noon),
       env.DB.prepare(
-        `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at)
-         VALUES (?1, ?6, 'summarise', 'essential', 900, 100, 1500, ?8),
-                (?2, ?7, 'summarise', 'essential', 800, 90, 2500, ?8),
-                (?3, ?7, 'x', 'essential', 7, 0, 35000, ?8),
-                (?4, ?6, 'transcribe', 'essential', 754, 0, 2000, ?8),
-                (?5, ?6, 'save', 'essential', 1, 0, 0, ?8)`,
+        `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at, model, duration_ms, fallback)
+         VALUES (?1, ?6, 'summarise', 'essential', 900, 100, 1500, ?8, 'first', 1200, 0),
+                (?2, ?7, 'summarise', 'essential', 800, 90, 2500, ?8, 'second', 3000, 1),
+                (?3, ?7, 'x', 'essential', 7, 0, 35000, ?8, NULL, NULL, 0),
+                (?4, ?6, 'transcribe', 'essential', 754, 0, 2000, ?8, NULL, NULL, 0),
+                (?5, ?6, 'save', 'essential', 1, 0, 0, ?8, NULL, NULL, 0)`,
       ).bind(newId(), newId(), newId(), newId(), newId(), ann.id, bob.id, noon),
       env.DB.prepare(
         `INSERT INTO job_runs (id, job, trigger, status, queued_at, started_at, finished_at)
@@ -176,6 +209,11 @@ describe("the daily roll-up", () => {
       "runs.all.calls": 7,
       "calls.summarise": 2,
       "spend.summarise": 4000,
+      // How long the two took together, and that the fallback wrote one (decision 1803). A row
+      // with no time, as one booked before it was kept, is in no mean.
+      "timed.summarise": 2,
+      "ms.summarise": 4200,
+      "fallback.summarise": 1,
       "calls.x": 1,
       "spend.x": 35_000,
       "x.posts": 7,

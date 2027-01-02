@@ -22,7 +22,7 @@
 import { integrationOn } from "./gateway";
 import { replacedCopy, type XApi, XPostUnavailable, xCapture } from "./x-api";
 import { xUpkeep } from "./x-booking";
-import { captureAgain, itemsOfPosts } from "./x-refresh";
+import { captureAgain, itemsOfPosts, type Libraries } from "./x-refresh";
 
 /** Most reads of X in one run, as for Articles read again (`x-refresh.ts`). */
 const READS_A_RUN = 3;
@@ -111,7 +111,7 @@ type Brought =
  * read now is tried on the next run.
  */
 export async function rereadEditedPosts(
-  env: Pick<Env, "DB" | "INGEST" | "WORKLOADS">,
+  env: Libraries & Pick<Env, "INGEST" | "WORKLOADS">,
   api: XApi,
   now = Date.now(),
 ): Promise<Record<string, number>> {
@@ -167,7 +167,7 @@ export async function rereadEditedPosts(
           edited++;
           // Every post of the thread, under the ids it had before and has now: a member may have
           // saved any of them. An item of a post that is gone from the thread keeps what it has.
-          recaptured += await captureAgain(env, await itemsOfPosts(env.DB, copy));
+          recaptured += await captureAgain(env, await itemsOfPosts(env, copy));
         }
       }
       brought.add(result);

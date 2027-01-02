@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:47:42Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Defer, Panic, and Recover",
+    "author": "Andrew Gerrand",
+    "published": "2010-08-04",
+    "language": "en"
+  }
 }

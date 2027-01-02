@@ -300,6 +300,58 @@ describe("the connector's address", () => {
   });
 });
 
+describe("the connected assistants (decision 1493)", () => {
+  const at = Date.UTC(2026, 11, 20, 12);
+  const claude = { id: "one", name: "Claude", connectedAt: at, lastUsedAt: at + 86_400_000 };
+  const other = { id: "two", name: "<b>Other</b>", connectedAt: at, lastUsedAt: null };
+
+  it("are listed by name with their days, and disconnected one at a time", async () => {
+    const disconnectAssistant = vi.fn(async () => ({ connections: [other] }));
+    render(
+      <ConnectionsSection
+        api={api({
+          assistantConnections: vi.fn(async () => ({ connections: [claude, other] })),
+          disconnectAssistant,
+        })}
+      />,
+    );
+    const list = await screen.findByRole("list", { name: "Connected assistants" });
+    expect(list.textContent).toContain("last used on");
+    // A name is the assistant's own words: shown as text.
+    expect(list.textContent).toContain("<b>Other</b>");
+    expect(list.textContent).toContain("not used since");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Disconnect Claude, connected on/ }));
+    });
+    expect(disconnectAssistant).toHaveBeenCalledWith("one");
+    expect(list.querySelectorAll("li")).toHaveLength(1);
+    expect(screen.getByRole("status").textContent).toContain("Claude is disconnected");
+  });
+
+  it("reads the list again when a disconnect fails, and says why", async () => {
+    const assistantConnections = vi
+      .fn()
+      .mockResolvedValueOnce({ connections: [claude] })
+      .mockResolvedValue({ connections: [] });
+    render(
+      <ConnectionsSection
+        api={api({
+          assistantConnections,
+          disconnectAssistant: vi.fn(async () => {
+            throw new Error("That is not here any more.");
+          }),
+        })}
+      />,
+    );
+    const button = await screen.findByRole("button", { name: /^Disconnect Claude/ });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(screen.getByRole("alert").textContent).toBe("That is not here any more.");
+    expect(screen.getByText("No assistant is connected to your account.")).toBeTruthy();
+  });
+});
+
 describe("the connected extensions (#240)", () => {
   it("are listed with the day each was connected, and disconnected one at a time", async () => {
     const DAY = 86_400_000;

@@ -1,0 +1,18 @@
+{
+  "pictures": [
+    "https://raw.githubusercontent.com/junegunn/i/master/fzf-color.png",
+    "https://camo.githubusercontent.com/ad11e94f947dce4c366081f4cb0eb41fce6ae49a1a7e2347bc63adf81ee412db/68747470733a2f2f6a756e6567756e6e2e6769746875622e696f2f667a662f696d616765732f667a662d6d7567732e6a7067",
+    "https://camo.githubusercontent.com/2a62f1368cf1884ccaef37579c173f1e8afec794d1bc547aef870aae77d5f530/68747470733a2f2f63646e2e73686f706966792e636f6d2f732f66696c65732f312f303130312f383735322f66696c65732f636f6d6d6974676f6f64732d62616467652d737461636b65642d6e6176792e737667",
+    "https://raw.githubusercontent.com/junegunn/i/master/fzf-preview.png",
+    "https://camo.githubusercontent.com/dfd136a4c88d12d852594e78ffba86f0f29466af14d4c82518f29d9d77286612/68747470733a2f2f7265706f6c6f67792e6f72672f62616467652f766572746963616c2d616c6c7265706f732f667a662e7376673f636f6c756d6e733d33",
+    "https://raw.githubusercontent.com/junegunn/i/master/fzf-4-borders.png",
+    "https://camo.githubusercontent.com/6f01d20c70809f2b28284c91b005b50af9e8c543d16621b36a73d5e1a6cb1f7d/68747470733a2f2f692e696d6775722e636f6d2f767447386f6c452e706e67"
+  ],
+  "links": {
+    "junegunn.github.io/fzf/": "https://junegunn.github.io/fzf/",
+    "MSYS2": "https://packages.msys2.org/base/mingw-w64-fzf",
+    "BUILD.md": "https://github.com/junegunn/fzf/blob/master/BUILD.md",
+    "shell/completion-examples.nu": "https://github.com/junegunn/fzf/blob/master/shell/completion-examples.nu",
+    "Sixel": "https://en.wikipedia.org/wiki/Sixel"
+  }
+}

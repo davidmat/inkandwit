@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "abs()": "https://docs.python.org/3/builtins/functions.html#abs",
+    "nonlocal": "https://docs.python.org/3/reference/simple_stmts.html#nonlocal",
+    "__init__()": "https://docs.python.org/3/reference/datamodel.html#object.__init__",
+    "The Python 2.3 Method Resolution Order": "https://docs.python.org/3/howto/mro.html#python-2-3-mro",
+    "m.__func__": "https://docs.python.org/3/reference/datamodel.html#method.__func__"
+  }
+}

@@ -9,6 +9,7 @@ describe("app icons", () => {
   it("are drawn from the current mark (run `pnpm --filter @library/scripts icons`)", async () => {
     expect(await read("apps/web/public/favicon.svg")).toBe(FAVICON);
     expect(await read("apps/site/public/favicon.svg")).toBe(FAVICON);
+    expect(await read("docs/public/favicon.svg")).toBe(FAVICON);
     expect(await read("apps/web/src/mark-path.ts")).toBe(MARK_MODULE);
     // The landing page has no script, so its stamp carries the outline itself.
     expect(await read("apps/site/index.html")).toContain(`d="${MARK}"`);

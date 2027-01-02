@@ -11,6 +11,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { Plugin } from "vite";
+import { PDF_FILES } from "./pdf-plugin";
 
 export const SW_PATH = "/sw.js";
 
@@ -23,13 +24,14 @@ export const LARGE = 500 * 1024;
 
 /**
  * Whether a build file is kept ahead of use. Not kept: large files; KaTeX's `.woff` and `.ttf`
- * fonts, which no browser that runs the app asks for, since each has a `.woff2`; the manifest's
+ * fonts, which no browser that runs the app asks for, since each has a `.woff2`; what PDF.js asks
+ * for by name (`pdf-plugin.ts`), kept with the first PDF that needs it; the manifest's
  * screenshots, which only an install dialog shows; and the files Cloudflare's deploy reads.
  */
 export function keptAhead(path: string, size: number, essential = false): boolean {
   if (size > LARGE && !essential) return false;
   if (/\.(woff|ttf)$/.test(path)) return false;
-  if (path.startsWith("/screenshots/")) return false;
+  if (path.startsWith("/screenshots/") || path.startsWith(`/${PDF_FILES}/`)) return false;
   if (path === SW_PATH || path.endsWith(".map") || path === "/wrangler.json") return false;
   if (path.startsWith("/.") || path === "/_headers") return false;
   return true;

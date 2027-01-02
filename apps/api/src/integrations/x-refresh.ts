@@ -11,11 +11,18 @@
  * as it was and tried again a week later; once it is replaced it is not picked again.
  */
 import type { Item } from "@library/schema";
-import { xPost } from "@library/schema/urls";
 import { Library } from "../library";
 import type { PipelineMessage } from "../pipeline";
+import { libraryOf } from "../store/remote";
 import { integrationOn } from "./gateway";
-import { ARTICLE_LAYOUT, replacedCopy, type XApi, XPostUnavailable, xCapture } from "./x-api";
+import {
+  ARTICLE_LAYOUT,
+  postOf,
+  replacedCopy,
+  type XApi,
+  XPostUnavailable,
+  xCapture,
+} from "./x-api";
 import { xUpkeep } from "./x-booking";
 
 /**
@@ -36,7 +43,54 @@ const SHORT_WAIT_MS = 7 * 86_400_000;
  */
 const READS_A_RUN = 3;
 
-type Held = Pick<Item, "id" | "url" | "status" | "error" | "enrichment"> & { user_id: string };
+/** An item made from a post, and the database its member's library is in. */
+export type Held = Pick<Item, "id" | "url" | "status" | "error" | "enrichment"> & {
+  user_id: string;
+  library: D1Database;
+};
+
+/** What reaches every library: the database, and the stores of the members who have their own. */
+export type Libraries = Pick<Env, "DB" | "MEMBER_STORE" | "ENVIRONMENT">;
+
+/** How many libraries in a store of their own are asked side by side. */
+const STORES_AT_ONCE = 6;
+
+/**
+ * Asks every library the same: those in the database together, in one call, and each one in its
+ * member's own store there (decision 1909). A store that cannot be asked fails the whole, so that
+ * a part of a post's items is not taken for all of them, unless the caller takes the accounts of
+ * such stores (`unreached`) and sees to them later.
+ */
+export async function everyLibrary<T extends object>(
+  env: Libraries,
+  ask: (library: D1Database) => Promise<T[]>,
+  unreached?: string[],
+): Promise<(T & { library: D1Database })[]> {
+  const of = async (library: D1Database) =>
+    (await ask(library)).map((row) => ({ ...row, library }));
+  const ofStore = async (id: string) => {
+    try {
+      return await of(libraryOf(env, id, "own"));
+    } catch (error) {
+      if (!unreached) throw error;
+      unreached.push(id);
+      console.error("A member's store could not be asked for its posts from X", error);
+      return [];
+    }
+  };
+  const found = await of(env.DB);
+  // Asked for after the database was read: a library that moves meanwhile is then in one of the two.
+  const { results: stores } = await env.DB.prepare("SELECT id FROM users WHERE store = 'own'").all<{
+    id: string;
+  }>();
+  for (let from = 0; from < stores.length; from += STORES_AT_ONCE)
+    found.push(
+      ...(
+        await Promise.all(stores.slice(from, from + STORES_AT_ONCE).map(({ id }) => ofStore(id)))
+      ).flat(),
+    );
+  return found;
+}
 
 /** Posts asked about in one statement: D1 binds at most a hundred values. */
 const POSTS_A_STATEMENT = 50;
@@ -44,76 +98,79 @@ const POSTS_A_STATEMENT = 50;
 /**
  * The items made from a link to one of these posts whose page the server read, each with the
  * post it is for. An item saved from the browser holds the post as its owner saw it, which is
- * fuller than the API's (decision 466), and is left as it is. Read across every account on
+ * fuller than the API's (decision 466), and is left as it is. Read across every library on
  * purpose: one capture serves them all. The statement names the posts, so it gives back their
  * items only, however many items of X the accounts hold together; a caller with many posts asks
  * for all of them at once, since each statement reads the table of items through.
  */
 export async function itemsOfPosts(
-  db: D1Database,
+  env: Libraries,
   postIds: string[],
 ): Promise<(Held & { post: string })[]> {
   const wanted = [...new Set(postIds)];
-  const found: (Held & { post: string })[] = [];
-  for (let from = 0; from < wanted.length; from += POSTS_A_STATEMENT) {
-    const ids = wanted.slice(from, from + POSTS_A_STATEMENT);
-    const asked = new Set(ids);
-    const items = await db
-      .prepare(
-        `SELECT i.id, i.user_id, i.url, i.status, i.error, i.enrichment FROM items i
-         WHERE i.deleted_at IS NULL AND i.status = 'ready'
-           AND (${ids.map(() => "i.url LIKE ?").join(" OR ")})
-           AND (SELECT s.capture_method FROM snapshots s
-                WHERE s.user_id = i.user_id AND s.item_id = i.id AND s.deleted_at IS NULL
-                ORDER BY s.created_at DESC LIMIT 1) = 'server'`,
-      )
-      .bind(...ids.map((id) => `%/status/${id}%`))
-      .all<Held>();
-    for (const item of items.results) {
-      // The pattern also takes a longer id that begins with this one: the address decides.
-      let post: string | null = null;
-      try {
-        post = xPost(new URL(item.url))?.id ?? null;
-      } catch {
-        // Not an address: not a post's item.
-      }
-      if (post !== null && asked.has(post)) found.push({ ...item, post });
+  if (!wanted.length) return [];
+  const asked = new Set(wanted);
+  const items = await everyLibrary(env, async (library) => {
+    const rows: Omit<Held, "library">[] = [];
+    for (let from = 0; from < wanted.length; from += POSTS_A_STATEMENT) {
+      const ids = wanted.slice(from, from + POSTS_A_STATEMENT);
+      const { results } = await library
+        .prepare(
+          `SELECT i.id, i.user_id, i.url, i.status, i.error, i.enrichment FROM items i
+           WHERE i.deleted_at IS NULL AND i.status = 'ready'
+             AND (${ids.map(() => "i.url LIKE ?").join(" OR ")})
+             AND (SELECT s.capture_method FROM snapshots s
+                  WHERE s.user_id = i.user_id AND s.item_id = i.id AND s.deleted_at IS NULL
+                  ORDER BY s.created_at DESC LIMIT 1) = 'server'`,
+        )
+        .bind(...ids.map((id) => `%/status/${id}%`))
+        .all<Omit<Held, "library">>();
+      rows.push(...results);
     }
+    return rows;
+  });
+  const found = new Map<string, Held & { post: string }>();
+  for (const item of items) {
+    // The pattern also takes a longer id that begins with this one: the address decides.
+    const post = postOf(item.url);
+    if (post !== null && asked.has(post)) found.set(item.id, { ...item, post });
   }
-  return found;
+  return [...found.values()];
 }
 
 /**
- * Captures items again from the capture that is kept now, without another read of X. An item
- * that cannot be queued keeps what it had. Returns how many were queued. For a paused account
- * the stage waits, as every stage does: the pipeline runs nothing for it, and the sweep for
+ * Captures an item again from the copy that is kept now, without another read of X. False when it
+ * could not be queued: it then keeps what it had.
+ */
+export async function captureOneAgain(env: Pick<Env, "INGEST">, item: Held): Promise<boolean> {
+  const library = new Library(item.library, item.user_id);
+  if (!(await library.restartCapture(item.id))) return false;
+  try {
+    await env.INGEST.send({
+      stage: "snapshot",
+      userId: item.user_id,
+      itemId: item.id,
+    } satisfies PipelineMessage);
+    return true;
+  } catch {
+    await library.abandonRestart(item);
+    return false;
+  }
+}
+
+/**
+ * Captures items again. Returns how many were queued; the next run tries the others. For a paused
+ * account the stage waits, as every stage does: the pipeline runs nothing for it, and the sweep for
  * stalled stages queues it again after a resume.
  */
-export async function captureAgain(
-  env: Pick<Env, "DB" | "INGEST">,
-  items: Held[],
-): Promise<number> {
+export async function captureAgain(env: Pick<Env, "INGEST">, items: Held[]): Promise<number> {
   let queued = 0;
-  for (const item of items) {
-    const library = new Library(env.DB, item.user_id);
-    if (!(await library.restartCapture(item.id))) continue;
-    try {
-      await env.INGEST.send({
-        stage: "snapshot",
-        userId: item.user_id,
-        itemId: item.id,
-      } satisfies PipelineMessage);
-      queued++;
-    } catch {
-      // It keeps what it had; the next run tries again.
-      await library.abandonRestart(item);
-    }
-  }
+  for (const item of items) if (await captureOneAgain(env, item)) queued++;
   return queued;
 }
 
 export async function refreshOldXArticles(
-  env: Pick<Env, "DB" | "INGEST" | "WORKLOADS">,
+  env: Libraries & Pick<Env, "INGEST" | "WORKLOADS">,
   api: XApi,
   now = Date.now(),
 ): Promise<Record<string, number>> {
@@ -140,7 +197,7 @@ export async function refreshOldXArticles(
   );
   // Asked once for the run's Articles together, not once an Article.
   const holding = new Map<string, (Held & { post: string })[]>();
-  for (const item of await itemsOfPosts(env.DB, [...threads.values()].flat()))
+  for (const item of await itemsOfPosts(env, [...threads.values()].flat()))
     holding.set(item.post, [...(holding.get(item.post) ?? []), item]);
   let refreshed = 0;
   let unchanged = 0;

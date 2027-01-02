@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Pipe JSON": "https://sqlite-utils.datasette.io/en/stable/cli.html#inserting-json-data",
+    "Configure SQLite full-text search": "https://sqlite-utils.datasette.io/en/stable/cli.html#configuring-full-text-search",
+    "Manage database migrations": "https://sqlite-utils.datasette.io/en/stable/migrations.html",
+    "entries tagged sqlite-utils": "https://simonwillison.net/tags/sqlite-utils/",
+    "full library documentation": "https://sqlite-utils.datasette.io/en/stable/python-api.html"
+  }
+}

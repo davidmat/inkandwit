@@ -171,6 +171,29 @@ describe("the activity log's filters", () => {
   });
 });
 
+describe("a change in the log leads to what it changed (#926)", () => {
+  it("opens an item, a page or a draft that is still there, and is plain text otherwise", async () => {
+    const activities = [
+      activity({ id: "1", summary: "An item", there: true }),
+      activity({ id: "2", summary: "A page", targetType: "page", targetId: "p1", there: true }),
+      activity({ id: "3", summary: "A draft", targetType: "draft", targetId: "d1", there: true }),
+      activity({ id: "4", summary: "One gone", there: false }),
+      activity({ id: "5", summary: "A source", targetType: "source", targetId: "s1" }),
+    ];
+    const api: Api = { ...emptyApi(), activity: vi.fn(async () => ({ activities, next: null })) };
+    render(<ActivityPage api={api} />);
+    expect((await screen.findByRole("link", { name: "An item" })).getAttribute("href")).toBe(
+      "/items/i1",
+    );
+    const href = (name: string) => screen.queryByRole("link", { name })?.getAttribute("href");
+    expect(href("A page")).toBe("/encyclopedia/p1");
+    expect(href("A draft")).toBe("/desk/drafts/d1");
+    expect(href("One gone")).toBeUndefined();
+    expect(href("A source")).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Undo: An item" })).toBeTruthy();
+  });
+});
+
 describe("the activity log by day", () => {
   it("gives a day a label, a change its time, and folds a day's revisions of one page (#369)", async () => {
     // A year that is over, so that the label names it whenever the test runs.

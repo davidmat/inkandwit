@@ -17,7 +17,8 @@ export function erased(entity: SyncedEntity, table: string, ids: string, at: str
     `DELETE FROM changes WHERE user_id = ?1 AND entity = '${entity}' AND entity_id IN (${ids})`,
     `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
        SELECT ?1, '${entity}', gone.id, 'delete', '{}', ${at} FROM (${ids}) gone WHERE true`,
-    `DELETE FROM ${table} WHERE user_id = ?1 AND id IN (${ids})`,
+    // `+`: by these ids, and not by an index of all the member has (#831).
+    `DELETE FROM ${table} WHERE +user_id = ?1 AND id IN (${ids})`,
   ];
 }
 
@@ -27,7 +28,7 @@ export function erased(entity: SyncedEntity, table: string, ids: string, at: str
  * before the things themselves go.
  */
 export function wordsAbout(things: string, at: string): string[] {
-  const lines = `SELECT a.id FROM activities a WHERE a.user_id = ?1 AND a.target_id IN (${things})`;
+  const lines = `SELECT a.id FROM activities a INDEXED BY activities_target WHERE a.user_id = ?1 AND a.target_id IN (${things})`;
   const cards = `SELECT c.id FROM cards c WHERE c.user_id = ?1 AND (
       c.subject_id IN (${things})
       OR EXISTS (SELECT 1 FROM json_each(c.refs) r WHERE json_extract(r.value, '$.id') IN (${things}))

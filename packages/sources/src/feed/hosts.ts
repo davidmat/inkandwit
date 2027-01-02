@@ -11,6 +11,8 @@ export interface HostFeeds {
    * (`/feed`, `/rss.xml`) is of no use.
    */
   known: boolean;
+  /** Why the site gives no feed, when it never does. */
+  closed?: string;
 }
 
 const YOUTUBE_FEED = "https://www.youtube.com/feeds/videos.xml";
@@ -52,6 +54,15 @@ export function hostFeeds(url: URL): HostFeeds {
         : [];
     return { feeds, known: true };
   }
+
+  // A show there is heard there alone: nothing on its page leads to its feed, where it has one.
+  if (host === "open.spotify.com" || host === "podcasters.spotify.com")
+    return {
+      feeds: [],
+      known: true,
+      closed:
+        "Spotify names no feed for what it plays. Try the show's own site, or its address on Apple Podcasts.",
+    };
 
   if (host === "bsky.app") {
     const feeds = first === "profile" && second ? [`https://bsky.app/profile/${second}/rss`] : [];

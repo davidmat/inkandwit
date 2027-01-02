@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { type Block, Block as BlockSchema, type Inline } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { codeText, htmlToBlocks, isPixel, pictureAddress } from "../src/blocks";
@@ -118,6 +119,14 @@ describe("code", () => {
   it("keeps SyntaxHighlighter's spaces and line breaks", () => {
     const html = `<div><div class="syntaxhighlighter python"><table><tbody><tr><td class="gutter"><div class="line">1</div><div class="line">2</div></td><td class="code"><div class="container"><div class="line"><code class="keyword">def</code> <code class="plain">f():</code></div><div class="line"><code>    </code><code class="keyword">return</code> <code>1</code></div></div></td></tr></tbody></table></div></div>`;
     expect(of(feed(html), "code")[0]?.text).toBe("def f():\n    return 1");
+  });
+
+  it("reads an example that a script would make an editor, without its buttons", async () => {
+    const html = `<div class="sandpack"><div><a href="https://codesandbox.io/api/v1/sandboxes/define?x=1"><span>Fork</span></a></div><div class="sp-code-editor"><div class="sp-pristine sp-javascript sp-cm" role="textbox"><pre class="sp-pre-placeholder"><span>const</span> a = 1;</pre></div></div></div>`;
+    for (const blocks of await both(html)) {
+      expect(of(blocks, "code")).toEqual([{ type: "code", language: "js", text: "const a = 1;" }]);
+      expect(JSON.stringify(blocks)).not.toContain("Fork");
+    }
   });
 
   it("reads lines that are elements, and the language from its other places", () => {
@@ -253,6 +262,20 @@ describe("places in the text", () => {
       expect(all.filter((run) => run.to && run.href)).toEqual([]);
       const wanted = new Set(all.map((run) => run.to));
       expect(all.filter((run) => run.id && !wanted.has(run.id))).toEqual([]);
+    }
+  });
+
+  it("leads from each of a real page's five notes back to its number (#1102)", async () => {
+    const dir = new URL("../../../corpus/danluu-bug-blindness/", import.meta.url);
+    const html = readFileSync(new URL("source.html", dir), "utf8");
+    const { url } = JSON.parse(readFileSync(new URL("meta.json", dir), "utf8"));
+    const all = runs((await extract({ html, url })).blocks);
+    const back = all.filter((run) => run.text.includes("↩"));
+    expect(back).toHaveLength(5);
+    for (const run of back) {
+      const number = all.find((other) => run.to && other.id === run.to);
+      expect(number?.text).toMatch(/\d|\*/);
+      expect(all.some((other) => number?.to && other.id === number.to)).toBe(true);
     }
   });
 
