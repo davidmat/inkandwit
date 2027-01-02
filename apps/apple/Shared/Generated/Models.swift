@@ -223,6 +223,13 @@ nonisolated struct CardRef: Codable, Hashable, Sendable, Identifiable {
     var type: String
     var id: String
     var label: String?
+    var quote: String?
+    var from: CardRefFrom?
+}
+
+nonisolated struct CardRefFrom: Codable, Hashable, Sendable {
+    var itemId: String
+    var title: String
 }
 
 nonisolated struct CardState: RawRepresentable, Codable, Hashable, Sendable {

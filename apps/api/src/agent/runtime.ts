@@ -23,7 +23,7 @@ export type AgentTask =
   /** Answer a Chat message: `answerId` is the Librarian's answer waiting to be written. */
   | { kind: "chat"; answerId: string }
   /** The Publicist looks for pitches, as many as recent reading earns (decision 51). */
-  | { kind: "pitches" }
+  | { kind: "pitches"; always?: boolean }
   /** The Librarian checks a new pitch's claims before it is shown (decision 45). */
   | { kind: "grounding"; pitchId: string }
   /** Take new material into the Encyclopedia, once activity has settled (decision 214). */

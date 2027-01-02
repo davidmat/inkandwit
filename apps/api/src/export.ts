@@ -120,7 +120,7 @@ export const EXPORT: Record<MemberTable, Rule> = {
 
 /** The account's own row, which has no `user_id`: these columns of it. */
 const ACCOUNT_COLUMNS =
-  "id, name, email, email_verified_at, admin, created_at, updated_at, seen_at, paused_at, removal_at, librarian_review_at, publicist_pitch_at, encyclopedia_activity_at, encyclopedia_upkeep_at";
+  "id, name, email, email_verified_at, admin, created_at, updated_at, seen_at, paused_at, removal_at, librarian_review_at, librarian_feeds_at, publicist_pitch_at, encyclopedia_activity_at, encyclopedia_upkeep_at";
 
 /** Columns that hold JSON as text, written as the JSON they hold. */
 const JSON_COLUMNS = new Set([

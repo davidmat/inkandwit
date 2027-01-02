@@ -230,6 +230,13 @@ function prepareSubscription(
   }
 }
 
+/** The address a form's values are subscribed to under, or null when they make no source. */
+export function sourceAddress(kind: string, values: Record<string, string>): string | null {
+  const connector = connectorFor(kind);
+  const prepared = connector ? prepareSubscription(connector, values) : { error: "" };
+  return "error" in prepared ? null : prepared.address;
+}
+
 /** The most words of a search in Feeds that are looked at. */
 const MAX_WORDS = 8;
 

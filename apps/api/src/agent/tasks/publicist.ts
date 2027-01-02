@@ -24,12 +24,21 @@ import type { RunReceipt } from "../runtime";
 const MATERIAL_PER_RUN = 40;
 const DAY = 24 * 3600_000;
 
+/** When the Publicist last looked for pitches: the next look needs material newer than this. */
+const PITCHES_AT = "pitches:at";
+
 /**
  * The Publicist looks for pitches (decision 51): as many as the last week's reading and
  * highlighting earns, from publishable material only. A quiet week earns none, and no model is
- * asked. The next look is a day later.
+ * asked. The next look is a day later, and only once there is a highlight or a note newer than the
+ * last one: fewer pitches than the week earned was its judgement of the same material (decision
+ * 1826). `always` is an admin's "Run now".
  */
-export async function pitches(host: TaskHost, operationId: string): Promise<RunReceipt> {
+export async function pitches(
+  host: TaskHost,
+  operationId: string,
+  always = false,
+): Promise<RunReceipt> {
   const env = host.env();
   const userId = host.userId();
   const at = now();
@@ -49,6 +58,9 @@ export async function pitches(host: TaskHost, operationId: string): Promise<RunR
     return { runId: "", status: "skipped", reason: "fair use: pitches wait" };
   if (quota.remaining === 0)
     return { runId: "", status: "skipped", reason: "this week's pitches are written" };
+  const looked = host.kv.get<number>(PITCHES_AT) ?? 0;
+  if (!always && !(await newToPublishSince(env.DB, userId, looked)))
+    return { runId: "", status: "skipped", reason: "nothing new since the last look" };
   const since = at - MATERIAL_WINDOW_MS;
   const [highlights, notes] = await Promise.all([
     env.DB.prepare(
@@ -90,13 +102,31 @@ export async function pitches(host: TaskHost, operationId: string): Promise<RunR
         `- [note:${n.id}] the owner's note on “${n.title}” [item:${n.item_id}]: "${n.body.slice(0, 600)}"`,
     ),
   ].join("\n");
-  return host.submit(
+  const receipt = await host.submit(
     "pitches",
     operationId,
     `The owner's recent highlights and notes:\n${material}\n\nThis week's reading earns ${quota.remaining} more pitch${
       quota.remaining === 1 ? "" : "es"
     } at most. Look for pieces the owner could write: a point their highlights support, a disagreement between sources, a pattern across what they read, an opinion their notes already hold. Read items or search the library when it helps. Call propose_pitch for each pitch worth writing, up to that number, and fewer if the material does not support more. Use only the formats Membership allows, and skip topics already published or pitched.`,
   );
+  // Only a run that was handed to the model has looked.
+  if (receipt.status === "submitted") host.kv.put(PITCHES_AT, at);
+  return receipt;
+}
+
+/** Whether the owner made a highlight or a note after `since` on something they may publish on. */
+async function newToPublishSince(db: D1Database, userId: string, since: number): Promise<boolean> {
+  const may = `${publishableItemSql("i")} AND i.deleted_at IS NULL AND i.do_not_process = 0`;
+  const row = await db
+    .prepare(
+      `SELECT EXISTS (SELECT 1 FROM highlights h JOIN items i ON i.id = h.item_id
+           WHERE h.user_id = ?1 AND h.deleted_at IS NULL AND h.created_at > ?2 AND ${may})
+         OR EXISTS (SELECT 1 FROM notes n JOIN items i ON i.id = n.item_id
+           WHERE n.user_id = ?1 AND n.deleted_at IS NULL AND n.created_at > ?2 AND ${may}) AS found`,
+    )
+    .bind(userId, since)
+    .first<{ found: number }>();
+  return row?.found === 1;
 }
 
 /**
@@ -142,7 +172,7 @@ export async function ground(
   return host.submit(
     "grounding",
     operationId,
-    `Check this pitch before the owner sees it.\n\nAngle: ${pitch.angle}\nWhy now: ${pitch.whyNow}\n\n${claims}\n\nRead any cited item with read_item, then call record_grounding with a verdict for each of the ${pitch.claims.length} claims.`,
+    `Check this pitch before the owner sees it.\n\nAngle: ${pitch.angle}\nWhy now: ${pitch.whyNow}\n\n${claims}\n\nRead any cited item with read_item (a long one goes on: ask for the next part with offset), then call record_grounding with a verdict for each of the ${pitch.claims.length} claims.`,
     { pitchId },
   );
 }
@@ -175,7 +205,7 @@ export async function draft(
       )
       .join(
         "\n",
-      )}\n\nMaterial:\n${sources}\n\nWrite the draft in that format. Put a citation mark such as [highlight:<id>] or [item:<id>] right after every factual claim, citing only the material above. Keep what sources say apart from what the owner thinks: the owner's views come from their notes, cited as [note:<id>]; where their view is missing, leave a line starting "Your take:" for them to fill in. Then save it with write_draft.`,
+      )}\n\nMaterial:\n${sources}\n\nWrite the draft in that format. Put a citation mark such as [highlight:<id>] or [item:<id>] right after every factual claim, citing only the material above. Quotation marks are for words that stand in the source you cite beside them, exactly as they stand there. Keep what sources say apart from what the owner thinks: the owner's views come from their notes, cited as [note:<id>]; where their view is missing, leave a line starting "Your take:" for them to fill in. Then save it with write_draft.`,
     { pitchId },
   );
   const run = host.sessionOf(runId);

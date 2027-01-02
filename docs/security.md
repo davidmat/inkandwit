@@ -121,7 +121,7 @@ Every tool, and the most it can do. `agent-tools.test.ts` fails when an agent ha
 | Reads the member's library | `search_library`, `read_item`, `list_reading`, `list_topics`, `find_duplicates`, `link_catalogue`, `read_page`, `list_page_kinds` | `search_library`, `read_item` |
 | Sends words to the web search | `search_web` | |
 | Adds to it | `add_relation_type`, `create_page`, `link_pages`, `add_page_kind`, `answer_comment` | `propose_pitch` |
-| Puts a card or a suggestion before the member | `propose_acquisition`, `post_card`, `suggest_source`, `suggest_collection`, `post_recall` | |
+| Puts a card or a suggestion before the member | `propose_acquisition`, `post_card`, `suggest_source`, `suggest_collection` | |
 | Changes it, to be undone | `set_tags`, `set_topics`, `merge_topics`, `rename_topic`, `merge_items`, `resurface_item`, `adjust_interest`, `write_section`, `split_page`, `merge_pages`, `retire_page`, `change_collection` | `write_draft` |
 | Only on the member's own words | `archive_item`, `mark_done`, `move_to_deleted`, `remember_instruction`, `remember_about_owner`, `complete_task` | |
 | Starts another run | `compile_now` | |

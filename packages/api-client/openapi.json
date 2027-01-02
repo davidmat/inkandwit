@@ -3134,6 +3134,28 @@
               "string",
               "null"
             ]
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "itemId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "itemId",
+              "title"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

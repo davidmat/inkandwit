@@ -83,6 +83,7 @@ describe("bindings", () => {
       "0084_source_pages_in_search.sql",
       "0085_passages.sql",
       "0086_collections_set_at.sql",
+      "0087_feed_readings_and_sites.sql",
     ]);
   });
 

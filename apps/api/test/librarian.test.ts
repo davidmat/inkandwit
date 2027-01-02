@@ -30,6 +30,7 @@ import { isoWeek, librarianSchedule } from "../src/agent/schedule";
 import { SEARCHES_PER_RUN } from "../src/agent/suggest";
 import { librarianTools } from "../src/agent/tools";
 import { LibrarianActions } from "../src/librarian";
+import { siteOf } from "../src/membership";
 import { Periodicals } from "../src/periodicals";
 import { AGE_AFTER_MS } from "../src/review";
 import { newId } from "../src/util";
@@ -91,22 +92,13 @@ async function addItem(
   options: { ageDays?: number; url?: string; shelf?: string } = {},
 ): Promise<string> {
   const id = newId();
+  const url = options.url ?? `https://example.com/${id}`;
   const at = Date.now() - (options.ageDays ?? 0) * DAY;
   await env.DB.prepare(
-    `INSERT INTO items (id, user_id, type, url, title, status, shelf, shelf_changed_at, touched_at, created_at, updated_at)
-     VALUES (?, ?, 'article', ?, ?, 'ready', ?, ?, ?, ?, ?)`,
+    `INSERT INTO items (id, user_id, type, url, title, status, shelf, shelf_changed_at, touched_at, created_at, updated_at, site)
+     VALUES (?, ?, 'article', ?, ?, 'ready', ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(
-      id,
-      userId,
-      options.url ?? `https://example.com/${id}`,
-      title,
-      options.shelf ?? "reading",
-      at,
-      at,
-      at,
-      at,
-    )
+    .bind(id, userId, url, title, options.shelf ?? "reading", at, at, at, at, siteOf(url))
     .run();
   return id;
 }
@@ -721,6 +713,10 @@ describe("Acquisitions", () => {
       { title: "Celebrity gossip roundup", url: "https://e.example/gossip" },
       { title: "Exactly-once is a lie", url: "https://e.example/once" },
     ]);
+    // They came in half a day ago, so their reading is due (decision 1820).
+    await env.DB.prepare("UPDATE entries SET expires_at = expires_at - ? WHERE user_id = ?")
+      .bind(DAY / 2, userId)
+      .run();
     // Today's review is done for this member too, so the schedule starts only the feed run.
     await onlyDue("");
     const requests = await recorded([
@@ -854,7 +850,7 @@ describe("Acquisitions", () => {
       },
       { text: "Suggested the cited paper." },
     ]);
-    const { highlight } = await highlightPassage(cookie, itemId, "consumers must be idempotent");
+    const { highlight } = await highlightPassage(cookie, itemId, "the at-least-once paper");
     await settleAll(userId);
     expect(requests[0]).toMatch(/https:\/\/papers\.example\/at-least-once/);
     const [acquisition] = (await json("/acquisitions", cookie, AcquisitionList)).acquisitions;

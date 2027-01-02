@@ -18,10 +18,11 @@ import { Activities, type UndoStep } from "./activity";
 import { Cards, RECOMMENDATIONS_PER_DAY, recommendationsOn } from "./cards";
 import { changeRow } from "./changes";
 import { Highlights } from "./highlights";
+import { knownPages } from "./known-pages";
 import { Library } from "./library";
 import { Members } from "./membership";
 import { unindexStatement } from "./search";
-import { anchorRefs } from "./specific";
+import { anchorRefs, excludedBy } from "./specific";
 import { newId, now } from "./util";
 
 export type ActionResult = { ok: true; activityId: string; summary: string } | { error: string };
@@ -688,22 +689,14 @@ export class LibrarianActions {
     } catch {
       return { error: "not a web address" };
     }
-    const [inLibrary, earlier, membership] = await Promise.all([
-      this.db
-        .prepare("SELECT id FROM items WHERE user_id = ? AND url = ? AND deleted_at IS NULL")
-        .bind(this.userId, url)
-        .first(),
-      this.db
-        .prepare(
-          "SELECT state FROM acquisitions WHERE user_id = ? AND url = ? AND state != 'withdrawn'",
-        )
-        .bind(this.userId, url)
-        .first<{ state: string }>(),
+    const [pages, membership] = await Promise.all([
+      knownPages(this.db, this.userId, [url]),
       new Members(this.db, this.userId).get(),
     ]);
-    if (inLibrary) return { error: "already in the library" };
-    if (earlier?.state === "declined") return { error: "the owner declined this before" };
-    if (earlier) return { error: "already suggested" };
+    const known = pages.get(url);
+    if (known === "kept") return { error: "already in the library" };
+    if (known === "declined") return { error: "the owner declined this before" };
+    if (known) return { error: "already suggested" };
     const excluded = excludedBy(membership.settings.exclusions, [url, proposal.title ?? ""]);
     if (excluded) return { error: `excluded in Membership (“${excluded}”)` };
     const id = newId();
@@ -840,10 +833,4 @@ export class LibrarianActions {
       at,
     );
   }
-}
-
-/** The first Membership exclusion that appears in any of the texts, ignoring case. */
-export function excludedBy(exclusions: string[], texts: string[]): string | null {
-  const haystack = texts.join("\n").toLowerCase();
-  return exclusions.find((e) => e.trim() && haystack.includes(e.trim().toLowerCase())) ?? null;
 }

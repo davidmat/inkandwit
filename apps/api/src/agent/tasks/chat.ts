@@ -239,8 +239,6 @@ export function stepOf(name: string, args: Record<string, unknown>): string {
       return "Kept something about you";
     case "complete_task":
       return "Marked a task done";
-    case "post_recall":
-      return "Asked you a recall question";
     case "post_card":
     case "suggest_source":
     case "suggest_collection":
