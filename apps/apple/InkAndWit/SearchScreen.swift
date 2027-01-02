@@ -43,12 +43,13 @@ struct SearchScreen: View {
                 }
             }
             .listStyle(.plain)
-            .readableRows()
             .onPaper()
             .scrollDismissesKeyboard(.immediately)
             .overlay { state(isEmpty: found.isEmpty) }
             .navigationTitle("Search")
             .tabTitle()
+            // In a narrow window of an iPad the bar leaves the title out.
+            .heading("Search", isShown: !hasRoom)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { narrow } }
             .libraryPlaces()
             .searchable(
@@ -248,6 +249,8 @@ struct SearchScreen: View {
             }
         }
         .accessibilityElement(children: .combine)
+        // The rows begin where the title and the field do, which the system keeps as wide as the window.
+        .frame(maxWidth: Theme.readable, alignment: .leading)
     }
 
     private func kind(_ result: SearchResult) -> String {

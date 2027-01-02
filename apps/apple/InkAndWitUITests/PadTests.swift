@@ -84,6 +84,36 @@ final class PadTests: XCTestCase {
         }
     }
 
+    /// A place with the window to itself has one name, in line with what stands under it.
+    func testTheNameOfAPlaceStandsOverItsRows() {
+        continueAfterFailure = true
+        for (place, name) in [
+            ("bulletin", "Librarian"), ("collections", "Collections"), ("desk", "Writing desk"), ("search", "Search"),
+        ] {
+            let at = place == "bulletin" ? ["-place", "librarian", "-librarian", place] : ["-place", place]
+            let app = open(at + ["-search", "agents"])
+            // The board has cards, which are no cells.
+            let row = place == "bulletin" ? app.otherElements["Recall"].firstMatch : app.cells.firstMatch
+            XCTAssert(row.waitForExistence(timeout: 60), "\(place) shows nothing")
+            sleep(1)
+            // The sidebar names it too, in smaller words.
+            func titles() -> [XCUIElement] {
+                app.staticTexts.matching(NSPredicate(format: "label == %@", name))
+                    .allElementsBoundByIndex.filter { $0.frame.height > 28 }
+            }
+            XCTAssertEqual(titles().count, 1, "\(place) has not one title")
+            if let title = titles().first {
+                XCTAssertEqual(title.frame.minX, row.frame.minX, accuracy: 24, place)
+            }
+            // Held wide, the sidebar is open and the bar has room for a title of its own.
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+            XCTAssertEqual(titles().count, 1, "\(place) has not one title once turned")
+            app.terminate()
+            XCUIDevice.shared.orientation = .portrait
+        }
+    }
+
     // MARK: Two columns
 
     private let first = "The bitter lesson, revisited"

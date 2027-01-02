@@ -6,11 +6,13 @@ import SwiftUI
 /// What an action says after it was done, with a way back where there is one (decision 827).
 struct Notice: Identifiable {
     /// What it says went well, or did not: the phone is felt to say it too (`NoticeBar`).
-    enum Kind { case done, failed }
+    enum Kind { case done, failed, moved }
 
     let id = UUID()
     var words: String
     var kind = Kind.done
+    /// The words on the button: a way back in a text undoes nothing.
+    var undoes = "Undo"
     /// What was done, as the system names it where it offers to undo it: "Undo Delete".
     var act = ""
     var undo: (() throws -> Void)?
@@ -47,6 +49,8 @@ final class AppModel {
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
     var notice: Notice?
+    /// The notice that offers a way back in a text.
+    @ObservationIgnored private var wayBack: UUID?
     /// The notice whose Undo was used last, wherever it was offered.
     private(set) var undone: Notice.ID?
     /// The app is not on the screen: what it has to say waits until it is.
@@ -314,14 +318,22 @@ final class AppModel {
 
     func closeSheet() { if isAdding { isAdding = false } else { showsAccount = false } }
 
-    /// Goes to a tab with a key. A search that is typed in ends first: an iPad keeps its tabs away while
-    /// a field is searched, and does not bring them back when the field's tab is no longer shown.
-    func go(to tab: Standing.Tab) {
+    /// Goes to a tab with a key, or from outside over nothing that was open there. A search that is
+    /// typed in ends first: an iPad keeps its tabs away while a field is searched, and does not bring
+    /// them back when the field's tab is no longer shown.
+    func go(to tab: Standing.Tab, _ places: [LibraryPlace]? = nil) {
+        if let places { standing[tab] = places }
         if hasSidebar, isSearching, standing.tab == .search, tab != .search {
             leavesSearchFor = tab
         } else {
             standing.tab = tab
         }
+    }
+
+    /// The top of Reading, where Up next is.
+    func goHome() {
+        go(to: .reading, [])
+        standing.home += 1
     }
 
     /// Opens Search with its field ready.
@@ -394,6 +406,19 @@ final class AppModel {
             for item in changed { try library.make(back(item)) }
         }
         return failure == nil
+    }
+
+    /// A link inside a text led to another place in it: the way back is offered as an Undo is, by the
+    /// button, by a key and by a shake. None is offered where the place has one of its own, as a note has.
+    func offerWayBack(_ isThere: Bool, in page: ReaderPage?) {
+        if let wayBack, notice?.id == wayBack { notice = nil }
+        wayBack = nil
+        guard isThere else { return }
+        let moved = Notice(
+            words: "Moved to another place in this text.", kind: .moved, undoes: "Go back",
+            act: "Move", undo: { [weak page] in page?.goBack() })
+        wayBack = moved.id
+        notice = moved
     }
 
     func undo(_ notice: Notice) {

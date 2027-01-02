@@ -41,14 +41,18 @@ extension View {
     }
 
     /// The switch between the views of a list or a place, right under the bar. The edge is hard, so
-    /// no row is read through it (decision 1125).
-    func switchBar<Switch: View>(@ViewBuilder _ picker: () -> Switch) -> some View {
-        safeAreaBar(edge: .top, spacing: 0) {
-            picker()
-                .pickerStyle(.segmented)
-                .frame(maxWidth: ThisDevice.isPad ? 560 : nil)
-                .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 8)
+    /// no row is read through it (decision 1125), nor through the place's name over it (`heading`).
+    func switchBar<Switch: View>(heading: String? = nil, @ViewBuilder _ picker: () -> Switch) -> some View {
+        let picker = picker()
+        return safeAreaBar(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                if let heading { Heading(words: heading) }
+                picker
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, Theme.margin)
+                    .frame(maxWidth: ThisDevice.isPad ? Theme.readable : nil)
+                    .padding(.vertical, 8)
+            }
         }
         .scrollEdgeEffectStyle(.hard, for: .top)
     }
@@ -207,7 +211,11 @@ struct NoticeBar: View {
         // The one place that says it, so what is done feels the same wherever it is done.
         .sensoryFeedback(trigger: app.notice?.id) { _, now in
             guard now != nil, let notice = app.notice else { return nil }
-            return notice.kind == .done ? .success : .error
+            return switch notice.kind {
+            case .done: .success
+            case .failed: .error
+            case .moved: nil
+            }
         }
     }
 
@@ -218,13 +226,13 @@ struct NoticeBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityActions {
                     if notice.undo != nil {
-                        Button("Undo") { app.undo(notice) }
+                        Button(notice.undoes) { app.undo(notice) }
                         Button("Dismiss") { dismiss(notice) }
                     }
                 }
             if notice.undo != nil {
                 HStack(spacing: 12) {
-                    Button("Undo") { app.undo(notice) }
+                    Button(notice.undoes) { app.undo(notice) }
                         .fontWeight(.semibold)
                         .foregroundStyle(Ink.link)
                         .frame(minWidth: 44, minHeight: 44)

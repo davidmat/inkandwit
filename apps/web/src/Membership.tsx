@@ -7,21 +7,27 @@
  * owner, which only Chat and comment runs answering the owner load.
  */
 import {
+  CONNECTOR_FIELD_MAX,
   FORMAT_LABEL,
   type Interest,
   type InterestKind,
+  LIBRARIAN_NOTES_MAX,
   type LibrarianRunList,
   type Membership,
   type MembershipSettings,
   type MembershipSettingsUpdate,
   type MembershipUpdate,
+  OWNER_MEMORY_MIN,
   type OwnerMemory,
   type OwnerMemoryKind,
   type OwnerMemoryUpdate,
   type PitchFormat,
+  PUBLICIST_NOTES_MAX,
   type PublicistSettings,
+  SETTINGS_LINE_MAX,
+  SETTINGS_LINES_MAX,
 } from "@library/schema";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { EmailSection } from "./AccountEmail";
 import { AppearanceSetting } from "./Appearance";
 import type { Api } from "./api";
@@ -50,6 +56,20 @@ const lines = (text: string) =>
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
+
+/**
+ * Why a list of one thing per line cannot be saved as it stands, or null. The line is counted as
+ * the member sees it, with the empty ones, so they find it (#939).
+ */
+function listRefused(text: string): string | null {
+  const long = text.split("\n").findIndex((line) => line.trim().length > SETTINGS_LINE_MAX);
+  if (long >= 0)
+    return `Line ${long + 1} is longer than ${SETTINGS_LINE_MAX} characters. Shorten it, or put what you want in your Notes to the Librarian.`;
+  const count = lines(text).length;
+  return count > SETTINGS_LINES_MAX
+    ? `At most ${SETTINGS_LINES_MAX} lines, and there are ${count}.`
+    : null;
+}
 
 const RUN_LABEL: Record<string, string> = {
   compile: "Pages written",
@@ -175,6 +195,20 @@ const MEMORY_ASK: Record<OwnerMemoryKind, string> = {
 };
 
 /**
+ * Whether a memory's words are too few, which the browser then says beside their field. Its own
+ * `minLength` says it while they are typed, and not for spaces around them.
+ */
+function tooShort(event: FormEvent, words: string): boolean {
+  if (words.trim().length >= OWNER_MEMORY_MIN) return false;
+  const field = (event.currentTarget as HTMLFormElement).querySelector<HTMLInputElement>(
+    "input[minlength]",
+  );
+  field?.setCustomValidity(`Write at least ${OWNER_MEMORY_MIN} characters.`);
+  field?.reportValidity();
+  return true;
+}
+
+/**
  * What the Librarian knows about the owner (decision 325): kept from their words in Chat or a
  * comment, or written here. Current ones first; done tasks and replaced facts after, until deleted.
  */
@@ -185,6 +219,27 @@ function OwnerMemorySection({ api }: { api: Api }) {
   const [onDate, setOnDate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; body: string; onDate: string } | null>(null);
+  // The memory whose Forget is being asked about: its words are gone for good once forgotten.
+  const [asking, setAsking] = useState<string | null>(null);
+  // The keyboard follows: into the corrected wording or to "Keep it", and back to what opened it.
+  const list = useRef<HTMLUListElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const was = useRef<string | null>(null);
+  const correcting = editing?.id ?? null;
+  useEffect(() => {
+    const focus = (id: string, what: string) => {
+      const row = list.current?.querySelector(`[data-memory="${CSS.escape(id)}"]`);
+      row?.querySelector<HTMLElement>(`[data-focus="${what}"]`)?.focus();
+    };
+    if (correcting) focus(correcting, "wording");
+    else if (asking) focus(asking, "keep");
+    else if (was.current) {
+      const [what = "", ...id] = was.current.split(":");
+      // Nothing is taken from wherever the member went meanwhile.
+      if (document.activeElement === document.body) focus(id.join(":"), what);
+    }
+    was.current = correcting ? `correct:${correcting}` : asking ? `forget:${asking}` : null;
+  }, [correcting, asking]);
   const load = useCallback(async () => setMemories((await api.memories()).memories), [api]);
   useEffect(() => {
     load().catch((e: Error) => setError(e.message));
@@ -203,7 +258,7 @@ function OwnerMemorySection({ api }: { api: Api }) {
   }
   async function correct(event: FormEvent, m: OwnerMemory) {
     event.preventDefault();
-    if (!editing || editing.body.trim().length < 3) return;
+    if (!editing || tooShort(event, editing.body)) return;
     const change: OwnerMemoryUpdate = {};
     if (editing.body.trim() !== m.body) change.body = editing.body.trim();
     if (m.kind !== "fact" && (editing.onDate || null) !== m.onDate)
@@ -214,13 +269,19 @@ function OwnerMemorySection({ api }: { api: Api }) {
   }
   async function add(event: FormEvent) {
     event.preventDefault();
-    if (body.trim().length < 3) return;
+    if (tooShort(event, body)) return;
     const added = await act(() =>
       api.addMemory({ kind, body: body.trim(), onDate: kind === "fact" ? null : onDate || null }),
     );
     if (!added) return;
     setBody("");
     setOnDate("");
+  }
+  async function forget(id: string) {
+    if (!(await act(() => api.deleteMemory(id)))) return;
+    setAsking(null);
+    // Its row is gone, so the keyboard goes on from the list's name.
+    heading.current?.focus();
   }
   const today = new Date().toISOString().slice(0, 10);
   const when = (m: OwnerMemory) =>
@@ -235,7 +296,9 @@ function OwnerMemorySection({ api }: { api: Api }) {
     m.state === "done" ? "Done" : m.state === "superseded" ? "Replaced" : null;
   return (
     <section aria-labelledby="owner-memory" id="owner-memory-section" className="settings-section">
-      <h2 id="owner-memory">What the Librarian knows about you</h2>
+      <h2 id="owner-memory" ref={heading} tabIndex={-1}>
+        What the Librarian knows about you
+      </h2>
       <p className="muted">
         Facts, events and tasks you mentioned in Chat or a comment, or wrote here. The Librarian
         reads the current ones when it answers you in Chat or a comment. Standing instructions
@@ -244,7 +307,7 @@ function OwnerMemorySection({ api }: { api: Api }) {
       {error ? <p role="alert">{error}</p> : null}
       {memories?.length === 0 ? <p className="muted">Nothing kept yet.</p> : null}
       {memories && memories.length > 0 ? (
-        <ul className="memory-rows">
+        <ul className="memory-rows" ref={list}>
           {memories.map((m) => {
             const meta = [status(m), when(m), m.quote ? `You said “${m.quote}”` : null].filter(
               Boolean,
@@ -252,6 +315,7 @@ function OwnerMemorySection({ api }: { api: Api }) {
             return (
               <li
                 key={m.id}
+                data-memory={m.id}
                 aria-label={`${MEMORY_LABEL[m.kind]}: ${spoken(m.body)}`}
                 className={m.state === "current" ? "memory-row" : "memory-row past"}
               >
@@ -264,9 +328,15 @@ function OwnerMemorySection({ api }: { api: Api }) {
                   >
                     <input
                       aria-label="Corrected wording"
+                      data-focus="wording"
+                      required
+                      minLength={OWNER_MEMORY_MIN}
                       value={editing.body}
                       maxLength={500}
-                      onChange={(e) => setEditing({ ...editing, body: e.target.value })}
+                      onChange={(e) => {
+                        e.target.setCustomValidity("");
+                        setEditing({ ...editing, body: e.target.value });
+                      }}
                     />
                     {m.kind !== "fact" ? (
                       <input
@@ -289,7 +359,27 @@ function OwnerMemorySection({ api }: { api: Api }) {
                     {meta.length ? <small>{meta.join(" · ")}</small> : null}
                   </span>
                 )}
-                {editing?.id === m.id ? null : (
+                {editing?.id === m.id ? null : asking === m.id ? (
+                  <span className="memory-ask">
+                    <span>Forget it? It cannot be brought back.</span>
+                    <button
+                      type="button"
+                      className="small danger"
+                      aria-label={`Forget for good: ${spoken(m.body)}`}
+                      onClick={() => void forget(m.id)}
+                    >
+                      Forget
+                    </button>
+                    <button
+                      type="button"
+                      className="small"
+                      data-focus="keep"
+                      onClick={() => setAsking(null)}
+                    >
+                      Keep it
+                    </button>
+                  </span>
+                ) : (
                   <span className="memory-actions">
                     {m.kind === "task" && m.state !== "superseded" ? (
                       <button
@@ -311,10 +401,12 @@ function OwnerMemorySection({ api }: { api: Api }) {
                       <button
                         type="button"
                         className="quiet-action"
+                        data-focus="correct"
                         aria-label={`Correct: ${spoken(m.body)}`}
-                        onClick={() =>
-                          setEditing({ id: m.id, body: m.body, onDate: m.onDate ?? "" })
-                        }
+                        onClick={() => {
+                          setAsking(null);
+                          setEditing({ id: m.id, body: m.body, onDate: m.onDate ?? "" });
+                        }}
                       >
                         Correct
                       </button>
@@ -323,7 +415,11 @@ function OwnerMemorySection({ api }: { api: Api }) {
                       type="button"
                       className="quiet-action"
                       aria-label={`Forget: ${spoken(m.body)}`}
-                      onClick={() => void act(() => api.deleteMemory(m.id))}
+                      data-focus="forget"
+                      onClick={() => {
+                        setEditing(null);
+                        setAsking(m.id);
+                      }}
                     >
                       Forget
                     </button>
@@ -353,9 +449,14 @@ function OwnerMemorySection({ api }: { api: Api }) {
         <input
           aria-label="What the Librarian should know"
           placeholder={MEMORY_ASK[kind]}
+          required
+          minLength={OWNER_MEMORY_MIN}
           value={body}
           maxLength={500}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => {
+            e.target.setCustomValidity("");
+            setBody(e.target.value);
+          }}
         />
         {kind !== "fact" ? (
           <input
@@ -460,7 +561,9 @@ function InterestProfileSection({ api }: { api: Api }) {
                 <span className="grow">
                   <strong>{i.key}</strong>
                   <small className="meta">
-                    {i.correction !== null ? "set by you" : `learned from ${i.evidence} signals`}
+                    {i.correction !== null
+                      ? "set by you"
+                      : `learned from ${i.evidence} signal${i.evidence === 1 ? "" : "s"}`}
                   </small>
                 </span>
                 <InterestBar weight={i.weight} />
@@ -887,6 +990,12 @@ export function MembershipPage({
    * was typed: the answer is not shown again, or it would rewrite a field that is still being
    * written in.
    */
+  const refused = (field: string) =>
+    field === "interests"
+      ? listRefused(interests)
+      : field === "exclusions"
+        ? listRefused(exclusions)
+        : null;
   const save = useAutosave<string>(async (fields) => {
     const settings: MembershipSettingsUpdate = {};
     const update: MembershipUpdate = {};
@@ -918,7 +1027,7 @@ export function MembershipPage({
     }
     if (Object.keys(settings).length > 0) update.settings = settings;
     if (Object.keys(update).length > 0) await api.updateMembership(update);
-  });
+  }, refused);
 
   const narrow = useMedia(NARROW);
   const keys = !useMedia(NO_KEYBOARD);
@@ -946,15 +1055,17 @@ export function MembershipPage({
       <PageHeader title={paged ? part.label : "Membership"} />
     </>
   );
-  if (!membership)
-    return (
-      <div className="settings-page">
-        {head}
-        {error ? <Failure message={error} onRetry={() => setAttempt((n) => n + 1)} /> : <Loading />}
-      </div>
-    );
+  // Only the Librarian's and the Publicist's parts show what `GET /membership` answers, so only
+  // they wait for it: the rest opens without it, This device also without a connection (#944).
+  const waiting = error ? (
+    <Failure message={error} onRetry={() => setAttempt((n) => n + 1)} />
+  ) : (
+    <Loading />
+  );
 
-  const librarian = (
+  const librarian = !membership ? (
+    waiting
+  ) : (
     <SavedForm save={save}>
       <fieldset aria-label="Librarian" id="librarian-section">
         <legend>The Librarian</legend>
@@ -1048,6 +1159,7 @@ export function MembershipPage({
         <Field save={save} name="notes" label="Notes to the Librarian">
           <textarea
             rows={6}
+            maxLength={LIBRARIAN_NOTES_MAX}
             value={notes}
             onChange={(e) => {
               setNotes(e.target.value);
@@ -1069,6 +1181,7 @@ export function MembershipPage({
             >
               <input
                 type={field.type === "url" ? "url" : "text"}
+                maxLength={CONNECTOR_FIELD_MAX}
                 value={connectors[section.kind]?.[field.name] ?? ""}
                 onChange={(e) => {
                   setConnectors((all) => ({
@@ -1088,7 +1201,9 @@ export function MembershipPage({
     </SavedForm>
   );
 
-  const publicistPart = (
+  const publicistPart = !membership ? (
+    waiting
+  ) : (
     <SavedForm save={save}>
       <fieldset aria-label="Publicist" id="publicist-section">
         <legend>The Publicist</legend>
@@ -1142,6 +1257,7 @@ export function MembershipPage({
         <Field save={save} name="publicist.notes" label="Notes to the Publicist">
           <textarea
             rows={3}
+            maxLength={PUBLICIST_NOTES_MAX}
             value={publicist.notes}
             onChange={(e) => {
               setPublicist((p) => ({ ...p, notes: e.target.value }));
@@ -1182,7 +1298,7 @@ export function MembershipPage({
     ),
     device: (
       <>
-        <ThisDeviceSection api={api} pushOn={push} />
+        <ThisDeviceSection api={api} pushOn={membership ? push : null} />
         <div id="appearance-section">
           <AppearanceSetting />
         </div>

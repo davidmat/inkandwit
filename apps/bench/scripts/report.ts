@@ -171,6 +171,12 @@ export function report(run: Row, rows: Row[], checks: Row[] = []): string {
   return lines.join("\n");
 }
 
+/** The level in a candidate's name (`nameOf` in `src/plan.ts`), as the catalogue keeps it. */
+const levelOf = (modelKey: string) => {
+  const level = /\((low|medium|high|xhigh|max)\)$/.exec(modelKey)?.[1];
+  return level ? { effort: level } : {};
+};
+
 /** What each model's entry in `apps/api/config/models.json` would say of this run (#990). */
 export function catalogueLines(
   run: Row,
@@ -194,6 +200,7 @@ export function catalogueLines(
           run: String(run.id).slice(0, 8),
           date,
           version: measured.prompt ? `${measured.version}+${measured.prompt}` : measured.version,
+          ...levelOf(s.modelKey),
         })}`,
     ),
     "```",

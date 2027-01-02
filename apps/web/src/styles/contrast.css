@@ -1,0 +1,71 @@
+/*
+ * Forced colours (Windows' contrast themes; #963, decision 1652). The browser puts the member's own
+ * colours in place of ours and drops what is said with a background alone: what is chosen, how
+ * far, what is new. Here those take the system's colour for it, so each is still seen.
+ */
+
+@media (forced-colors: active) {
+  /* What is chosen, or where the member is. */
+  .segmented button[aria-pressed="true"],
+  button.chip[aria-pressed="true"],
+  .sidebar .nav[aria-current="page"],
+  .sidebar .nav[aria-current="true"],
+  .sidebar .icon-button[aria-current="page"],
+  .tabbar [aria-current="page"] .tab-icon,
+  .content .reader .reader-source[aria-pressed="true"],
+  .segments label:has(input:checked) {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .sidebar .nav[aria-current="page"] .count {
+    color: HighlightText;
+  }
+
+  .settings-contents a[aria-current="page"],
+  .source-list > li.current,
+  .folder-row.current,
+  .entry-row.current {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* A heading of the contents has a line beside it only where the reader is. */
+  .rail-contents button:not([aria-current]) {
+    border-left-color: Canvas;
+  }
+
+  /* Every tab is given an underline, which is how the one that is open is told. */
+  .view-tabs a:not([aria-current="page"]) {
+    border-bottom-color: Canvas;
+  }
+
+  .view-tabs a[aria-current="page"] {
+    border-bottom-color: Highlight;
+  }
+
+  /* How far, and how much. */
+  .progress-bar > span,
+  .reader-progress > span,
+  .reader-progress-away > span,
+  .interest-bar span.on,
+  .summary-points > li::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  /* What is new, or not read yet, or does not work. */
+  .tab-dot,
+  .new-dot,
+  .entry-row .unread-dot,
+  .status-dot.failing {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .skeleton-line {
+    border: 1px solid GrayText;
+  }
+}

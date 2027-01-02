@@ -517,9 +517,9 @@ The signed-out screen has no shell: one card on the plate. The card carries the 
 | Ground | `plate` with its halftone |
 | Card | `paper`, 2px `ink-line` border, a hard black shadow |
 | Lockup | AN INDEPENDENT READING SOCIETY, the wordmark with its pink, the rule, the tagline in italic, EST. 2026 · SAPERE AUDE |
-| Welcome line | The one line as one sentence, "A library for what you mean to read, and an encyclopedia of what you have read.", then how to sign in (decision 1955). The page where an account is made opens with the same sentence, and so does the iPhone app's sign-in screen under the tagline |
+| Welcome line | The one line as one sentence, "A library for what you mean to read, and an encyclopedia of what you have read.", then "Sign in the way you made your account." (decision 1955). The page where an account is made opens with the same sentence, and so does the iPhone app's sign-in screen under the tagline |
 | Form | One field and one pink button with an `on-pink` label: "Sign in with a passkey" |
-| Footnote | One line with **Create an account**, while the admin has sign-up open (decision 1254), **Lost your passkey?**, and **What is Ink & Wit?**, which leads to the landing page: who arrives here from a link or a store has no other way to learn what the place is |
+| Footnote | Quiet lines under the buttons. **Lost your passkey?** Then the one way in for a newcomer (decision 1651): "New here? **Create an account**" while the admin has sign-up open (decision 1254), and while it is closed that Ink & Wit is by invitation, with the way to the landing page's request slip. Last, **About Ink & Wit**, which leads to the landing page, beside the terms of use and the privacy policy: who arrives here from a link or a store has no other way to learn what the place is (decision 1955) |
 
 The wordmark is this screen's one misregistration. There is no other title.
 

@@ -2676,6 +2676,7 @@ export interface components {
             dimensions?: number;
             minSimilarity?: number;
             queryInstruction?: string;
+            queryMinSimilarity?: number;
             chunkBytes?: number;
             limit?: number;
         };
@@ -2702,6 +2703,8 @@ export interface components {
             /** Format: date */
             date: string;
             version: string;
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
             older?: boolean;
         };
         AiSetting: {
@@ -2730,6 +2733,7 @@ export interface components {
             dimensions: number;
             minSimilarity: number;
             queryInstruction?: string;
+            queryMinSimilarity?: number;
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */
@@ -3914,6 +3918,7 @@ export interface components {
             blocks: components["schemas"]["Block"][];
             extractor: components["schemas"]["ExtractorInfo"];
             quality: number;
+            missing?: string;
         };
         ItemEnrichment: {
             itemId: string;
@@ -4467,6 +4472,8 @@ export interface components {
             createdAt: number;
             lastUsedAt: number | null;
             synced: boolean;
+            /** @default false */
+            current: boolean;
         };
         PasskeyChallenge: {
             challengeId: string;
@@ -4486,7 +4493,15 @@ export interface components {
                 width: number;
                 height: number;
                 spans: components["schemas"]["PdfSpan"][];
+                links?: components["schemas"]["PdfLink"][];
             }[];
+        };
+        PdfLink: {
+            href: string;
+            x: number;
+            y: number;
+            w: number;
+            h: number;
         };
         PdfSpan: {
             o: number;
