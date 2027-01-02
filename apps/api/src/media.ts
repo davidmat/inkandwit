@@ -232,8 +232,10 @@ export async function transcribeStored(
   if (!head) throw new Missing(`the media file ${key} is missing from R2`);
   const contentType = head.httpMetadata?.contentType ?? "";
   const piece = models.transcribeChunkBytes;
-  if (head.size > mostHeard(contentType)) throw new StageSkipped(TOO_LONG);
-  const step = splittable(contentType) ? piece : Math.max(piece, head.size);
+  const cut = splittable(contentType);
+  if (head.size > mostHeard(contentType) || (!cut && head.size > models.transcribeWholeBytes))
+    throw new StageSkipped(TOO_LONG);
+  const step = cut ? piece : Math.max(piece, head.size);
   const kept = await (await bucket.get(file.partial))?.json<{
     size?: number;
     next: number;
@@ -252,11 +254,10 @@ export async function transcribeStored(
     const bytes = new Uint8Array(await object.arrayBuffer());
     // The file changed under the transcript (replaced or cut short): stop rather than loop.
     if (bytes.byteLength === 0) throw new Missing(`the media file ${key} ended before its size`);
-    const result = await models.transcribe(
-      bytes,
-      file.priority,
-      partial.language ? { language: partial.language } : {},
-    );
+    const result = await models.transcribe(bytes, file.priority, {
+      ...(contentType ? { mediaType: contentType } : {}),
+      ...(partial.language ? { language: partial.language } : {}),
+    });
     const offset = partial.elapsed;
     partial.cues.push(
       ...result.cues.map((c) => ({ start: c.start + offset, end: c.end + offset, text: c.text })),

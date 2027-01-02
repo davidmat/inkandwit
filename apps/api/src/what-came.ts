@@ -93,7 +93,8 @@ const MARKUP = /^(?:<!--[^>]*-->|\s)*<(?:!doctype|title|meta|link|script|style|[
 
 /** Tells what came. `address` is the one that answered, after any redirect. */
 export function whatCame(response: Response, head: Uint8Array, address: string): Came {
-  const declared = mediaTypeOf(response);
+  // An Ogg recording's first name, which a player and a speech model may not know.
+  const declared = mediaTypeOf(response).replace(/^application\/ogg$/, "audio/ogg");
   const start = new TextDecoder("latin1").decode(head);
   const hint = nameEnding(response, address);
   const file = (type: ItemType): Came => ({

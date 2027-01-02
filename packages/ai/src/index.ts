@@ -12,5 +12,6 @@ export * from "./prompts.ts";
 export * from "./prose.ts";
 export * from "./recipe.ts";
 export * from "./repair.ts";
+export * from "./speech.ts";
 export * from "./stream.ts";
 export * from "./workloads.ts";

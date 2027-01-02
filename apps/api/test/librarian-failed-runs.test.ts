@@ -175,34 +175,69 @@ describe("a run that fails", () => {
 });
 
 describe("what a run is told", () => {
-  it("is read once for a request, and holds what a tool changed since the one before", async () => {
+  it("is read once for a run, before its first request", async () => {
     const { id } = await createUser();
     await entryOf(id);
     const requests: string[] = [];
+    const { read, end } = readCounting(/FROM memberships WHERE|FROM interests WHERE/);
+    const reads: number[] = [];
     const turn =
       (reply: ReturnType<typeof fauxAssistantMessage>) => (context: Parameters<typeof seen>[0]) => {
         requests.push(seen(context));
+        reads.push(read.length);
         return reply;
       };
     faux.setResponses([
       turn(fauxAssistantMessage([fauxToolCall("list_topics", {})], { stopReason: "toolUse" })),
       turn(fauxAssistantMessage("Nothing.")),
     ]);
-    const { read, end } = readCounting(/FROM memberships WHERE|FROM interests WHERE/);
     try {
       await runtime.run(id, { kind: "periodicals" }, "p:1");
-      const before = read.length;
       await settleAll(id);
       expect(requests).toHaveLength(2);
-      // Two reads for each of the two requests: the member's words and the strongest interests.
-      expect(read.length - before).toBeLessThanOrEqual(4);
-      expect(read.length - before).toBeGreaterThan(0);
+      // The first request was told the member's words and interests, and the second read neither.
+      expect(reads[0]).toBeGreaterThan(0);
+      expect(reads[1]).toBe(reads[0]);
     } finally {
       end();
     }
     expect(requests[0]).toContain(
       `Today is ${new Date().toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })} ${new Date().toISOString().slice(0, 10)}.`,
     );
+  });
+
+  it("is the same from its first request to its last, whatever its tools change (decision 1993)", async () => {
+    const { id } = await createUser();
+    await entryOf(id);
+    const requests: Parameters<typeof seen>[0][] = [];
+    const keep = (context: Parameters<typeof seen>[0]) => {
+      requests.push(structuredClone({ ...context, tools: undefined }) as typeof context);
+    };
+    const notes = "Only papers about rooftop hives.";
+    faux.setResponses([
+      async (context) => {
+        keep(context);
+        // As a tool, or the member on another page, changes it while the run is on its way.
+        await env.DB.prepare(
+          "INSERT INTO memberships (user_id, notes, created_at, updated_at) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (user_id) DO UPDATE SET notes = ?2",
+        )
+          .bind(id, notes, Date.now())
+          .run();
+        return fauxAssistantMessage([fauxToolCall("list_topics", {})], { stopReason: "toolUse" });
+      },
+      (context) => {
+        keep(context);
+        return fauxAssistantMessage("Nothing.");
+      },
+    ]);
+    await runtime.run(id, { kind: "periodicals" }, "p:same");
+    await settleAll(id);
+    expect(requests).toHaveLength(2);
+    const [first, second] = requests.map((context) => context.messages);
+    // What the second request begins with is the whole of the first, unchanged.
+    expect(second?.slice(0, first?.length)).toEqual(first);
+    expect(second?.slice(first?.length).some((m) => (m.role as string) === "system")).toBe(false);
+    expect(JSON.stringify(second)).not.toContain(notes);
   });
 
   it("keeps a page's words short, and a declined title out of the sections", async () => {

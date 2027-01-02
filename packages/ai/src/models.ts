@@ -17,6 +17,7 @@ import {
 import { CallTimedOut } from "./deadline.ts";
 import { passing } from "./fault.ts";
 import { parseLooseJson } from "./json.ts";
+import { readSpeech, type SpeechOptions, speechBody, WHOLE_BYTES } from "./speech.ts";
 import type { Listening, Stopped } from "./stream.ts";
 import type { Priority, Workload } from "./workloads.ts";
 
@@ -549,7 +550,15 @@ export class Models {
             ],
           ]
         : workload === "transcribe"
-          ? [[this.config.transcribe.model, { audio: base64(silence()) }, false]]
+          ? [
+              [
+                this.config.transcribe.model,
+                speechBody(this.config.transcribe.protocol ?? "whisper", silence(), {
+                  mediaType: "audio/wav",
+                }),
+                false,
+              ],
+            ]
           : [chat.model, ...(chat.fallback ? [chat.fallback] : [])].map((model, i) => [
               model,
               providerBody(
@@ -571,6 +580,11 @@ export class Models {
     return this.config.transcribe.chunkBytes;
   }
 
+  /** Bytes of the largest file the speech model takes whole, when it cannot be cut. */
+  get transcribeWholeBytes(): number {
+    return WHOLE_BYTES[this.config.transcribe.protocol ?? "whisper"];
+  }
+
   /**
    * The `transcribe` workload: speech to text for one piece of audio (at most
    * `transcribeChunkBytes`). Returns timed cues, times in seconds from the piece's start, and the
@@ -579,15 +593,11 @@ export class Models {
   transcribe(
     audio: Uint8Array,
     priority: Priority,
-    options: { language?: string; prompt?: string } = {},
+    options: SpeechOptions = {},
   ): Promise<SpeechResult> {
-    const { model } = this.config.transcribe;
+    const { model, protocol = "whisper" } = this.config.transcribe;
     return this.call("transcribe", priority, async () => {
-      const body = {
-        audio: base64(audio),
-        ...(options.language ? { language: options.language } : {}),
-        ...(options.prompt ? { initial_prompt: options.prompt } : {}),
-      };
+      const body = speechBody(protocol, audio, options);
       const asked = await this.ask(
         this.chatModels.transcribe ?? model,
         body,
@@ -595,28 +605,11 @@ export class Models {
         priority,
         { input: Math.ceil(audio.byteLength / AUDIO_BYTES_A_SECOND), output: 0 },
       );
-      const reply = asked.reply as {
-        text?: string;
-        vtt?: string;
-        segments?: { start?: number; end?: number; text?: string }[];
-        transcription_info?: { duration?: number; language?: string };
-      };
-      const cues = reply?.vtt
-        ? parseVtt(reply.vtt)
-        : (reply?.segments ?? []).flatMap((s) =>
-            typeof s.start === "number" && typeof s.end === "number" && s.text?.trim()
-              ? [{ start: s.start, end: s.end, text: s.text.trim() }]
-              : [],
-          );
-      if (!cues.length && typeof reply?.text !== "string")
-        throw new Error("transcribe returned no text");
-      const duration = reply.transcription_info?.duration ?? cues.at(-1)?.end ?? 0;
+      const result = readSpeech(protocol, asked.reply);
+      if (!result) throw new Error("transcribe returned no text");
+      const duration = result.duration ?? result.cues.at(-1)?.end ?? 0;
       return {
-        result: {
-          cues,
-          duration: reply.transcription_info?.duration ?? null,
-          language: reply.transcription_info?.language ?? null,
-        },
+        result,
         usage: { input: Math.ceil(duration), output: 0 },
         call: asked.call,
       };

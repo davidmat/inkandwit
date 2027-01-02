@@ -1,6 +1,7 @@
 /** Models: the model behind each workload, and the forms that change it (`models.ts` reads them). */
 import {
   AI_EFFORTS,
+  AI_SPEECH_PROTOCOLS,
   type AiCatalogueModel,
   type AiSetting,
   type AiSettings,
@@ -18,6 +19,8 @@ import { EFFORT_WORDS, FEATURES } from "./words";
 
 const labelOf = (catalogue: AiCatalogueModel[], model: string) =>
   catalogue.find((m) => m.model === model)?.label ?? model;
+
+const SPEECH_WORDS = { whisper: "As Whisper", deepgram: "As Deepgram", xai: "As xAI" };
 
 const OtherFields: FC<{ current: AiSetting; typed: Typed }> = ({ current, typed }) => {
   switch (current.kind) {
@@ -77,16 +80,31 @@ const OtherFields: FC<{ current: AiSetting; typed: Typed }> = ({ current, typed 
       );
     case "speech":
       return (
-        <label>
-          Bytes of audio per request
-          <input
-            type="number"
-            name="chunkBytes"
-            min="1"
-            step="1"
-            value={typed.chunkBytes ?? current.chunkBytes}
-          />
-        </label>
+        <>
+          <label>
+            How it is asked
+            <select name="protocol">
+              {AI_SPEECH_PROTOCOLS.map((protocol) => (
+                <option
+                  value={protocol}
+                  selected={(typed.protocol ?? current.protocol ?? "whisper") === protocol}
+                >
+                  {SPEECH_WORDS[protocol]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Bytes of audio per request
+            <input
+              type="number"
+              name="chunkBytes"
+              min="1"
+              step="1"
+              value={typed.chunkBytes ?? current.chunkBytes}
+            />
+          </label>
+        </>
       );
     case "search":
       return (

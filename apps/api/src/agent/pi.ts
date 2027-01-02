@@ -214,8 +214,7 @@ export function migrateRuns(sql: SqlStorage): void {
 
 /**
  * What several sections show of one read (#993). Pi renders the sections of a request one after
- * another: the first reads, and the others show what it read. So every request sees what the one
- * before it changed (decision 153), and reads it once.
+ * another: the first reads, and the others show what it read.
  */
 function oncePerRequest<T>(read: (input: { conversationId: unknown }) => Promise<T>) {
   const last = new Map<string, Promise<T>>();
@@ -507,6 +506,24 @@ export class Librarian extends DurableObject<Env> {
       run: runOf,
       notes: storedRunNotes(this.ctx.storage.sql),
     };
+    // A run is told the same from its first request to its last (decision 1993): a model that thinks
+    // refuses its own earlier thoughts once what stands before them has changed. What a tool
+    // changes on the way is in the tool's answer.
+    const settled = <I extends { conversationId: unknown }>(section: {
+      key: string;
+      render: (input: I) => string | undefined | Promise<string | undefined>;
+    }) => ({
+      key: section.key,
+      render: async (input: I): Promise<string | undefined> => {
+        const run = runOf(String(input.conversationId));
+        if (!run) return section.render(input);
+        const [told] = host.notes.all(run.id, `section:${section.key}`);
+        if (told !== undefined) return JSON.parse(told) ?? undefined;
+        const text = await section.render(input);
+        host.notes.add(run.id, `section:${section.key}`, [JSON.stringify(text ?? null)]);
+        return text;
+      },
+    });
     const role = { key: "librarian_role", render: () => LIBRARIAN_INSTRUCTIONS, tag: false };
     const toolHost = {
       ...host,
@@ -554,15 +571,18 @@ export class Librarian extends DurableObject<Env> {
         name: "librarian",
         sections: [
           role,
-          { key: "membership", render: async (input) => (await context.first(input))?.membership },
-          {
+          settled({
+            key: "membership",
+            render: async (input) => (await context.first(input))?.membership,
+          }),
+          settled({
             key: "notes_to_the_librarian",
             render: async (input) => (await context.same(input))?.notes,
-          },
-          {
+          }),
+          settled({
             key: "interest_profile",
             render: async (input) => (await context.same(input))?.profile,
-          },
+          }),
         ],
         tools: librarianToolset.filter((t) => !OWNER_TOOLS.has(t.name)),
       }),
@@ -571,11 +591,11 @@ export class Librarian extends DurableObject<Env> {
       owner: defineExtension({
         name: "owner",
         sections: [
-          {
+          settled({
             key: "about_the_owner",
             render: async () =>
               `${OWNER_INSTRUCTIONS}\n\n${await new OwnerMemories(db(), this.userId()).promptSection()}`,
-          },
+          }),
         ],
         tools: [
           ...librarianToolset.filter((t) => OWNER_TOOLS.has(t.name)),
@@ -586,9 +606,18 @@ export class Librarian extends DurableObject<Env> {
         name: "publicist",
         sections: [
           { key: "publicist_role", render: () => PUBLICIST_INSTRUCTIONS, tag: false },
-          { key: "publicist_membership", render: async (i) => (await publicist.first(i)).settings },
-          { key: "published_topics", render: async (i) => (await publicist.same(i)).published },
-          { key: "pitched_topics", render: async (i) => (await publicist.same(i)).pitched },
+          settled({
+            key: "publicist_membership",
+            render: async (i) => (await publicist.first(i)).settings,
+          }),
+          settled({
+            key: "published_topics",
+            render: async (i) => (await publicist.same(i)).published,
+          }),
+          settled({
+            key: "pitched_topics",
+            render: async (i) => (await publicist.same(i)).pitched,
+          }),
         ],
         tools: publicistTools(host),
       }),
@@ -602,7 +631,7 @@ export class Librarian extends DurableObject<Env> {
       }),
       today: defineExtension({
         name: "today",
-        sections: [{ key: "today", render: () => todaySection(now()) }],
+        sections: [settled({ key: "today", render: () => todaySection(now()) })],
       }),
     };
     for (const extension of Object.values(this.extensions)) this.registry.install(extension);

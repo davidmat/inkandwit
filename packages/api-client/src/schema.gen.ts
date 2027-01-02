@@ -2723,7 +2723,7 @@ export interface components {
             /** @enum {string} */
             caseField?: "input" | "state";
             /** @enum {string} */
-            protocol?: "workers-ai" | "openai" | "gemini";
+            protocol?: "workers-ai" | "openai" | "gemini" | "whisper" | "deepgram" | "xai";
             dimensions?: number;
             minSimilarity?: number;
             queryInstruction?: string;
@@ -2797,6 +2797,8 @@ export interface components {
             /** @constant */
             kind: "speech";
             model: string;
+            /** @enum {string} */
+            protocol?: "whisper" | "deepgram" | "xai";
             chunkBytes: number;
             price: components["schemas"]["AiPrice"];
         } | {

@@ -71,12 +71,14 @@ const VideoModel = z.object({
 });
 
 /**
- * The speech-to-text model behind `transcribe` (Workers AI Whisper: base64 audio in, WebVTT out).
+ * The speech-to-text model behind `transcribe`, and the shape its request and answer have
+ * (`speech.ts`, decision 1990); without one it is Workers AI's Whisper.
  * Its price is per million seconds of audio, so `prices.transcribe.input` is dollars per million
  * seconds.
  */
 const SpeechModel = z.object({
   model: z.string().min(1),
+  protocol: z.enum(["whisper", "deepgram", "xai"]).optional(),
   /** Bytes of audio sent in one request; longer files are sent in pieces of this size. */
   chunkBytes: z.number().int().positive().default(1_048_576),
 });

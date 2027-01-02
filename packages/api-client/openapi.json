@@ -403,7 +403,10 @@
             "enum": [
               "workers-ai",
               "openai",
-              "gemini"
+              "gemini",
+              "whisper",
+              "deepgram",
+              "xai"
             ]
           },
           "dimensions": {
@@ -748,6 +751,14 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
+              },
+              "protocol": {
+                "type": "string",
+                "enum": [
+                  "whisper",
+                  "deepgram",
+                  "xai"
+                ]
               },
               "chunkBytes": {
                 "type": "integer",
