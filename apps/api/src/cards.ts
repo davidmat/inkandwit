@@ -20,8 +20,9 @@ import type {
   CardRef,
   CardState,
 } from "@library/schema";
+import { UNDO_REFUSED } from "@library/schema";
 import { acceptAcquisition } from "./acquire";
-import { Activities, UNDO_REFUSED } from "./activity";
+import { Activities } from "./activity";
 import { Acquisitions } from "./bulletin";
 import { CHANGED_ROW, changeRow } from "./changes";
 import { Collections } from "./collections";
@@ -85,6 +86,8 @@ export const HOUSEKEEPING = new Set([
 ]);
 
 const ON_BOARD: CardState[] = ["new", "seen"];
+const ALREADY_ANSWERED = "This card was already answered.";
+const BEING_ACCEPTED = "That suggestion is being accepted just now.";
 
 /** What a card's actions need, by kind. */
 export interface CardData {
@@ -310,6 +313,37 @@ export class Cards {
     };
   }
 
+  /**
+   * The cards an agent from outside reads (an assistant over MCP, the browser's own over WebMCP).
+   * One about an item marked "do not process" is left out, as its body can quote the item or name
+   * it (decision 734). Pages are read until enough cards are left, at most ten of them.
+   */
+  async listForAgents(
+    options: { history?: boolean | undefined; before?: string | undefined; limit?: number } = {},
+  ): Promise<CardList> {
+    const limit = options.limit ?? 30;
+    const cards: Card[] = [];
+    let next = options.before ?? null;
+    for (let page = 0; page < 10 && cards.length <= limit; page++) {
+      const read = await this.list({
+        history: options.history ?? false,
+        limit: 50,
+        ...(next ? { before: next } : {}),
+      });
+      const marked = await markedRefs(this.db, this.userId, read.cards);
+      cards.push(
+        ...read.cards.filter((card) => !card.refs.some((r) => marked.has(`${r.type}:${r.id}`))),
+      );
+      next = read.next;
+      if (!next) break;
+    }
+    const last = cards[limit - 1];
+    return {
+      cards: cards.slice(0, limit),
+      next: cards.length > limit && last ? `${last.createdAt}.${last.id}` : next,
+    };
+  }
+
   async get(id: string): Promise<Card | null> {
     const row = await this.row(id);
     return row ? this.toCard(row) : null;
@@ -488,30 +522,25 @@ export class Cards {
   async act(env: Env, id: string, action: string): Promise<CardActResult> {
     const row = await this.row(id);
     if (!row) return { error: "not found", status: 404 };
-    if (!ON_BOARD.includes(row.state))
-      return {
-        error: `the card was already ${row.state === "acted" ? "acted on" : row.state}`,
-        status: 409,
-      };
+    if (!ON_BOARD.includes(row.state)) return { error: ALREADY_ANSWERED, status: 409 };
     const data = JSON.parse(row.data) as CardData;
     const done = async (extra: { itemId?: string | null; sourceId?: string | null } = {}) => {
       await this.db.batch(this.stateStatements(id, "acted", action));
       return this.answer(id, extra);
     };
-    const unknown = { error: `this card has no action “${action}”`, status: 422 as const };
+    const unknown = { error: "This card does not offer that.", status: 422 as const };
 
     switch (row.kind) {
       case "acquisition": {
         if (action !== "accept" && action !== "decline") return unknown;
         const acquisitions = new Acquisitions(this.db, this.userId);
         const acquisition = row.subject_id ? await acquisitions.get(row.subject_id) : null;
-        if (!acquisition) return { error: "the suggestion is gone", status: 410 };
+        if (!acquisition) return { error: "That suggestion is no longer there.", status: 410 };
         if (acquisition.state !== "pending")
-          return { error: `the suggestion was already ${acquisition.state}`, status: 409 };
+          return { error: "That suggestion was already answered.", status: 409 };
         if (action === "decline") {
           const declined = await acquisitions.decide(acquisition.id, "declined", null);
-          if (declined === "taken")
-            return { error: "the suggestion is being accepted", status: 409 };
+          if (declined === "taken") return { error: BEING_ACCEPTED, status: 409 };
           return this.answer(id);
         }
         // Accepting saves, and a member's saves have a limit whichever door they come through:
@@ -524,9 +553,8 @@ export class Cards {
         } catch (error) {
           return dayFull(error);
         }
-        if (accepted === "taken")
-          return { error: "the suggestion is already being accepted", status: 409 };
-        if (accepted === "gone") return { error: "the entry is gone", status: 410 };
+        if (accepted === "taken") return { error: BEING_ACCEPTED, status: 409 };
+        if (accepted === "gone") return { error: "That entry is no longer in Feeds.", status: 410 };
         if ("error" in accepted) return { error: accepted.error, status: 503 };
         return this.answer(id, { itemId: accepted.itemId });
       }
@@ -534,7 +562,7 @@ export class Cards {
         if (action !== "read") return unknown;
         const library = new Library(this.db, this.userId);
         const item = data.itemId ? await library.getItem(data.itemId) : null;
-        if (!item) return { error: "the item is gone", status: 410 };
+        if (!item) return { error: "That item is no longer in the library.", status: 410 };
         if (item.shelf !== "reading") await library.moveToShelf(item.id, "reading");
         return done({ itemId: item.id });
       }
@@ -557,7 +585,7 @@ export class Cards {
         if (action !== "add" || !data.collectionId) return unknown;
         const collections = new Collections(this.db, this.userId);
         if (!(await collections.get(data.collectionId)))
-          return { error: "the Collection is gone", status: 410 };
+          return { error: "That Collection is no longer there.", status: 410 };
         const library = new Library(this.db, this.userId);
         for (const itemId of data.itemIds ?? [])
           if (await library.getItem(itemId)) await collections.addItem(data.collectionId, itemId);
@@ -569,8 +597,8 @@ export class Cards {
         const activityId = action.slice(5);
         if (!data.lines?.some((l) => l.activityId === activityId)) return unknown;
         const undone = await new Activities(this.db, this.userId).undo(activityId, env);
-        if (undone === "missing") return { error: "the action is gone", status: 410 };
-        if (undone === "already") return { error: "already undone", status: 409 };
+        if (undone === "missing")
+          return { error: "That change is no longer in the log.", status: 410 };
         if (typeof undone === "string") return { error: UNDO_REFUSED[undone], status: 409 };
         // Once every line is undone there is nothing left to decide.
         const card = await this.get(id);
@@ -588,7 +616,7 @@ export class Cards {
           )
           .bind(action, at, at, this.userId, id)
           .run();
-        if (!claimed.meta.changes) return { error: "the card was already acted on", status: 409 };
+        if (!claimed.meta.changes) return { error: ALREADY_ANSWERED, status: 409 };
         await recordRecall(this.db, this.userId, data.highlightId, action === "remembered", at);
         return done();
       }
@@ -835,9 +863,47 @@ export async function usersWithUnreported(db: D1Database): Promise<string[]> {
   return results.map((r) => r.user_id);
 }
 
-function cursorParts(cursor: string): [number, string] {
+export function cursorParts(cursor: string): [number, string] {
   const dot = cursor.indexOf(".");
   const at = Number(cursor.slice(0, dot));
   if (dot < 0 || !Number.isFinite(at)) throw new RangeError("invalid cursor");
   return [at, cursor.slice(dot + 1)];
+}
+
+/** The refs (`type:id`) of these cards that point at a marked item, or a highlight or note on one. */
+async function markedRefs(
+  db: D1Database,
+  userId: string,
+  cards: { refs: { type: string; id: string }[] }[],
+): Promise<Set<string>> {
+  const refsOf = (type: string) => [
+    ...new Set(cards.flatMap((c) => c.refs.filter((r) => r.type === type).map((r) => r.id))),
+  ];
+  const marked = new Set<string>();
+  const lookups = [
+    {
+      type: "item",
+      sql: "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN",
+    },
+    {
+      type: "highlight",
+      sql: "SELECT h.id FROM highlights h JOIN items i ON i.id = h.item_id WHERE h.user_id = ? AND i.do_not_process = 1 AND h.id IN",
+    },
+    {
+      type: "note",
+      sql: "SELECT n.id FROM notes n JOIN items i ON i.id = n.item_id WHERE n.user_id = ? AND i.do_not_process = 1 AND n.id IN",
+    },
+  ];
+  for (const { type, sql } of lookups) {
+    const ids = refsOf(type);
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90);
+      const { results } = await db
+        .prepare(`${sql} (${chunk.map(() => "?").join(", ")})`)
+        .bind(userId, ...chunk)
+        .all<{ id: string }>();
+      for (const row of results) marked.add(`${type}:${row.id}`);
+    }
+  }
+  return marked;
 }

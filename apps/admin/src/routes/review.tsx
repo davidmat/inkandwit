@@ -1,8 +1,10 @@
 import { isFailed } from "@library/schema";
 import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
+import { doneAt } from "../done";
 import { AppReviewPage } from "../review";
-import { need, page } from "../route";
+import { need, page, statusOf } from "../route";
+import { isSure } from "../sure";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -22,17 +24,21 @@ routes.post("/app-review", async (c) => {
   // Only the form's own two values do anything.
   if (form.what !== "open" && form.what !== "close") return c.redirect("/app-review", 303);
   if (form.what === "close") {
+    if (!isSure(form)) return c.redirect("/app-review", 303);
     const closed = need(await api.closeReview(c.var.token));
-    if (!isFailed(closed)) return c.redirect("/app-review", 303);
+    if (!isFailed(closed)) return c.redirect(doneAt("/app-review", "review-closed"), 303);
     const review = need(await api.review(c.var.token));
     return page(
       c,
       "App review",
       "app-review",
       <AppReviewPage review={review} error={closed.error} />,
-      { status: 409 },
+      { status: statusOf(closed) },
     );
   }
+  // Opening a way in that is open ends the password Apple was given. One that is closed has none.
+  if (!isSure(form) && need(await api.review(c.var.token)).open)
+    return c.redirect("/app-review", 303);
   // The password is in this one answer and in no address, and is never shown again.
   const opened = need(await api.openReview(c.var.token));
   const review = need(await api.review(c.var.token));
@@ -44,6 +50,6 @@ routes.post("/app-review", async (c) => {
       review={review}
       {...(isFailed(opened) ? { error: opened.error } : { opened })}
     />,
-    { status: isFailed(opened) ? 409 : 200 },
+    { status: isFailed(opened) ? statusOf(opened) : 200 },
   );
 });

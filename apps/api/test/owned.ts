@@ -36,6 +36,7 @@ export const OWNED: [prefix: string, params: Record<string, keyof Library | "lit
   ["/push/devices/{id}", { id: "device" }],
   ["/membership/passkeys/{id}", { id: "passkey" }],
   ["/membership/extensions/{id}", { id: "extension" }],
+  ["/membership/assistants/{id}", { id: "assistant" }],
 ];
 
 /** The route's path with the library's things in it, or null when `OWNED` has no line for it. */

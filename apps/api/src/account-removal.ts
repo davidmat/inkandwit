@@ -32,6 +32,7 @@ import { deleteVectors, VECTOR_KINDS, type VectorKind } from "./vectors";
 export const MEMBER_TABLES = [
   "acquisitions",
   "activities",
+  "assistant_connections",
   "assistant_sign_ins",
   "auth_challenges",
   "bench_sign_ins",

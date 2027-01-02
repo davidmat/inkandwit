@@ -1,7 +1,7 @@
 import { type Block, type ExtractorInfo, type ItemType, inlineText } from "@library/schema";
 import { Readability } from "@mozilla/readability";
 import Defuddle from "defuddle";
-import { codeLanguage, codeText, htmlToBlocks } from "./blocks";
+import { codeLanguage, codeText, convertBlocks, htmlToBlocks, settlePlaces } from "./blocks";
 import { parseDocument, parseFragment, prepareForExtraction } from "./dom";
 import { withRoomForDrawings } from "./drawing";
 import { markdownToBlocks } from "./markdown";
@@ -24,6 +24,7 @@ export {
   type XMedia,
   type XPostData,
   type XRun,
+  xSize,
   xVideoHtml,
 } from "./sites/x";
 
@@ -49,6 +50,7 @@ interface Candidate {
   title: string | null;
   type?: ItemType | undefined;
   author?: string | undefined;
+  published?: string | undefined;
   extractor: ExtractorInfo;
   quality: number;
 }
@@ -61,6 +63,25 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
   const url = new URL(input.url);
   const allowed = new Set(input.stages ?? STAGES);
   const trace: StageOutcome[] = [];
+  // A file's bytes read as text are no page: nothing is read from them, and no model is asked.
+  if (isFileBytes(input.html))
+    return {
+      blocks: [],
+      title: null,
+      author: null,
+      published: null,
+      language: null,
+      type: null,
+      extractor: { name: "none", version: EXTRACTOR_VERSION },
+      quality: 0,
+      trace: STAGES.map((stage) => ({ stage, outcome: "skipped" })),
+    };
+  // A page may leave its <html> out, and text has no element at all: both get one to be read in.
+  if (parseDocument(input.html).documentElement?.tagName.toUpperCase() !== "HTML")
+    input = {
+      ...input,
+      html: `<!doctype html><html><body>${input.html.replace(/^\s*<!doctype[^>]*>/i, "")}</body></html>`,
+    };
   const meta = metadata(input.html, input.url);
   const words = pageWords(parseDocument(input.html));
   let best: Candidate | null = null;
@@ -70,9 +91,10 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
     extractor: ExtractorInfo,
     blocks: Block[],
     title: string | null,
+    said: Pick<Candidate, "type" | "author" | "published"> = {},
   ) => {
     const quality = assessQuality(blocks, words);
-    const candidate = { blocks, title, extractor, quality: quality.score };
+    const candidate = { ...said, blocks, title, extractor, quality: quality.score };
     if (!best || candidate.quality > best.quality) best = candidate;
     trace.push({
       stage,
@@ -87,12 +109,13 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
     blocks: ensureTitle(
       withRoomForDrawings(candidate.blocks),
       // A page without any <h1> shows its title only in <title>; site extractors decide their own.
-      meta.heading ??
-        (meta.hasH1 || candidate.extractor.name.startsWith("site-") ? null : meta.title),
+      candidate.extractor.name.startsWith("site-")
+        ? siteTitle(candidate, meta.heading)
+        : (meta.heading ?? (meta.hasH1 ? null : meta.title)),
     ),
-    title: githubRepo(url.href, input.html) ?? candidate.title ?? meta.heading ?? meta.title,
+    title: candidate.title ?? meta.heading ?? meta.title,
     author: candidate.author ?? meta.author,
-    published: meta.published,
+    published: dayOf(candidate.published) ?? meta.published,
     language: meta.language,
     type: candidate.type ?? null,
     extractor: candidate.extractor,
@@ -117,11 +140,16 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
             title: result.title ?? null,
             type: result.type,
             author: result.author,
+            published: result.published,
             extractor: info,
             quality,
           });
-        } else if (consider("site", info, result.blocks, result.title ?? null) && best)
-          return finish(best);
+        } else {
+          const { type, author, published } = result;
+          const said = { type, author, published };
+          if (consider("site", info, result.blocks, result.title ?? null, said) && best)
+            return finish(best);
+        }
       } catch (error) {
         trace.push({ stage: "site", extractor: info, outcome: "failed", error: String(error) });
       }
@@ -133,17 +161,17 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
     const info = { name: "defuddle", version: DEFUDDLE_VERSION };
     try {
       const result = runDefuddle(input.html, input.url, true);
-      let blocks = htmlToBlocks(parseFragment(result.content), { baseUrl: input.url });
+      let blocks = convertBlocks(parseFragment(result.content), { baseUrl: input.url });
       const removals = result.debug?.removals ?? [];
       if (removals.some((r) => RESTORED.has(r.reason ?? ""))) {
         const full = runDefuddle(input.html, input.url, false);
         blocks = restoreRemovals(
           blocks,
-          htmlToBlocks(parseFragment(full.content), { baseUrl: input.url }),
+          convertBlocks(parseFragment(full.content), { baseUrl: input.url }),
           removals,
         );
       }
-      blocks = withSourceCode(blocks, input.html);
+      blocks = withSourceCode(settlePlaces(blocks), input.html);
       if (consider("defuddle", info, blocks, result.title || null) && best) return finish(best);
     } catch (error) {
       trace.push({ stage: "defuddle", extractor: info, outcome: "failed", error: String(error) });
@@ -196,6 +224,25 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
     quality: 0,
   };
   return finish(fallback);
+}
+
+/** The page's heading, unless the site's own title opens the content already. */
+function siteTitle({ blocks, title }: Candidate, heading: string | null): string | null {
+  const first = blocks[0];
+  const opens = first?.type === "heading" && first.level === 1;
+  return opens && inlineText(first.content) === title ? null : heading;
+}
+
+/** Whether a page's text is a PDF's, or holds what no text does: nulls, or many control characters. */
+function isFileBytes(html: string): boolean {
+  const start = html.slice(0, 1024);
+  if (/^\s*%PDF-/.test(start) || start.includes("\0")) return true;
+  let controls = 0;
+  for (let i = 0; i < start.length; i++) {
+    const code = start.charCodeAt(i);
+    if (code === 0xfffd || (code < 32 && (code < 9 || code > 13) && code !== 27)) controls++;
+  }
+  return controls > start.length / 10;
 }
 
 const RESTORED = new Set([
@@ -439,32 +486,4 @@ export function repairInput(html: string, limit = 200_000): string {
         el.removeAttribute(attr.name);
   const body = document.body?.innerHTML ?? html;
   return body.replace(/\s+/g, " ").slice(0, limit);
-}
-
-/**
- * A GitHub repository's home page is titled `owner/name` (issue #105): its page title adds the
- * description ("request/request: Simplified HTTP request client."), and its README's heading may
- * be the project's name alone. Only a page that says it is that repository (GitHub's
- * `octolytics-dimension-repository_nwo` meta) counts, so github.com's other two-part addresses
- * (`apps/foo`, `enterprise/...`) keep their own titles. Null for anything else.
- */
-export function githubRepo(url: string, html: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (parsed.hostname !== "github.com" && parsed.hostname !== "www.github.com") return null;
-  const parts = parsed.pathname.split("/").filter(Boolean);
-  if (parts.length !== 2) return null;
-  const nwo =
-    /<meta[^>]+name=["']octolytics-dimension-repository_nwo["'][^>]*content=["']([^"']+)["']/i.exec(
-      html,
-    )?.[1] ??
-    /<meta[^>]+content=["']([^"']+)["'][^>]*name=["']octolytics-dimension-repository_nwo["']/i.exec(
-      html,
-    )?.[1];
-  const path = `${parts[0]}/${(parts[1] as string).replace(/\.git$/, "")}`;
-  return nwo && nwo.toLowerCase() === path.toLowerCase() ? nwo : null;
 }

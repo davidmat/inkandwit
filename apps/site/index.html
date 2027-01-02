@@ -112,32 +112,33 @@
           </g>
         </svg>
 
-        <a class="button button-primary" href="https://members.inkandwit.app">Sign in</a>
+        <a class="button button-primary" href="%VITE_WEB_URL%/sign-up">Create an account</a>
       </div>
       <div class="entrance">
         <p class="entrance-what">A personal library for everything you mean to come back to.</p>
-        <p>New here? <a href="https://members.inkandwit.app/sign-up">Create an account</a></p>
+        <p>Already a member? <a href="%VITE_WEB_URL%">Sign in</a></p>
       </div>
     </header>
 
     <p class="ticker" aria-hidden="true">
-      <span class="ticker-run">
-        <span>Library</span><span>Reading shelf</span><span>Reference</span><span>Archive</span
-        ><span>Up next</span><span>Encyclopedia</span><span>Chat</span><span>Bulletin</span
-        ><span>Collections</span><span>Feeds</span><span>Writing desk</span
-        ><span>Membership</span><span>Library</span><span>Reading shelf</span><span>Reference</span
-        ><span>Archive</span><span>Up next</span><span>Encyclopedia</span><span>Chat</span
-        ><span>Bulletin</span><span>Collections</span><span>Feeds</span
-        ><span>Writing desk</span><span>Membership</span>
-      </span>
+      <span>Library</span>
+      <span>Reading shelf</span>
+      <span>Reference</span>
+      <span>Archive</span>
+      <span>Up next</span>
+      <span>Encyclopedia</span>
+      <span>Chat</span>
+      <span>Bulletin</span>
+      <span>Collections</span>
+      <span>Feeds</span>
+      <span>Writing desk</span>
+      <span>Membership</span>
     </p>
 
     <main>
       <section class="band plate manifesto-band" aria-labelledby="manifesto">
         <div class="wide">
-          <h2 class="manifesto" id="manifesto">
-            <span>Don&rsquo;t</span> <span>outsource</span> <span>understanding.</span>
-          </h2>
+          <h2 class="headline" id="manifesto">Don&rsquo;t outsource understanding.</h2>
           <div class="manifesto-foot">
             <p class="standfirst">
               Ink&nbsp;&amp;&nbsp;Wit is a personal knowledge library. One place for everything you
@@ -151,416 +152,345 @@
         </div>
       </section>
 
-      <section class="band labour" aria-labelledby="labour">
+      <section class="band" aria-labelledby="member">
+        <div class="wide">
+          <h2 class="headline" id="member">What a member does.</h2>
+          <div class="steps">
+            <div class="step">
+              <div class="step-words">
+                <div class="step-part">
+                  <h3><span class="step-no" aria-hidden="true">1</span> Save</h3>
+                  <p class="step-lead">Keep anything, in one move.</p>
+                  <p class="reading">
+                    Articles, videos, podcasts, threads, PDFs, EPUBs, repos and tools, from the web app or
+                    from the page you are on. Every item gets a permanent snapshot, so it is still there
+                    when the original is not.
+                  </p>
+                </div>
+              </div>
+              <figure class="shot">
+                <picture>
+                  <source
+                    media="(max-width: 640px) and (prefers-color-scheme: dark)"
+                    srcset="/screenshots/library-reading--phone-dark.png"
+                    width="390"
+                    height="844"
+                  />
+                  <source
+                    media="(max-width: 640px)"
+                    srcset="/screenshots/library-reading--phone-light.png"
+                    width="390"
+                    height="844"
+                  />
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/screenshots/library-reading--desktop-dark.png"
+                    width="1440"
+                    height="900"
+                  />
+                  <img
+                    src="/screenshots/library-reading--desktop-light.png"
+                    width="1440"
+                    height="900"
+                    loading="lazy"
+                    alt="The Library, open on the Reading shelf: seven saved items, each with its source, one with a thin progress bar, and a ranked list of five called Up next, with a one-line reason for each."
+                  />
+                </picture>
+                <figcaption>The Reading shelf. Up next is the Librarian&rsquo;s ranked five, each with its reason.</figcaption>
+              </figure>
+            </div>
+            <div class="step">
+              <div class="step-words">
+                <div class="step-part">
+                  <h3><span class="step-no" aria-hidden="true">2</span> Read</h3>
+                  <p class="step-lead">The text, and nothing in its way.</p>
+                  <p class="reading">
+                    A clean reading view. Code blocks are kept exactly, a PDF keeps its pages, and video and
+                    audio come with their transcript alongside. The newest hundred on your shelf open
+                    without a connection.
+                  </p>
+                </div>
+                <div class="step-part">
+                  <h3><span class="step-no" aria-hidden="true">3</span> Highlight</h3>
+                  <p class="step-lead">The pink is yours.</p>
+                  <p class="reading">
+                    Select a passage and it is highlighted. Add a note if you have one. An image, a region of
+                    a PDF page or a moment in a video can be captured the same way.
+                  </p>
+                </div>
+              </div>
+              <figure class="shot">
+                <picture>
+                  <source
+                    media="(max-width: 640px) and (prefers-color-scheme: dark)"
+                    srcset="/screenshots/reader-highlight--phone-dark.png"
+                    width="390"
+                    height="844"
+                  />
+                  <source
+                    media="(max-width: 640px)"
+                    srcset="/screenshots/reader-highlight--phone-light.png"
+                    width="390"
+                    height="844"
+                  />
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/screenshots/reader-highlight--desktop-dark.png"
+                    width="1440"
+                    height="900"
+                  />
+                  <img
+                    src="/screenshots/reader-highlight--desktop-light.png"
+                    width="1440"
+                    height="900"
+                    loading="lazy"
+                    alt="An essay open in the reader, with passages highlighted in pink. On a wide screen the margin holds a summary, the item's highlights and a note."
+                  />
+                </picture>
+                <figcaption>An essay in the reader. The words are the author&rsquo;s and the pink is the member&rsquo;s.</figcaption>
+              </figure>
+            </div>
+            <div class="step">
+              <div class="step-words">
+                <div class="step-part">
+                  <h3><span class="step-no" aria-hidden="true">4</span> Find it compiled and cited</h3>
+                  <p class="step-lead">Your reading, written up. Every line sourced.</p>
+                  <p class="reading">
+                    The Librarian compiles the Encyclopedia: pages on the subjects, people and tools in your
+                    library, built first from your highlights and notes. Each sentence cites the highlight,
+                    note or item it rests on. When two sources disagree, the page keeps both. You steer
+                    by commenting, and every revision can be undone.
+                  </p>
+                </div>
+              </div>
+              <figure class="shot">
+                <picture>
+                  <source
+                    media="(max-width: 640px) and (prefers-color-scheme: dark)"
+                    srcset="/screenshots/encyclopedia-page--phone-dark.png"
+                    width="390"
+                    height="844"
+                  />
+                  <source
+                    media="(max-width: 640px)"
+                    srcset="/screenshots/encyclopedia-page--phone-light.png"
+                    width="390"
+                    height="844"
+                  />
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/screenshots/encyclopedia-page--desktop-dark.png"
+                    width="1440"
+                    height="900"
+                  />
+                  <img
+                    src="/screenshots/encyclopedia-page--desktop-light.png"
+                    width="1440"
+                    height="900"
+                    loading="lazy"
+                    alt="An Encyclopedia page titled Street trees. Each sentence ends in a numbered citation, and on a wide screen the margin lists the three items they come from, with a highlight and a note."
+                  />
+                </picture>
+                <figcaption>A page in the Encyclopedia. Each number is an item, a highlight or a note.</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band ruled" aria-labelledby="labour">
         <div class="wide">
           <h2 class="headline" id="labour">The Librarian files. You&nbsp;think.</h2>
-          <div class="duo">
-            <div class="slip slip-librarian">
-              <h3>The Librarian</h3>
-              <ul class="verbs">
-                <li>Files.</li>
-                <li>Compiles.</li>
-                <li>Cites.</li>
-                <li>Suggests.</li>
-              </ul>
-            </div>
-            <div class="slip slip-you">
-              <h3>You</h3>
-              <ul class="verbs">
-                <li>Read.</li>
-                <li>Decide.</li>
-                <li>Conclude.</li>
-              </ul>
-            </div>
-          </div>
-          <p class="reading lede">
-            <mark>Your highlights and notes outweigh anything a model writes.</mark> Every sentence
-            on a compiled page names the source it rests on.
-          </p>
-        </div>
-      </section>
-
-      <section class="band inks" aria-labelledby="two-inks">
-        <div class="wide">
-          <h2 class="headline" id="two-inks">Two inks on paper.</h2>
-          <dl class="proofs">
-            <div class="proof">
-              <dt class="swatch swatch-ink">
-                <span class="swatch-name">Blue</span>
-                <span class="swatch-word">Ink</span>
-              </dt>
-              <dd class="reading">
-                The published world of ideas. Everything written, filmed and recorded that you
-                collect, printed as it arrived.
-              </dd>
-            </div>
-            <div class="proof">
-              <dt class="swatch swatch-wit">
-                <span class="swatch-name">Pink</span>
-                <span class="swatch-word">Wit</span>
-              </dt>
-              <dd class="reading">
-                Your own reasoning, in the older sense of the word: keeping your wits about you.
-                <mark>A highlight is the clearest case: your reading, laid over the printed
-                text.</mark>
-              </dd>
-            </div>
-            <div class="proof">
-              <dt class="swatch swatch-amp">
-                <span class="swatch-name">Neither</span>
-                <span class="visually-hidden">&amp;</span>
-                <svg class="swatch-art" viewBox="178 4 82 76" aria-hidden="true" focusable="false">
-                  <use href="#ampersand" />
-                </svg>
-              </dt>
-              <dd class="reading">
-                The relationship between the two. The Librarian works here. It helps your reading
-                along, never replaces it, and has no ink of its own.
-              </dd>
-            </div>
-            <div class="proof">
-              <dt class="swatch swatch-over">
-                <span class="swatch-name">Blue over pink</span>
-                <svg class="swatch-art" viewBox="0 0 200 120" aria-hidden="true" focusable="false">
-                  <circle class="over-pink" cx="70" cy="60" r="56" />
-                  <circle class="over-blue" cx="130" cy="60" r="56" />
-                </svg>
-                <span class="swatch-word">Overprint</span>
-              </dt>
-              <dd class="reading">
-                Where the two meet on the page, the blue prints over the pink. That overlap is
-                understanding. It is the point of the place.
-              </dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-
-      <section class="member" aria-labelledby="member">
-        <div class="band member-head">
-          <div class="wide">
-            <h2 class="headline" id="member">What a member does.</h2>
-          </div>
-        </div>
-
-        <div class="band step step-save">
-          <div class="wide">
-            <div class="step-grid">
-              <div class="step-title">
-                <span class="step-no" aria-hidden="true">01</span>
-                <h3>Save</h3>
-              </div>
-              <div class="step-copy">
-                <p class="step-lead">Keep anything, in one move.</p>
-                <p class="reading">
-                  Articles, videos, threads, PDFs, EPUBs, repos and tools, from the web app or from
-                  the page you are on. Every item gets a permanent snapshot, so it is still there
-                  when the original is not.
-                </p>
-                <dl class="shelves">
-                  <div>
-                    <dt>Reading shelf</dt>
-                    <dd>Where it waits for you.</dd>
-                  </div>
-                  <div>
-                    <dt>Reference</dt>
-                    <dd>What you use rather than read.</dd>
-                  </div>
-                  <div>
-                    <dt>Archive</dt>
-                    <dd>What you set aside, kept and searchable.</dd>
-                  </div>
-                </dl>
-              </div>
-            </div>
-          </div>
-          <figure class="shot">
-            <picture>
-              <source
-                media="(max-width: 640px) and (prefers-color-scheme: dark)"
-                srcset="/screenshots/library-reading--phone-dark.png"
-                width="390"
-                height="844"
-              />
-              <source
-                media="(max-width: 640px)"
-                srcset="/screenshots/library-reading--phone-light.png"
-                width="390"
-                height="844"
-              />
-              <source
-                media="(prefers-color-scheme: dark)"
-                srcset="/screenshots/library-reading--desktop-dark.png"
-                width="1440"
-                height="900"
-              />
-              <img
-                src="/screenshots/library-reading--desktop-light.png"
-                width="1440"
-                height="900"
-                loading="lazy"
-                alt="The Library, open on the Reading shelf: nine saved items, each with its source and a thin progress bar, and a ranked list of five called Up next, with a one-line reason for each."
-              />
-            </picture>
-            <figcaption><b>Fig. 1</b> The Reading shelf in the Library. Up next is the Librarian&rsquo;s ranked five, each with its reason.</figcaption>
-          </figure>
-        </div>
-
-        <div class="band step step-read">
-          <div class="wide">
-            <div class="step-pair">
-              <div class="step-half">
-                <div class="step-title">
-                  <span class="step-no" aria-hidden="true">02</span>
-                  <h3>Read</h3>
+          <div class="labour">
+            <div class="labour-words">
+              <dl class="verbs">
+                <div>
+                  <dt>The Librarian</dt>
+                  <dd>Files. Compiles. Cites. Suggests.</dd>
                 </div>
-                <p class="step-lead">The text, and nothing in its way.</p>
-                <p class="reading">
-                  A clean reading view, set in the type you are reading now. Code blocks are kept
-                  exactly, a PDF keeps its pages, and video and audio come with their transcript
-                  alongside.
-                </p>
-              </div>
-              <div class="step-half">
-                <div class="step-title">
-                  <span class="step-no" aria-hidden="true">03</span>
-                  <h3>Highlight</h3>
+                <div>
+                  <dt>You</dt>
+                  <dd>Read. Decide. Conclude.</dd>
                 </div>
-                <p class="step-lead">The pink is yours.</p>
-                <p class="reading">
-                  Select a passage and it is highlighted. Add a note if you have one. A capture
-                  does the same for an image, a region of a PDF page or a moment in a video. One
-                  highlight style, no colours to choose from.
-                </p>
-              </div>
+              </dl>
+              <p class="reading">
+                Your highlights and notes outweigh anything a model writes. Every sentence on a
+                compiled page names the source it rests on.
+              </p>
+            </div>
+            <div class="inks">
+              <h3>Two inks on paper</h3>
+              <dl class="proofs">
+                <div class="proof">
+                  <dt class="swatch swatch-ink">Ink</dt>
+                  <dd>What was published: everything written, filmed and recorded that you collect.</dd>
+                </div>
+                <div class="proof">
+                  <dt class="swatch swatch-wit">Wit</dt>
+                  <dd>Your own reasoning. A highlight is your reading, laid over the printed text.</dd>
+                </div>
+                <div class="proof">
+                  <dt class="swatch swatch-amp">
+                    <span class="visually-hidden">&amp;</span>
+                    <svg viewBox="178 4 82 76" aria-hidden="true" focusable="false">
+                      <use href="#ampersand" />
+                    </svg>
+                  </dt>
+                  <dd>The Librarian, who works between the two and has no ink of its own.</dd>
+                </div>
+              </dl>
             </div>
           </div>
-          <figure class="shot">
-            <picture>
-              <source
-                media="(max-width: 640px) and (prefers-color-scheme: dark)"
-                srcset="/screenshots/reader-highlight--phone-dark.png"
-                width="390"
-                height="844"
-              />
-              <source
-                media="(max-width: 640px)"
-                srcset="/screenshots/reader-highlight--phone-light.png"
-                width="390"
-                height="844"
-              />
-              <source
-                media="(prefers-color-scheme: dark)"
-                srcset="/screenshots/reader-highlight--desktop-dark.png"
-                width="1440"
-                height="900"
-              />
-              <img
-                src="/screenshots/reader-highlight--desktop-light.png"
-                width="1440"
-                height="900"
-                loading="lazy"
-                alt="An essay open in the reader, with passages highlighted in pink. On a wide screen the margin holds a summary, the item's highlights and a note."
-              />
-            </picture>
-            <figcaption><b>Fig. 2</b> An essay in the reader. The words are the author&rsquo;s and the pink is the member&rsquo;s.</figcaption>
-          </figure>
-        </div>
-
-        <div class="band step step-find">
-          <div class="wide">
-            <div class="step-grid">
-              <div class="step-title">
-                <span class="step-no" aria-hidden="true">04</span>
-                <h3>Find it compiled and&nbsp;cited</h3>
-              </div>
-              <div class="step-copy">
-                <p class="step-lead">Your reading, written up. Every line sourced.</p>
-                <p class="reading">
-                  From everything you read, the Librarian compiles the Encyclopedia: pages on the
-                  subjects, people and tools in your library.
-                </p>
-                <ol class="cited">
-                  <li>Built first from your highlights and notes.</li>
-                  <li>No sentence comes from anywhere but your own sources.</li>
-                  <li>Each one cites the highlight, note or item it rests on.</li>
-                  <li>When two sources disagree, the page keeps both, with their dates.</li>
-                  <li>You steer by commenting, and every revision can be undone.</li>
-                </ol>
-              </div>
-            </div>
-          </div>
-          <figure class="shot">
-            <picture>
-              <source
-                media="(max-width: 640px) and (prefers-color-scheme: dark)"
-                srcset="/screenshots/encyclopedia-page--phone-dark.png"
-                width="390"
-                height="844"
-              />
-              <source
-                media="(max-width: 640px)"
-                srcset="/screenshots/encyclopedia-page--phone-light.png"
-                width="390"
-                height="844"
-              />
-              <source
-                media="(prefers-color-scheme: dark)"
-                srcset="/screenshots/encyclopedia-page--desktop-dark.png"
-                width="1440"
-                height="900"
-              />
-              <img
-                src="/screenshots/encyclopedia-page--desktop-light.png"
-                width="1440"
-                height="900"
-                loading="lazy"
-                alt="An Encyclopedia page titled Agent scaffolding. Each sentence ends in a numbered citation, and the margin lists the five sources: two items, two of the member's highlights and one of their notes, each with its date."
-              />
-            </picture>
-            <figcaption><b>Fig. 3</b> A page in the Encyclopedia. Each sentence carries a number, and each number is an item, a highlight or a note.</figcaption>
-          </figure>
         </div>
       </section>
 
-      <section class="band building" aria-labelledby="building">
+      <section class="band ruled" aria-labelledby="building">
         <div class="wide">
           <h2 class="headline" id="building">The rest of the building.</h2>
           <dl class="catalogue">
-            <div class="index-card">
+            <div>
               <dt>Feeds</dt>
               <dd>
-                A feed reader for RSS, Atom and JSON feeds. An entry is read in the same type as
-                everything else, and becomes an item only when you save it.
+                A reader for RSS, Atom and JSON feeds and for podcasts. A site without a feed can
+                often get one made for it. An entry becomes an item only when you save it.
               </dd>
             </div>
-            <div class="index-card">
+            <div>
               <dt>The Librarian</dt>
               <dd>
                 Keeps the Encyclopedia current, ranks Up next, and moves what has gone untouched
-                for 30 days to the Archive. Everything it does is logged with its reason and can be
-                undone. Nothing is deleted for good except by your own hand.
+                for 30 days to the Archive. Everything it does is logged with its reason and can
+                be undone.
               </dd>
             </div>
-            <div class="index-card">
+            <div>
               <dt>Chat</dt>
               <dd>
                 One continuing conversation with the Librarian. Answers cite your items, pages and
                 highlights, and say so when something comes from outside the library.
               </dd>
             </div>
-            <div class="index-card">
+            <div>
               <dt>Bulletin</dt>
               <dd>
                 A board of cards for what the Librarian finds: a contradiction between two things
-                you read, a connection, an Acquisition worth considering. Nothing arrives on a
-                schedule. Nothing is generic.
+                you read, a connection, something worth acquiring. Nothing is generic.
               </dd>
             </div>
-            <div class="index-card">
+            <div>
               <dt>Collections</dt>
               <dd>
                 Groupings you make, name and fill yourself. The Librarian may suggest. It does not
                 rearrange them.
               </dd>
             </div>
-            <div class="index-card">
+            <div>
               <dt>Writing desk</dt>
               <dd>
                 Where the Publicist pitches what you might write, from what you have read and
                 highlighted, and where your drafts live. It never posts for you.
               </dd>
             </div>
-            <div class="index-card index-card-outside">
-              <dt>From outside</dt>
+            <div>
+              <dt>In Chrome</dt>
               <dd>
-                A Chrome extension for members saves the page in front of you and lets you
-                highlight it where you read it. A member can also
-                <a href="https://docs.inkandwit.app/assistants">connect Claude or ChatGPT</a> to
-                their library, to read from it and add to it. How it all works is in
-                <a href="https://docs.inkandwit.app/">the docs</a>.
+                <a href="%VITE_EXTENSION_URL%">Get the extension</a>. It saves the page in front
+                of you and lets you highlight it where you read it.
+              </dd>
+            </div>
+            <div>
+              <dt>In Claude and ChatGPT</dt>
+              <dd>
+                <a href="https://docs.inkandwit.app/assistants">Connect an assistant</a> to your
+                library, to read from it and add to it. It can delete nothing.
+              </dd>
+            </div>
+            <div>
+              <dt>Yours to take along</dt>
+              <dd>
+                Download everything you keep, in files you can read without us, or delete your
+                account. Nothing is deleted for good except by your own hand.
               </dd>
             </div>
           </dl>
+          <p class="reading catalogue-more">
+            How it all works is in <a href="https://docs.inkandwit.app/">the docs</a>.
+          </p>
         </div>
       </section>
 
-      <section class="band ask" aria-labelledby="ask">
+      <section class="band ruled ask" aria-labelledby="ask">
         <div class="wide">
-          <h2 class="headline" id="ask">Come in.</h2>
           <div class="ask-grid">
             <div class="ask-terms">
+              <h2 class="headline" id="ask">Come in.</h2>
               <p class="standfirst">
-                <a href="https://members.inkandwit.app/sign-up">Create an account</a> with your
-                e-mail address. It is free, and for adults of 18 and older.
+                An account takes an e-mail address. It is free, and for adults of 18 and older.
               </p>
-              <p class="reading">
-                Only so many accounts can be made in a day, so you may find that door closed. Then
-                ask for an invitation here: leave your address, and a line about yourself if you
-                like. One person reads every request. If the answer is yes, an invitation is sent
-                to that address. Nothing is sent before that.
-              </p>
-              <p class="reading">
-                Know a member? Most have a few invitations to give.
-              </p>
+              <div class="ask-action">
+                <a class="button button-plate" href="%VITE_WEB_URL%/sign-up">Create an account</a>
+                <p>Already a member? <a href="%VITE_WEB_URL%">Sign in</a></p>
+              </div>
             </div>
-            <form class="request-slip" method="post" action="%VITE_API_URL%/invite-requests">
-              <p class="request-slip-head">Request slip</p>
-              <div class="request-line">
-                <label for="request-email">Your e-mail address</label>
-                <input
-                  id="request-email"
-                  type="email"
-                  name="email"
-                  autocomplete="email"
-                  maxlength="254"
-                  required
-                />
-              </div>
-              <div class="request-line">
-                <label for="request-words">A line about you <span>(if you like)</span></label>
-                <input
-                  id="request-words"
-                  type="text"
-                  name="words"
-                  autocomplete="off"
-                  maxlength="200"
-                />
-              </div>
-              <!-- Not for people: a program that fills every field fills this one too, and its
-                   request is dropped. -->
-              <div class="request-extra">
-                <label for="request-website">Leave this one empty</label>
-                <input
-                  id="request-website"
-                  type="text"
-                  name="website"
-                  autocomplete="off"
-                  tabindex="-1"
-                />
-              </div>
-              <button class="button button-slip" type="submit">Send the request</button>
-              <p class="request-note">
-                Your address and your line are kept until the request is answered, 90 days at
-                most, and used for nothing else. <a href="/privacy#requests">Privacy</a>
+            <div class="ask-instead">
+              <h3 id="invitation">No room just now? Ask for an invitation.</h3>
+              <p class="reading">
+                Only so many accounts can be made in a day. One person reads every request. If the
+                answer is yes, an invitation is sent to your address, and nothing before that. Know
+                a member? Most have a few invitations to give.
               </p>
-            </form>
+              <form class="request-slip" method="post" action="%VITE_API_URL%/invite-requests">
+                <p class="request-slip-head">Request slip</p>
+                <div class="request-line">
+                  <label for="request-email">Your e-mail address</label>
+                  <input
+                    id="request-email"
+                    type="email"
+                    name="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    required
+                  />
+                </div>
+                <div class="request-line">
+                  <label for="request-words">A line about you <span>(if you like)</span></label>
+                  <input
+                    id="request-words"
+                    type="text"
+                    name="words"
+                    autocomplete="off"
+                    maxlength="200"
+                  />
+                </div>
+                <!-- Not for people: a program that fills every field fills this one too, and its
+                     request is dropped. -->
+                <div class="request-extra">
+                  <label for="request-website">Leave this one empty</label>
+                  <input
+                    id="request-website"
+                    type="text"
+                    name="website"
+                    autocomplete="off"
+                    tabindex="-1"
+                  />
+                </div>
+                <button class="button button-slip" type="submit">Send the request</button>
+                <p class="request-note">
+                  Your address and your line are kept until the request is answered, 90 days at
+                  most, and used for nothing else. <a href="/privacy#requests">Privacy</a>
+                </p>
+              </form>
+            </div>
           </div>
         </div>
       </section>
 
-      <section class="band field closing" aria-labelledby="motto">
+      <section class="band ruled closing" aria-labelledby="motto">
         <div class="wide">
           <h2 class="motto-line" id="motto"><i lang="la">Sapere aude.</i></h2>
           <p class="closing-gloss">
             Latin for &ldquo;dare to know&rdquo;. Have the courage to use your own understanding.
           </p>
-          <div class="closing-action">
-            <a class="button button-plate" href="https://members.inkandwit.app">Sign in</a>
-            <p class="closing-note">
-              New here? <a href="https://members.inkandwit.app/sign-up">Create an account</a>
-            </p>
-          </div>
         </div>
       </section>
     </main>
@@ -572,7 +502,7 @@
         </div>
         <p class="motto">Est. 2026 · Sapere aude</p>
         <ul>
-          <li><a href="https://members.inkandwit.app">Sign in</a></li>
+          <li><a href="%VITE_WEB_URL%">Sign in</a></li>
           <li><a href="https://docs.inkandwit.app/">Docs</a></li>
           <li><a href="/privacy">Privacy</a></li>
           <li><a href="/terms">Terms</a></li>

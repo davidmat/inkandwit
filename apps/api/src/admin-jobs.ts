@@ -2,10 +2,10 @@
  * Background jobs for the admin (decision 370): each step of the cron trigger with its last run,
  * and "Run now". The portal reaches them through `AdminService`, the one door (decision 871).
  */
-import { JobName, type JobRun, type JobState } from "@library/schema";
+import { JobName, type JobRun, type JobRuns, type JobState } from "@library/schema";
 import { withoutLibraryWords } from "@library/schema/logs";
 import { type Actor, auditRecord } from "./admin-audit";
-import { jobStates, startJob } from "./jobs";
+import { jobRuns, jobStates, startJob } from "./jobs";
 
 /**
  * Queues a run now and records who asked. `busy` with the unfinished run while one asked for by
@@ -40,4 +40,16 @@ export async function portalJobs(db: D1Database): Promise<JobState[]> {
     last: scrubbed(state.last),
     active: scrubbed(state.active),
   }));
+}
+
+/** One job's runs, as the portal shows them. */
+export async function portalJobRuns(
+  db: D1Database,
+  name: string,
+  options: { failed?: boolean; before?: string | undefined },
+): Promise<JobRuns | { error: string; status: 404 }> {
+  const job = JobName.safeParse(name);
+  if (!job.success) return { error: "no such job", status: 404 };
+  const page = await jobRuns(db, job.data, options);
+  return { ...page, runs: page.runs.map((run) => scrubbed(run) as JobRun) };
 }

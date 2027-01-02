@@ -108,7 +108,7 @@ describe("the welcome and the Add dialog, screen by screen (#469)", () => {
           };
           const area = el.querySelector(".drop-area") as HTMLElement;
           return {
-            rows: [...el.querySelectorAll(".link-plan-row")].map((row) => ({
+            rows: [...el.querySelectorAll(".link-plan-row:not(.is-kept)")].map((row) => ({
               row: box(row),
               link: box(row.querySelector(".link-plan-link") as Element),
               choice: box(row.querySelector("select") as Element),
@@ -150,6 +150,23 @@ describe("the welcome and the Add dialog, screen by screen (#469)", () => {
       } finally {
         await page.close();
       }
+    }
+  });
+});
+
+describe("Search takes what is typed right after its shortcut (#880)", () => {
+  it("has the whole word in its field, and opens nothing else", async ({ expect }) => {
+    const page = await harness.open(named("library-reading"), "desktop", "light", "ready");
+    try {
+      // Every letter here is a shortcut of the Library, or Add's.
+      await page.keyboard.type("/xenna");
+      await page.waitForURL("**/search**");
+      const field = page.getByRole("searchbox");
+      await expect.poll(() => field.inputValue()).toBe("xenna");
+      expect(await page.getByRole("dialog").count()).toBe(0);
+      expect(await field.evaluate((el) => el === document.activeElement)).toBe(true);
+    } finally {
+      await page.close();
     }
   });
 });

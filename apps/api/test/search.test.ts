@@ -70,6 +70,29 @@ describe("search", () => {
     expect(typing.results[0]?.title).toBe("Ownership");
   });
 
+  it("says which page a note on a page is written on, so that its result opens it (#880)", async () => {
+    const { cookie, id: userId } = await createUser();
+    const at = Date.now();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO pages (id, user_id, kind, title, revision, created_at, updated_at) VALUES ('noted-page', ?, 'concept', 'Calm software', 1, ?, ?)",
+      ).bind(userId, at, at),
+      env.DB.prepare(
+        "INSERT INTO notes (id, user_id, target_type, target_id, body, created_at, updated_at) VALUES ('page-note', ?, 'concept_page', 'noted-page', 'Ask about the tamarind example', ?, ?)",
+      ).bind(userId, at, at),
+      env.DB.prepare(
+        "INSERT INTO search_index (title, body, user_id, kind, target_id, item_id) VALUES ('', 'Ask about the tamarind example', ?, 'note', 'page-note', '')",
+      ).bind(userId),
+    ]);
+    const { results } = await find(cookie, { q: "tamarind" });
+    expect(results.find((r) => r.kind === "note")).toMatchObject({
+      id: "page-note",
+      itemId: null,
+      pageId: "noted-page",
+      title: "Calm software",
+    });
+  });
+
   it("shows the words around a match found without its accents, not the summary (#265)", async () => {
     const { cookie } = await createUser();
     const id = await saveAndProcess(

@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { ItemPage, POSITION_SAVE_MS } from "./ItemPage";
+import type { Passage } from "./linked-passage";
 import { Notices } from "./Notices";
 import { clearNotices } from "./notify";
 import { DETAILS_KEY } from "./Reading";
@@ -61,7 +62,7 @@ const pageApi = (over: Partial<Api>, item = makeItem({ id: "item1", title: "Riso
   savePlace: vi.fn(async () => {}),
   ...over,
 });
-const show = (api: Api, props: { startAt?: number; startHighlight?: string } = {}) =>
+const show = (api: Api, props: { startAt?: number; passage?: Passage } = {}) =>
   render(
     <>
       <ItemPage api={api} itemId="item1" {...props} />
@@ -174,7 +175,7 @@ describe("a moment of a video in the text", () => {
       },
       item,
     );
-    show(api, { startAt: 65, startHighlight: "m1" });
+    show(api, { startAt: 65, passage: { type: "highlight", id: "m1" } });
     await waitFor(() => expect(played).toEqual([{ src: DRUM, at: 65 }]));
     // The time in the link is the moment's: the item's own player opens at its start.
     const own = (await screen.findByTitle("Video player")) as HTMLIFrameElement;

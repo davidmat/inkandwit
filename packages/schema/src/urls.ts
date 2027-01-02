@@ -9,6 +9,11 @@ import type { ItemType } from "./library";
  * the one-time `code` (decision 507).
  */
 export const EXTENSION_SIGN_IN_MESSAGE = "ink-and-wit:extension-sign-in";
+/**
+ * The `type` of what the extension's page answers the hand-off page once it has used the code,
+ * with `connected`: that page says "connected" only then (#780).
+ */
+export const EXTENSION_CONNECTED_MESSAGE = "ink-and-wit:extension-connected";
 
 const YOUTUBE_HOSTS = new Set(["youtube.com", "m.youtube.com", "music.youtube.com"]);
 const X_HOSTS = new Set(["x.com", "twitter.com", "mobile.twitter.com", "mobile.x.com"]);
@@ -85,11 +90,64 @@ export function platformVideoPage({ platform, id, key }: PlatformVideo): string 
   return `https://vimeo.com/${id}${key ? `/${key}` : ""}`;
 }
 
+/** Seconds written as a number, or as YouTube and Vimeo write them in a link (`1h2m3s`). */
+function seconds(value: string | null | undefined): number | undefined {
+  const match = /^(?:(\d{1,3})h)?(?:(\d{1,4})m)?(?:(\d{1,6})s?)?$/.exec(value ?? "");
+  if (!match?.[0]) return undefined;
+  const total = Number(match[1] ?? 0) * 3600 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0);
+  return total > 0 ? total : undefined;
+}
+
+/** The second a platform's address starts its video at (`start=90`, `t=1m30s`, `#t=90s`), if it says one. */
+export function platformVideoStart(input: string): number | undefined {
+  if (!platformVideo(input)) return undefined;
+  const url = new URL(input);
+  const hash = new URLSearchParams(url.hash.slice(1));
+  return (
+    seconds(url.searchParams.get("start")) ??
+    seconds(url.searchParams.get("t")) ??
+    seconds(hash.get("t"))
+  );
+}
+
+/** The page of the YouTube playlist a player's address plays, where it names no video of its own. */
+export function youtubePlaylistPage(input: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return null;
+  }
+  if (!isWeb(url) || !(YOUTUBE_HOSTS.has(host(url)) || host(url) === "youtube-nocookie.com"))
+    return null;
+  const list = url.searchParams.get("list");
+  const plays = /^\/embed\/?(?:videoseries\/?)?$/.test(url.pathname);
+  return plays && list && /^[\w-]{2,80}$/.test(list)
+    ? `https://www.youtube.com/playlist?list=${list}`
+    : null;
+}
+
 /** The X post a URL shows, if any: its author's handle and the post's ID. */
 export function xPost(url: URL): { handle: string; id: string } | null {
   if (!isWeb(url) || !X_HOSTS.has(host(url))) return null;
   const match = url.pathname.match(/^\/(\w{1,15})\/status(?:es)?\/(\d+)/);
   return match?.[1] && match[2] ? { handle: match[1], id: match[2] } : null;
+}
+
+/** First parts of github.com's own addresses, which look like an owner's name and are none. */
+const GITHUB_PAGES = new Set(
+  `about account apps codespaces collections contact customer-stories enterprise enterprises events
+  explore features issues join login marketplace mobile new notifications organizations orgs pricing
+  pulls readme resources search security sessions settings signup site solutions sponsors stars team
+  topics trending users watching why-github`.split(/\s+/),
+);
+
+/** The `owner/name` of the GitHub repository whose own page an address is, if it is one. */
+export function githubRepository(url: URL): string | null {
+  if (!isWeb(url) || host(url) !== "github.com") return null;
+  const match = /^\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(url.pathname);
+  if (!match?.[1] || !match[2] || GITHUB_PAGES.has(match[1].toLowerCase())) return null;
+  return `${match[1]}/${match[2]}`;
 }
 
 const FILE_TYPES: Record<string, ItemType> = {
@@ -122,7 +180,7 @@ export function itemTypeForUrl(input: string): ItemType {
   const file = itemTypeForFileName(url.pathname);
   if (file) return file;
   if (xPost(url)) return "tweet";
-  if (host(url) === "github.com" && /^\/[\w.-]+\/[\w.-]+\/?$/.test(url.pathname)) return "repo";
+  if (githubRepository(url)) return "repo";
   return "article";
 }
 
@@ -205,11 +263,12 @@ function opaque(segment: string): boolean {
 }
 
 /**
- * The key a fetch of this address is shared under, or null when the address looks as if it may
- * itself be a secret: one with a name or password in it, with a query string left once the
- * tracking parameters the library drops are gone, or with a made-up id in its path (an unlisted
- * document, a link with a token). A secret in a path that is short, or made of words and numbers
- * alone, cannot be told from a page's name: that much is accepted in decision 999. The key is the library's own for "already saved"
+ * The key a fetch of this address is shared under, or null when it is not read over https on the
+ * usual port (decision 1511), or when the address looks as if it may itself be a secret: one with
+ * a name or password in it, with a query string left once the tracking parameters the library
+ * drops are gone, or with a made-up id in its path (an unlisted document, a link with a token). A
+ * secret in a path that is short, or made of words and numbers alone, cannot be told from a page's
+ * name: that much is accepted in decision 999. The key is the library's own for "already saved"
  * and takes nothing else off the address but a place on the page, which is why what is shared is
  * read at the address without one (`withoutFragment`). A fragment that can choose or unlock what
  * is shown (a route, a setting, a made-up id) makes the address private.
@@ -221,7 +280,8 @@ export function sharedAddress(input: string): string | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  // The key names neither a scheme nor a port, so only one of each is ever shared.
+  if (url.protocol !== "https:" || url.port) return null;
   if (url.username || url.password) return null;
   if (url.pathname.split("/").some(opaque)) return null;
   const key = pageKey(input);

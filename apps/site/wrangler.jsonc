@@ -15,11 +15,13 @@
     "staging": {
       "name": "library-site-staging",
       "workers_dev": false,
+      "preview_urls": false,
       "routes": [{ "pattern": "stage.inkandwit.app", "custom_domain": true }]
     },
     "production": {
       "name": "library-site-production",
       "workers_dev": false,
+      "preview_urls": false,
       "routes": [{ "pattern": "inkandwit.app", "custom_domain": true }]
     }
   }

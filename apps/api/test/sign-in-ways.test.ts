@@ -6,7 +6,7 @@
 import { env } from "cloudflare:test";
 import { PASSKEYS_MAX, SignInWays, WAYS_FRESH_MINUTES } from "@library/schema";
 import { describe, expect, it } from "vitest";
-import { forgetSessions } from "../src/auth";
+import { APP_TOKEN, forgetSessions } from "../src/auth";
 import { PASSKEY_AGAIN } from "../src/sign-in-ways";
 import { newId, randomToken, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
@@ -20,6 +20,7 @@ import {
   WEB_ORIGIN,
 } from "./helpers";
 import { mailTo } from "./mail";
+import { EVERYTHING, openEverything } from "./opened";
 
 const EXTENSION = env.EXTENSION_ORIGINS.split(",")[0] as string;
 const address = (name: string) => `${name}-${newId().toLowerCase()}@example.test`;
@@ -142,6 +143,8 @@ describe("the ways to sign in", () => {
       call("/me", { headers: { Origin: EXTENSION, Authorization: `Bearer ${extension}` } });
     expect((await fromExtension()).status).toBe(200);
 
+    const open = await openEverything(cy.id);
+    expect(await open()).toEqual(EVERYTHING);
     const removed = await remove(old, other);
     expect(removed.status).toBe(200);
     expect(SignInWays.parse(await removed.json()).passkeys.map((p) => p.id)).not.toContain(old);
@@ -150,13 +153,18 @@ describe("the ways to sign in", () => {
     expect((await call("/me", { cookie: other })).status).toBe(200);
     expect((await call("/me", { cookie: cy.cookie })).status).toBe(401);
     expect((await fromExtension()).status).toBe(401);
+    // So does what they opened: an assistant, and an admin's portal and bench (#809, #810).
+    expect(await open()).toEqual([]);
     await settleBackground();
     expect(mailTo(to)?.text).toContain("A passkey was removed from your Ink & Wit account.");
 
     // The one that is left stays: it is the only way in.
     const last = (await ways(other)).passkeys[0]?.id as string;
+    const again = await openEverything(cy.id);
     const kept = await remove(last, other);
     expect(kept.status).toBe(409);
+    // Nothing was removed, so nothing ended.
+    expect(await again()).toEqual(EVERYTHING);
     expect(await kept.json()).toEqual({
       error:
         "This is the only way to sign in to your account. Add another passkey before you remove it.",
@@ -202,23 +210,22 @@ describe("the ways to sign in", () => {
     di.authenticator.verifiesUser = false;
     const present = cookieFrom(await signIn(di.authenticator));
     await everyChange(present);
-    // The extension's session asks for nothing, however new.
-    const token = randomToken();
+    // The iPhone app's session asks for nothing, however new. The extension's opens no such route
+    // at all (`extension-sign-in.test.ts`).
+    const token = `${APP_TOKEN}${randomToken()}`;
     await env.DB.prepare(
-      "INSERT INTO sessions (token_hash, user_id, client, created_at, expires_at, passkey_at) VALUES (?, ?, 'extension', ?, ?, ?)",
+      "INSERT INTO sessions (token_hash, user_id, client, created_at, expires_at, passkey_at) VALUES (?, ?, 'app', ?, ?, ?)",
     )
       .bind(await sha256Hex(token), di.id, Date.now(), Date.now() + 3600_000, Date.now())
       .run();
-    const fromExtension = (path: string, method: string) =>
+    const fromApp = (path: string, method: string) =>
       call(path, {
         method,
         ...(method === "POST" ? { body: "{}" } : {}),
-        headers: { Origin: EXTENSION, Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
-    await refused(await fromExtension("/membership/passkeys/options", "POST"));
-    await refused(
-      await fromExtension(`/membership/passkeys/${encodeURIComponent(mine)}`, "DELETE"),
-    );
+    await refused(await fromApp("/membership/passkeys/options", "POST"));
+    await refused(await fromApp(`/membership/passkeys/${encodeURIComponent(mine)}`, "DELETE"));
     // Nothing changed, and the list itself is read by any session of the account.
     expect((await ways(present)).passkeys).toHaveLength(2);
     // Checked again, the same session changes them.

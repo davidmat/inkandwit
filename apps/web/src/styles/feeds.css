@@ -225,18 +225,36 @@
     position: relative;
   }
 
-  .source-list li > .menu {
+  .folder-row {
+    position: relative;
+  }
+
+  .source-list li > .menu,
+  .folder-row > .menu,
+  .entry-row > .menu {
     opacity: 0;
     position: absolute;
     right: 0;
   }
 
-  .source-list li:hover > .menu,
-  .source-list li:focus-within > .menu,
-  .source-list li > .menu:has([aria-expanded="true"]) {
+  .source-list li:not(.folder):hover > .menu,
+  .source-list li:not(.folder):focus-within > .menu,
+  .source-list li > .menu:has([aria-expanded="true"]),
+  .folder-row:hover > .menu,
+  .folder-row:focus-within > .menu,
+  .folder-row > .menu:has([aria-expanded="true"]),
+  .entry-row:hover > .menu,
+  .entry-row:focus-within > .menu,
+  .entry-row > .menu:has([aria-expanded="true"]) {
     opacity: 1;
   }
 
+  .folder-row:hover > .source-pick .count,
+  .folder-row:focus-within > .source-pick .count,
+  .folder-row:has(> .menu [aria-expanded="true"]) > .source-pick .count,
+  .entry-row:hover .entry-age,
+  .entry-row:focus-within .entry-age,
+  .entry-row:has(> .menu [aria-expanded="true"]) .entry-age,
   .source-list li:hover > .source-pick .count,
   .source-list li:focus-within > .source-pick .count,
   .source-list li:has(> .menu [aria-expanded="true"]) > .source-pick .count {
@@ -244,6 +262,7 @@
   }
 
   /* The count's place is as wide as the button that takes it. */
+  .folder-row > .source-pick .count,
   .source-list li:not(.folder) > .source-pick .count {
     min-width: 20px;
     text-align: right;
@@ -256,6 +275,48 @@
   gap: 8px;
   justify-content: space-between;
   padding: 0 14px;
+}
+
+.feed-list-actions {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.feed-list-actions button {
+  margin: 0;
+}
+
+/* As tall as the button beside it. */
+.feed-list-actions .icon-button {
+  height: 32px;
+  min-height: 32px;
+  width: 32px;
+}
+
+/* The words a list is narrowed to (decision 1688), in the list's own width. */
+.feed-find {
+  display: block;
+  margin: 10px 14px 0;
+}
+
+.feed-find input {
+  margin: 0;
+  width: 100%;
+}
+
+/* While the sources are being checked. */
+@media (prefers-reduced-motion: no-preference) {
+  .feed-list-actions [aria-busy="true"] svg {
+    animation: feed-refresh 1s linear infinite;
+  }
+}
+
+@keyframes feed-refresh {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 .feed-list-head h2 {
@@ -297,15 +358,40 @@
   transform: rotate(180deg);
 }
 
-.feed-list .view-tabs {
+/* The views, and the button that finds in them at the row's end. */
+.feed-views {
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
   margin: 10px 0 0;
   padding: 0 10px;
+}
+
+.feed-list .view-tabs {
+  border-bottom: 0;
+  flex: 1;
+  margin: 0 0 -1px;
+  min-width: 0;
+}
+
+.feed-views > .icon-button {
+  align-self: center;
+  border-color: transparent;
+  flex: none;
+  height: 32px;
+  min-height: 32px;
+  width: 32px;
 }
 
 .feed-list .empty,
 .feed-list .failure,
 .feed-list .loading {
   margin: 16px 14px;
+}
+
+/* What came while the list was open waits above it until it is asked for (decision 1681). */
+.new-entries button {
+  display: block;
+  margin: 12px auto 8px;
 }
 
 .entry-rows {
@@ -316,6 +402,10 @@
 
 .entry-rows > li.entry-row {
   border-bottom: 1px solid var(--hairline);
+  /* A row out of sight is not laid out, so a list of a thousand rows opens an entry as fast as
+     one of fifty; its height is kept once it was seen (decision 1684). */
+  contain-intrinsic-size: auto 96px;
+  content-visibility: auto;
   padding: 10px 14px 12px 24px;
   position: relative;
 }
@@ -365,6 +455,23 @@
 .entry-row.read .item-title {
   color: var(--ink-muted);
   font-weight: 500;
+}
+
+/* A row's menu, in the place of its age with a pointer, and beside its text for a finger. */
+.entry-row > .menu {
+  position: absolute;
+  right: 6px;
+  top: 2px;
+}
+
+.entry-row > .menu .menu-button {
+  border-color: transparent;
+  margin: 0;
+}
+
+/* A row whose menu is open is not cut at its own edge. */
+.entry-rows > li.entry-row:has(> .menu [aria-expanded="true"]) {
+  content-visibility: visible;
 }
 
 .entry-row .unread-dot {
@@ -456,6 +563,11 @@
   font-size: var(--text-display-l);
   letter-spacing: -0.035em;
   line-height: 0.98;
+}
+
+/* It takes the focus when the entry opens, so a screen reader starts there; it is no control. */
+.feed-article-header h1:focus {
+  outline: none;
 }
 
 .feed-article-header h1 a {
@@ -608,6 +720,10 @@
 
 .periodicals[data-panes="1"] .feed-list {
   padding: 0 0 48px;
+}
+
+.periodicals[data-panes="1"] .feed-find {
+  margin-inline: 0;
 }
 
 .periodicals[data-panes="1"] .feed-list .feed-sources {

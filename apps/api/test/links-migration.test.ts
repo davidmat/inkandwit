@@ -1,5 +1,5 @@
 /**
- * Decision 1853 (#1041): migration 0081 writes again the explanations that call a text by a letter
+ * Decision 1853 (#1041): migration 0083 writes again the explanations that call a text by a letter
  * of the prompt's, and leaves every other one as it was.
  */
 import { applyD1Migrations, env } from "cloudflare:test";

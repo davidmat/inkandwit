@@ -77,9 +77,11 @@ describe("bindings", () => {
       "0078_flags_set_at.sql",
       "0079_run_cache.sql",
       "0080_x_read_short.sql",
-      "0081_link_names.sql",
-      "0082_source_pages_in_search.sql",
-      "0083_passages.sql",
+      "0081_assistant_connections.sql",
+      "0082_portal_finds.sql",
+      "0083_link_names.sql",
+      "0084_source_pages_in_search.sql",
+      "0085_passages.sql",
     ]);
   });
 

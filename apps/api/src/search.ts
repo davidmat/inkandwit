@@ -98,6 +98,16 @@ export function ftsQuery(q: string): string | null {
     .join(" ");
 }
 
+/** The same for a name alone: every word from its start, in any order, in the title. */
+export function titleQuery(q: string): string | null {
+  const words = q.match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (!words.length) return null;
+  return `title : (${words
+    .slice(0, 12)
+    .map((word) => `"${word}"*`)
+    .join(" AND ")})`;
+}
+
 export interface SearchFilters {
   type?: ItemType | undefined;
   topic?: string | undefined;
@@ -453,7 +463,7 @@ async function describeHits(
       // A note is on an item, or on a page; one on the source page of an item in Deleted is left
       // out with the item, and one on a page is in no Topic, Collection or type.
       kind: "note",
-      sql: `SELECT n.id, NULLIF(n.item_id, '') AS item_id, COALESCE(i.title, p.title) AS title,
+      sql: `SELECT n.id, NULLIF(n.item_id, '') AS item_id, p.id AS page_id, COALESCE(i.title, p.title) AS title,
           i.url, i.do_not_process AS marked, n.body AS text
         FROM json_each(?) j CROSS JOIN notes n ON n.id = j.value
         LEFT JOIN items i ON i.id = n.item_id AND i.user_id = n.user_id AND i.deleted_at IS NULL
@@ -493,6 +503,7 @@ async function describeHits(
     marked: number | null;
     text: string | null;
     page_kind?: string;
+    page_id?: string | null;
   }
   const answers = await db.batch<Row>(
     asked.map(({ sql, ids, values }) => db.prepare(sql).bind(ids, userId, ...values)),
@@ -512,6 +523,8 @@ async function describeHits(
       itemId: row.item_id,
       title,
       ...(row.page_kind ? { pageKind: row.page_kind } : {}),
+      // A note on a page says which page it is on.
+      ...(row.page_id ? { pageId: row.page_id } : {}),
       snippet:
         hit.kind === "item"
           ? itemSnippet(hit, title, text, q)

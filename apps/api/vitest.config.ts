@@ -16,6 +16,7 @@ export default defineConfig(async () => {
             TEST_MIGRATIONS: migrations,
             LOAD: process.env.LOAD ?? "",
             STORE: process.env.STORE ?? "",
+            PIN: process.env.PIN ?? "",
           },
           // Tests put a stand-in in its place (`useFeeds`).
           serviceBindings: {

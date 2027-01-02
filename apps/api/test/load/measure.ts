@@ -10,7 +10,7 @@ import { hearStatements } from "../../src/store/database";
 import { IN_STORE } from "../../src/store/door";
 import { useStoreBindings } from "../../src/store/member-store";
 import { call, settleBackground, testEnv } from "../helpers";
-import type { Library } from "../isolation-seed";
+import { CANARY, type Library } from "../isolation-seed";
 import { pathFor } from "../owned";
 import { counting, type Tally } from "./counting";
 
@@ -40,6 +40,17 @@ export const QUERIES: Record<string, string> = {
   "/sources": "?kind=feed",
   "/sources/export": "?kind=feed",
 };
+/** A second way of asking the same read, which costs something else; named with its query. */
+const ALSO: Record<string, string> = {
+  // A page found by its name: the word is in the measured member's library alone, so what is read
+  // for it is what it answers. A word of everybody's is read in everybody's, as `/search` is (#556).
+  "/pages": `?q=${CANARY}`,
+};
+/** What a read is asked with, and the name its cost goes under. */
+const asked = (path: string): [query: string, name: string][] => [
+  [QUERIES[path] ?? "", `GET ${path}`],
+  ...(ALSO[path] ? [[ALSO[path], `GET ${path}${ALSO[path]}`] as [string, string]] : []),
+];
 /** Reads of a file the seeded item does not have: "not found" is their answer, after a look. */
 export const NO_FILE = new Set([
   "GET /items/{id}/file",
@@ -69,18 +80,16 @@ export async function measureReads(
     if (o.method !== "get" || NOT_CALLED.has(o.path)) continue;
     const path = pathFor(o, library);
     if (!path) throw new Error(`${o.path}: no line in OWNED`);
-    counted.take();
-    read = `GET ${o.path}`;
-    const from = performance.now();
-    const response = await call(
-      `${path}${QUERIES[o.path] ?? ""}`,
-      { cookie: member.cookie },
-      environment,
-    );
-    await response.arrayBuffer();
-    const ms = performance.now() - from;
-    await settleBackground();
-    costs.push({ name: `GET ${o.path}`, status: response.status, ms, ...counted.take() });
+    for (const [query, name] of asked(o.path)) {
+      counted.take();
+      read = name;
+      const from = performance.now();
+      const response = await call(`${path}${query}`, { cookie: member.cookie }, environment);
+      await response.arrayBuffer();
+      const ms = performance.now() - from;
+      await settleBackground();
+      costs.push({ name, status: response.status, ms, ...counted.take() });
+    }
   }
   return costs;
 }
@@ -119,26 +128,29 @@ export async function measureStoreReads(
       if (NOT_CALLED.has(o.path)) continue;
       const path = pathFor(o, library);
       if (!path) throw new Error(`${o.path}: no line in OWNED`);
-      const name = `GET ${o.path}`;
-      const tally = { statements: 0, rowsRead: 0, rowsWritten: 0, sqlMs: 0 };
-      hearStatements((sql, rowsRead, rowsWritten, ms) => {
-        each?.(name, sql, rowsRead);
-        tally.statements++;
-        tally.rowsRead += rowsRead;
-        tally.rowsWritten += rowsWritten;
-        tally.sqlMs += ms;
-      });
-      counted.take();
-      const from = performance.now();
-      const response = await call(
-        `${path}${QUERIES[o.path] ?? ""}`,
-        { cookie: member.cookie },
-        environment,
-      );
-      await response.arrayBuffer();
-      const ms = performance.now() - from;
-      await settleBackground();
-      costs.push({ name, status: response.status, ms, ...tally, beside: counted.take().rowsRead });
+      for (const [query, name] of asked(o.path)) {
+        const tally = { statements: 0, rowsRead: 0, rowsWritten: 0, sqlMs: 0 };
+        hearStatements((sql, rowsRead, rowsWritten, ms) => {
+          each?.(name, sql, rowsRead);
+          tally.statements++;
+          tally.rowsRead += rowsRead;
+          tally.rowsWritten += rowsWritten;
+          tally.sqlMs += ms;
+        });
+        counted.take();
+        const from = performance.now();
+        const response = await call(`${path}${query}`, { cookie: member.cookie }, environment);
+        await response.arrayBuffer();
+        const ms = performance.now() - from;
+        await settleBackground();
+        costs.push({
+          name,
+          status: response.status,
+          ms,
+          ...tally,
+          beside: counted.take().rowsRead,
+        });
+      }
     }
   } finally {
     hearStatements(null);

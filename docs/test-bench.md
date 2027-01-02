@@ -34,11 +34,11 @@ The bench calls models with the `Models` class from `packages/ai`, the same code
 The admin only (decision 182). The bench has no accounts of its own. Sign-in is handed off from the app, like the MCP Worker's (decision 183), with the protections OAuth would give it (decision 332):
 
 1. The bench makes a random `state`, keeps it in a short-lived HttpOnly cookie on the bench host, and sends the browser to the API's `/bench-sign-in?state=<state>`.
-2. The API checks the Library session (signed out: the app's sign-in, then back) and `users.admin`, makes a one-time ticket bound to that `state` (only their SHA-256 are stored, 2 minutes), and redirects to the bench's `/auth` with the ticket and the state. The bench's address is the API's `BENCH_ORIGIN` variable, one per environment, never taken from the request, so the ticket cannot be sent anywhere else.
+2. The API checks the web app's own session (signed out: the app's sign-in, then back), `users.admin`, and that the passkey checked the admin in the last five minutes (if not: the app's `/confirm`, then back), as for the admin portal (decision 1494), makes a one-time ticket bound to that `state` (only their SHA-256 are stored, 2 minutes), and redirects to the bench's `/auth` with the ticket and the state. The bench's address is the API's `BENCH_ORIGIN` variable, one per environment, never taken from the request, so the ticket cannot be sent anywhere else.
 3. The bench's `/auth` checks that the state matches its cookie, so a ticket made for someone else's browser is refused, and redeems the ticket with `BenchService.signIn(ticket, state)`, which marks it used.
 4. The bench keeps its own session: an HttpOnly, Secure, SameSite=Lax cookie on the bench host, its SHA-256 in the bench's D1, 12 hours.
 
-Every request checks with `BenchService.isAdmin` at most once a minute, so removing the admin flag closes the bench within a minute. State-changing requests must come from the bench's own origin.
+Every request checks with `BenchService.isAdmin` at most once a minute, so removing the admin flag closes the bench within a minute. So does removing one of the admin's passkeys: the session names the ticket it began with (`opening`), and the API forgets that ticket's row (decision 1494). State-changing requests must come from the bench's own origin.
 
 `BenchService` is a named `WorkerEntrypoint` of the API Worker, reachable only through the Service Binding. Its methods: `signIn`, `isAdmin`, `configuration` (the workload configuration in use and the model catalogue) and `makeDefault`.
 

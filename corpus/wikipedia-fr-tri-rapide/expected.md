@@ -1,6 +1,17 @@
 # Tri rapide
 
+Quicksort en action sur une liste de nombres aléatoires. Les lignes horizontales sont les valeurs des pivots.
+
 En informatique, le **tri rapide** ou **tri pivot** (en anglais *quicksort*) est un algorithme de tri inventé par C.A.R. Hoare en 1961 et fondé sur la méthode de conception diviser pour régner. C'est un cas particulier de tri par file de priorité en considérant la structure d'arbre binaire de recherche comme file de priorité. Il est généralement utilisé sur des tableaux, mais peut aussi être adapté aux listes. Dans le cas des tableaux, c'est un tri en place mais non stable.
+
+| Découvreur ou inventeur | Charles Antony Richard Hoare |
+|---|---|
+| Date de découverte | 1961 |
+| Problèmes liés | Tri par comparaison, diviser pour régner, algorithme de tri |
+| Structure des données | liste ou tableau |
+| Pire cas | $O(n^2)$ |
+| Moyenne | $O(n \log n)$ |
+| Meilleur cas | $O(n \log n)$ |
 
 La complexité moyenne du tri rapide pour *n* éléments est proportionnelle à *n* log *n*, ce qui est optimal pour un tri par comparaison, mais la complexité dans le pire des cas est quadratique. Malgré ce désavantage théorique, c'est en pratique un des tris les plus rapides, et donc un des plus utilisés. Le pire des cas est en effet peu probable lorsque l'algorithme est correctement mis en œuvre et il est possible de s'en prémunir définitivement avec la variante Introsort.
 

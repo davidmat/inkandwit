@@ -6,12 +6,15 @@
 import { env } from "cloudflare:test";
 import {
   Activity,
+  ActivityList,
   CardList,
   EncyclopediaIndex,
+  ItemEnrichment,
   Page,
   PageKindList,
   PageList,
   SearchResponse,
+  UNDO_REFUSED,
 } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
@@ -120,6 +123,8 @@ describe("the page kinds catalogue", () => {
     ).not.toContain("event");
 
     const undone = await call(`/activity/${added.activityId}/undo`, { method: "POST", cookie });
+    const twice = await call(`/activity/${added.activityId}/undo`, { method: "POST", cookie });
+    expect([twice.status, await twice.json()]).toEqual([409, { error: UNDO_REFUSED.already }]);
     expect(undone.status).toBe(200);
     const after = await json("/page-kinds", cookie, PageKindList);
     expect(after.kinds.find((k) => k.key === "event")?.status).toBe("retired");
@@ -673,6 +678,72 @@ describe("reading the Encyclopedia", () => {
     const [page] = (await json("/pages?kind=concept", cookie, PageList)).pages;
     for (const method of ["PUT", "PATCH", "DELETE"])
       expect((await call(`/pages/${page?.id}`, { method, cookie, body: "{}" })).status).toBe(404);
+  });
+
+  it("finds a Topic's page by the Topic, and names it with the item's Topics (#929)", async () => {
+    const { cookie } = await createUser();
+    const itemId = await saved(cookie, "topic-page");
+    // The home gives a new Topic its page.
+    await json("/encyclopedia", cookie, EncyclopediaIndex);
+    const { topics } = ItemEnrichment.parse(
+      await (await call(`/items/${itemId}/enrichment`, { cookie })).json(),
+    );
+    const topic = topics.find((t) => t.pageId);
+    const { pages } = await json(`/pages?topicId=${topic?.id}`, cookie, PageList);
+    expect(pages.map((p) => [p.kind, p.topicId])).toEqual([["topic", topic?.id]]);
+    expect(topic?.pageId).toBe(pages[0]?.id);
+    // Another member's Topic is no Topic of theirs.
+    const other = await createUser();
+    expect((await json(`/pages?topicId=${topic?.id}`, other.cookie, PageList)).pages).toEqual([]);
+  });
+
+  it("finds a page by the words of its name, each from its start (#932)", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await saved(cookie, "by-name");
+    await json("/encyclopedia", cookie, EncyclopediaIndex);
+    const body = `Links stop working within a decade [item:${itemId}].`;
+    await concept(id, "The rotten link", body);
+    await concept(id, "Link rot", body);
+    await concept(id, "Émile Rot", body);
+    const named = async (q: string, more = "") => {
+      const list = await json(`/pages?${new URLSearchParams({ q })}${more}`, cookie, PageList);
+      expect(list.next).toBeNull();
+      return list.pages.map((page) => page.title);
+    };
+    // Every word, in any order, with no case and no accent; the names that begin with it first.
+    expect(await named("LINK", "&kind=concept")).toEqual(["Link rot", "The rotten link"]);
+    expect((await named("rot", "&kind=concept")).sort()).toEqual([
+      "Link rot",
+      "The rotten link",
+      "Émile Rot",
+    ]);
+    expect(await named("ro lin", "&kind=concept")).toHaveLength(2);
+    expect(await named("emile")).toEqual(["Émile Rot"]);
+    expect(await named("rot", "&kind=person")).toEqual([]);
+    expect(await named("rot", "&limit=1")).toHaveLength(1);
+    // In the name, not in what the page says, and never as an operator of the index.
+    expect(await named("decade")).toEqual([]);
+    expect(await named('" OR *')).toEqual([]);
+    expect(await named("***")).toEqual([]);
+    // A Topic nothing is written on yet, and a source page under its item's name.
+    expect(await named("personal know")).toEqual(["Personal Knowledge Management"]);
+    const [source] = (await json("/pages?kind=source", cookie, PageList)).pages;
+    expect(await named(source?.title ?? "", "&kind=source")).toEqual([source?.title]);
+    const other = await createUser();
+    expect((await json("/pages?q=rot", other.cookie, PageList)).pages).toEqual([]);
+  });
+
+  it("says of a change whether what it was made to can still be opened (#926)", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await saved(cookie, "log-link");
+    const made = await concept(id, "Link rot", `Links stop working [item:${itemId}].`);
+    const log = async () =>
+      (await json("/activity?about=encyclopedia", cookie, ActivityList)).activities.find(
+        (a) => a.targetId === made.pageId,
+      );
+    expect((await log())?.there).toBe(true);
+    await env.DB.prepare("UPDATE pages SET deleted_at = 1 WHERE id = ?").bind(made.pageId).run();
+    expect((await log())?.there).toBe(false);
   });
 
   it("lists a changed page once, with how often and why it changed this week (#377)", async () => {
