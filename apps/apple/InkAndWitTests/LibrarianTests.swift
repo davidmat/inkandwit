@@ -260,6 +260,24 @@ struct LibrarianTests {
             ])
     }
 
+    @Test func aTableIsReadIntoItsRows() {
+        let text = "Two:\n| Name | **Where** |\n|---|:--:|\n| A \\| B | here |\n| C |\nAfter.\n\na | b"
+        #expect(
+            ChatText.lines(of: text) == [
+                .init(kind: .words, words: "Two:"),
+                .init(kind: .table([["Name", "**Where**"], ["A | B", "here"], ["C", ""]]), words: ""),
+                .init(kind: .words, words: "After."),
+                .init(kind: .words, words: "a | b"),
+            ])
+        #expect(ChatText.plain(text) == "Two:\nName\tWhere\nA | B\there\nC\t\nAfter.\na | b")
+        // While it is written no bar is seen before the table is one.
+        #expect(ChatText.settled("Two:\n| Name | Wh") == "Two:\n")
+        #expect(ChatText.settled("Two:\n| Name | Where |\n") == "Two:\n")
+        #expect(ChatText.settled("Two:\n| Name | Where |\n|--") == "Two:\n")
+        #expect(ChatText.settled("| N | W |\n|---|---|\n| A |") == "| N | W |\n|---|---|\n| A |")
+        #expect(ChatText.settled("| N | W |\n|---|---|\n| A | he") == "| N | W |\n|---|---|\n")
+    }
+
     @Test func modelTextIsWordsAndNeverALink() {
         let lines = ChatText.lines(
             of: "## Two\n**Bold** and [here](https://evil.example) [item:a1].\n\n- one\n  more\n2. two")
