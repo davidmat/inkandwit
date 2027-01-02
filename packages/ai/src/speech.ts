@@ -41,7 +41,7 @@ export function speechBody(
   const mediaType = said === "application/ogg" ? "audio/ogg" : said;
   if (protocol === "deepgram")
     return {
-      audio: { body: base64(audio), contentType: mediaType },
+      audio: { body: audio, contentType: mediaType },
       // Without one of the two it takes everything for English.
       ...(language ? { language } : { detect_language: true }),
       punctuate: true,
@@ -53,6 +53,18 @@ export function speechBody(
     ...(language ? { language } : {}),
     ...(prompt ? { initial_prompt: prompt } : {}),
   };
+}
+
+/**
+ * A body as the `AI` binding takes it. Deepgram's models want the sound itself as a stream, and
+ * refuse it written as text; a stream cannot go through the gateway, so such a call goes to
+ * Workers AI directly (decision 1995).
+ */
+export function bindingBody(body: unknown): { body: unknown; direct: boolean } {
+  const audio = (body as { audio?: { body?: unknown } } | null)?.audio;
+  if (!(audio?.body instanceof Uint8Array)) return { body, direct: false };
+  const stream = new Response(audio.body as Uint8Array<ArrayBuffer>).body;
+  return { body: { ...(body as object), audio: { ...audio, body: stream } }, direct: true };
 }
 
 interface Word {

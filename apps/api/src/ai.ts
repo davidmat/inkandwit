@@ -6,6 +6,7 @@
 
 import {
   applySettings,
+  bindingBody,
   CALL_DEADLINE_MS,
   type Gate,
   Models,
@@ -146,8 +147,11 @@ export function gatewayRunner(env: Pick<Env, "AI" | "AI_GATEWAY_ID">, userId: st
   return (model, body, workload, route) =>
     withDeadline(`the ${workload} call`, CALL_DEADLINE_MS[workload], async (signal) => {
       if (workload === "websearch") return searchWeb(env, model, body);
-      const answer = await env.AI.run(model as Parameters<Ai["run"]>[0], body as never, {
-        gateway: { id: env.AI_GATEWAY_ID, metadata: { userId, workload } },
+      const sent = bindingBody(body);
+      const answer = await env.AI.run(model as Parameters<Ai["run"]>[0], sent.body as never, {
+        ...(sent.direct
+          ? {}
+          : { gateway: { id: env.AI_GATEWAY_ID, metadata: { userId, workload } } }),
         extraHeaders: {
           ...NO_TEXT_KEPT,
           ...(route?.provider ? { "cf-aig-allowed-providers": route.provider } : {}),
