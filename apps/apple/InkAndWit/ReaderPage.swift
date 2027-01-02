@@ -90,6 +90,8 @@ final class ReaderPage: NSObject {
     var onLink: (URL) -> Void = { _ in }
     /// The number of a source was pressed: `highlight:<id>` and the like.
     var onCite: (String) -> Void = { _ in }
+    /// A link led to another place in the text; whether there is a way back to offer.
+    var onMoved: (_ canGoBack: Bool) -> Void = { _ in }
     /// The text was pulled past its end, or down at its top, and let go.
     var onStep: (Way) -> Void = { _ in }
     /// The member reads on, down the text, or turned back to what is around it.
@@ -216,6 +218,7 @@ final class ReaderPage: NSObject {
         onTitle = { _ in }
         onLink = { _ in }
         onCite = { _ in }
+        onMoved = { _ in }
         onStep = { _ in }
         onReadingOn = { _ in }
         onSave = { _ in }
@@ -359,6 +362,9 @@ final class ReaderPage: NSObject {
     /// Pauses what plays in the text.
     func pause() { call("inkAndWit.pause()", [:]) }
 
+    /// Back to the link inside the text that was followed last.
+    func goBack() { call("inkAndWit.goBack()", [:]) }
+
     /// Plays what a highlight was said or seen in, when that is in the text.
     func play(_ highlight: String, from second: Double, in src: String?) async -> Bool {
         let answer = try? await view.callAsyncJavaScript(
@@ -480,6 +486,8 @@ final class ReaderPage: NSObject {
             if let id = said["id"] as? String { onHighlight(id) }
         case "cite":
             if let source = said["source"] as? String { onCite(source) }
+        case "moved":
+            if let canGoBack = said["canGoBack"] as? Bool { onMoved(canGoBack) }
         case "link":
             if let text = said["url"] as? String, let url = URL(string: text) { onLink(url) }
         case "time":

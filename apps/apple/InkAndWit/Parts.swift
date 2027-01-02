@@ -207,7 +207,11 @@ struct NoticeBar: View {
         // The one place that says it, so what is done feels the same wherever it is done.
         .sensoryFeedback(trigger: app.notice?.id) { _, now in
             guard now != nil, let notice = app.notice else { return nil }
-            return notice.kind == .done ? .success : .error
+            return switch notice.kind {
+            case .done: .success
+            case .failed: .error
+            case .moved: nil
+            }
         }
     }
 
@@ -218,13 +222,13 @@ struct NoticeBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityActions {
                     if notice.undo != nil {
-                        Button("Undo") { app.undo(notice) }
+                        Button(notice.undoes) { app.undo(notice) }
                         Button("Dismiss") { dismiss(notice) }
                     }
                 }
             if notice.undo != nil {
                 HStack(spacing: 12) {
-                    Button("Undo") { app.undo(notice) }
+                    Button(notice.undoes) { app.undo(notice) }
                         .fontWeight(.semibold)
                         .foregroundStyle(Ink.link)
                         .frame(minWidth: 44, minHeight: 44)

@@ -30,7 +30,7 @@ final class Standing {
 
     var tab = Tab.reading
     /// Goes up when Reading is asked for from its top, whatever view of it was open.
-    private(set) var home = 0
+    var home = 0
     /// Which of the Librarian's places was open, when it is brought back.
     private(set) var librarian: String?
     private var open: [Tab: [LibraryPlace]] = [:]
@@ -63,18 +63,6 @@ final class Standing {
         stepped[place.id] = nil
         self[tab] = [place]
         opened += 1
-    }
-
-    /// Leads to a place from outside, over nothing that was open there.
-    func go(to tab: Tab, _ places: [LibraryPlace] = []) {
-        self[tab] = places
-        self.tab = tab
-    }
-
-    /// The top of Reading, where Up next is.
-    func goHome() {
-        go(to: .reading)
-        home += 1
     }
 
     // MARK: Kept for the next opening
