@@ -155,7 +155,7 @@ A capture is a highlight with a kind (`image`, `pdf_region`, `video_moment`) and
 
 ## Models
 
-All model calls go through AI Gateway. Application code names a **workload alias**; configuration maps it to a model. The defaults are in the API Worker's `WORKLOADS` variable, and an admin changes any alias's model, fallback and price in the admin portal, which stores them in D1 over the defaults (decision 179).
+All model calls go through AI Gateway, except a recording sent to Deepgram Nova-3, which takes a stream the gateway cannot pass and goes straight to Workers AI (decision 1995). Application code names a **workload alias**; configuration maps it to a model. The defaults are in the API Worker's `WORKLOADS` variable, and an admin changes any alias's model, fallback and price in the admin portal, which stores them in D1 over the defaults (decision 179).
 
 | Alias | Purpose | Class of model |
 |---|---|---|
