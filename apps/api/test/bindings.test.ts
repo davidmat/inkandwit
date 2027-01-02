@@ -91,6 +91,7 @@ describe("bindings", () => {
       "0092_foreign_key_indexes.sql",
       "0093_search_entries.sql",
       "0094_usage_model.sql",
+      "0095_snapshot_hash.sql",
     ]);
   });
 

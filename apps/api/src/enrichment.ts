@@ -47,7 +47,7 @@ import { Library } from "./library";
 import { visualIndexText } from "./media";
 import { accountOpenIn } from "./members";
 import { passagesOfEnriched } from "./passages";
-import { indexStatements, MAX_BODY } from "./search";
+import { indexStatements, MAX_BODY, startOf } from "./search";
 import { onceFor } from "./shared-work";
 import { newId, now, sha256Hex } from "./util";
 import { deleteVectors, upsertVector, vectorId } from "./vectors";
@@ -481,7 +481,8 @@ function itemEntry(
   ]
     .filter(Boolean)
     .join("\n\n");
-  const text = input.text.slice(0, Math.max(0, MAX_BODY - added.length - 2));
+  const room = MAX_BODY - new TextEncoder().encode(added).byteLength - 2;
+  const text = startOf(input.text, Math.max(0, room));
   return indexStatements(
     db,
     userId,

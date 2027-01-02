@@ -14,6 +14,8 @@ export interface PdfExtraction {
   pageCount: number;
   /** Whether a limit left pages out. */
   truncated: boolean;
+  /** Pages whose words were read, from the first; fewer than `layout.pages` in a very long one. */
+  pagesRead: number;
 }
 
 export interface EpubImage {
@@ -48,9 +50,16 @@ export interface PageMedia {
   captions: CaptionTrack[];
 }
 
-export declare const PDF_EXTRACTOR: { readonly name: "pdf"; readonly version: "1" };
-export declare const EPUB_EXTRACTOR: { readonly name: "epub"; readonly version: "2" };
+export declare const PDF_EXTRACTOR: { readonly name: "pdf"; readonly version: "2" };
+export declare const EPUB_EXTRACTOR: { readonly name: "epub"; readonly version: "3" };
 export declare const EPUB_IMAGE_PREFIX = "epub-image:";
+/** Why a file can never be read: the same on every try. */
+export type FileFault = "password" | "damaged" | "not-a-book" | "protected" | "too-large";
+export declare class UnreadableFile extends Error {
+  readonly fault: FileFault;
+  constructor(fault: FileFault, message: string);
+}
+/** Uses `data` up: PDF.js takes its buffer. Throws `UnreadableFile`, as `extractEpub` does. */
 export declare function extractPdf(data: Uint8Array): Promise<PdfExtraction>;
 export declare function extractEpub(data: Uint8Array): EpubExtraction;
 export declare function findMedia(html: string, url: string): PageMedia;
