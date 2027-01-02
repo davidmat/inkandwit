@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Embedding Notist slides – Rob Allen</title>
+    <meta name="robots" content="max-image-preview:large">
+    <link rel="canonical" href="https://akrabat.com/embedding-notist-slides/">
+    <link rel="alternate" type="application/rss+xml" title="Rob Allen » Feed" href="/feed/">
+    <meta property="og:title" content="Embedding Notist slides">
+    <meta property="og:url" content="https://akrabat.com/embedding-notist-slides/">
+    <meta property="og:image" content="https://akrabat.com/wp-content/uploads/akrabat-header.jpeg">
+    <meta property="og:description" content="An article by Rob Allen">
+    <meta property="article:published_time" content="2019-10-30T11:00:00+00:00">
+
+    <link rel="stylesheet" href="/theme/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/theme/style.css">
+    <link rel="stylesheet" href="/theme/css/syntax.css">
+    <link href="https://fonts.googleapis.com/css?family=Lato:300|PT+Serif:400,400i,700,700i" rel="stylesheet">
+    <link rel="me" href="https://github.com/akrabat">
+    <link rel="me" href="https://twitter.com/akrabat">
+    <link rel="me" href="https://www.instagram.com/akrabat1">
+    <link rel="me" href="https://www.flickr.com/people/akrabat">
+    <link rel="me" href="https://micro.blog/akrabat">
+    <link rel="me" href="https://akrabat.com/@rob">
+    <link rel="me" href="https://social.akrabat.com/@rob">
+    <link rel="me" href="https://phpc.social/@akrabat">
+    <link rel="me" href="https://mastodon.social/@akrabat">
+    <link rel="me" href="https://mastodonapp.uk/@akrabat">
+</head>
+
+<body>
+<div class="blog-masthead">
+    <div class="container-fluid">
+        <div class="blog-header">
+            <div class="h1 blog-title"><a href="/">Rob Allen</a></div>
+            <p class="lead blog-description">Pragmatism in today's world</p>
+        </div>
+        <ul class="blog-nav list-inline">
+            <li class="menu-item"><a href="/">Home</a></li>
+            <li class="menu-item"><a href="/talks/">Talks</a></li>
+            <li class="menu-item"><a href="/archives/">Archives</a></li>
+            <li class="menu-item"><a href="/about/">About</a></li>
+        </ul>
+    </div>
+</div>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-sm-9 blog-main">
+            
+            <article class="blog-post h-entry">
+                <h1 class="post-title page-header p-name">Embedding Notist slides</h1>
+                <div class="e-content">
+<p>This site uses <a href="https://wordpress.org">WordPress</a> under the hood as I find the flexibility that a good CMS provides quite useful. For the <a href="/">talks</a> section, I use a <a href="https://wordpress.org/support/article/post-types/#custom-post-types">custom post type</a> so that I can set additional properties on the post and customise the display. With my usual lack of imagination, my custom post type is called <em>talk</em>.</p>
+<p>When <a href="https://noti.st">Notist</a> was released, I've been uploading the PDFs for my presentations there so that I have a nicely rendered online version. If I remember, I also add relevant tweets to the Notes presentation too. However, as I like to have a page on this site for each talk, I then embed the Notist slides back here.</p>
+<p>I used to have a rather <em>hard-coded</em> solution that only supported 16:9 aspect ratio presentations, but as a friend suggested that I should write it down, I reached out to <a href="https://twitter.com/drewm">Drew McLellan</a> to see how I could improve it. Rather helpfully, he pointed me at the right way to do it!</p>
+<h2 id="oembed">oEmbed<a class="anchorlink" href="#oembed" aria-label="Link to this heading"></a></h2>
+<p>Drew informed me that Notist uses <a href="https://oembed.com">oEmbed</a>. The oEmbed website describes it as:</p>
+<blockquote>
+<p>oEmbed is a format for allowing an embedded representation of a URL on third party sites. The simple API allows a website to display embedded content (such as photos or videos) when a user posts a link to that resource, without having to parse the resource directly.</p>
+</blockquote>
+<p>This is exactly what we need &amp; for Notist, the API call is:</p>
+<pre>https://noti.st/api/oembed?url=https://noti.st/{username}/{presentation code}</pre>
+<p>This will then return a payload along these lines:</p>
+<pre class="language-console chroma"><span class="line"><span class="cl"><span class="gp">$</span> curl https://noti.st/api/oembed?url<span class="o">=</span>https://noti.st/akrabat/3fdyeY <span class="p">|</span> jq
+</span></span><span class="line"><span class="cl"><span class="go">{
+</span></span></span><span class="line"><span class="cl"><span class="go">  "type": "rich",
+</span></span></span><span class="line"><span class="cl"><span class="go">  "version": "1.0",
+</span></span></span><span class="line"><span class="cl"><span class="go">  "title": "Capturing Light",
+</span></span></span><span class="line"><span class="cl"><span class="go">  "author_name": "Rob Allen",
+</span></span></span><span class="line"><span class="cl"><span class="go">  "author_url": "https://noti.st/akrabat",
+</span></span></span><span class="line"><span class="cl"><span class="go">  "provider_name": "Notist",
+</span></span></span><span class="line"><span class="cl"><span class="go">  "provider_url": "https://noti.st",
+</span></span></span><span class="line"><span class="cl"><span class="go">  "cache_age": 604800,
+</span></span></span><span class="line"><span class="cl"><span class="go">  "thumbnail_url": "https://on.notist.cloud/slides/deck3929/large-0.png",
+</span></span></span><span class="line"><span class="cl"><span class="go">  "thumbnail_width": 1600,
+</span></span></span><span class="line"><span class="cl"><span class="go">  "thumbnail_height": 900,
+</span></span></span><span class="line"><span class="cl"><span class="go">  "html": "&lt;p data-notist=\"akrabat/3fdyeY\"&gt;View &lt;a href=\"https://noti.st/akrabat/3fdyeY\"&gt;Capturing Light&lt;/a&gt; on Notist.&lt;/p&gt;&lt;script async src=\"https://on.notist.cloud/embed/002.js\"&gt;&lt;/script&gt;",
+</span></span></span><span class="line"><span class="cl"><span class="go">  "width": 960,
+</span></span></span><span class="line"><span class="cl"><span class="go">  "height": 540
+</span></span></span><span class="line"><span class="cl"><span class="go">}
+</span></span></span></pre>
+<p>There's three pieces of information we need: <code>html</code>, <code>cache_age</code> &amp; the aspect ratio (<code>width</code>/<code>height)</code>.</p>
+<h2 id="implementation-in-wordpress">Implementation in WordPress<a class="anchorlink" href="#implementation-in-wordpress" aria-label="Link to this heading"></a></h2>
+<p>To implement this within my custom post type, I registered these post meta data fields:</p>
+<ul>
+<li><code>talk_notist_code</code></li>
+<li><code>talk_notist_embed_html</code></li>
+<li><code>talk_notist_embed_expires</code></li>
+<li><code>talk_notist_embed_aspect</code></li>
+</ul>
+<p>In my talk post type's admin page, I provide an input field for <code>talk_notist_code</code> as this is the unique code from Notist and I need to enter it on my page as the link between the talk page on my site and the presentaiton on Notist.</p>
+<p>The others (<code>talk_notist_embed_html</code>, <code>talk_notist_embed_expires</code> &amp; <code>talk_notist_embed_aspect</code>) hold the embedded HTML to render, the time when we need to refetch that HTML and the aspect ratio of the presentation respectively. I hide them in the admin UI and never think about them.</p>
+<h3 id="fetching-the-html">Fetching the HTML<a class="anchorlink" href="#fetching-the-html" aria-label="Link to this heading"></a></h3>
+<p>To fetch the HTML code to embed, I wrote this function:</p>
+<pre class="language-php chroma"><span class="line"><span class="cl"><span class="sd">/**
+</span></span></span><span class="line"><span class="cl"><span class="sd"> * Retrieve the HTML embed code, the time when it expires &amp; its aspect ratio for a Notist presentation
+</span></span></span><span class="line"><span class="cl"><span class="sd"> *
+</span></span></span><span class="line"><span class="cl"><span class="sd"> * @param string $username       Notist username
+</span></span></span><span class="line"><span class="cl"><span class="sd"> * @param string $notist_code    Notist code for this presentation
+</span></span></span><span class="line"><span class="cl"><span class="sd"> * @return [string, int, float]  Array containing embed code and expiry (unix time) &amp; aspect ratio
+</span></span></span><span class="line"><span class="cl"><span class="sd"> */</span>
+</span></span><span class="line"><span class="cl"><span class="k">function</span> <span class="nf">get_notist_embed_html</span><span class="p">(</span><span class="nx">string</span> <span class="nv">$username</span><span class="p">,</span> <span class="nx">string</span> <span class="nv">$notist_code</span><span class="p">)</span><span class="o">:</span> <span class="k">array</span>
+</span></span><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nv">$url</span> <span class="o">=</span> <span class="s2">"https://noti.st/api/oembed?url=https://noti.st/</span><span class="si">$username</span><span class="s2">/</span><span class="si">$notist_code</span><span class="s2">"</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">    <span class="nv">$string_data</span> <span class="o">=</span> <span class="nx">file_get_contents</span><span class="p">(</span><span class="nv">$url</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="nv">$string_data</span> <span class="o">===</span> <span class="k">false</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="k">return</span> <span class="p">[</span><span class="s1">''</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">];</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="nv">$data</span> <span class="o">=</span> <span class="nx">json_decode</span><span class="p">(</span><span class="nv">$string_data</span><span class="p">,</span> <span class="k">true</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="o">!</span><span class="nx">is_array</span><span class="p">(</span><span class="nv">$data</span><span class="p">))</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="k">return</span> <span class="p">[</span><span class="s1">''</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">];</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="nx">isset</span><span class="p">(</span><span class="nv">$data</span><span class="p">[</span><span class="s1">'html'</span><span class="p">]))</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="nv">$cache_age</span> <span class="o">=</span> <span class="nv">$date</span><span class="p">[</span><span class="s1">'cache_age'</span><span class="p">]</span> <span class="o">??</span> <span class="mi">604800</span><span class="p">;</span> <span class="c1">// 7 days
+</span></span></span><span class="line"><span class="cl">        <span class="nv">$aspect_ratio</span> <span class="o">=</span> <span class="p">(</span><span class="nv">$data</span><span class="p">[</span><span class="s1">'thumbnail_width'</span><span class="p">]</span> <span class="o">??</span> <span class="mi">16</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="nv">$data</span><span class="p">[</span><span class="s1">'thumbnail_height'</span><span class="p">]</span> <span class="o">??</span> <span class="mi">9</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">        <span class="k">return</span> <span class="p">[</span>
+</span></span><span class="line"><span class="cl">            <span class="nv">$data</span><span class="p">[</span><span class="s1">'html'</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl">            <span class="nx">time</span><span class="p">()</span> <span class="o">+</span> <span class="nv">$cache_age</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">            <span class="nv">$aspect_ratio</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">        <span class="p">];</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></pre>
+<p>This function grabs the JSON from Notist's oEmbed API and then extracts the HTML and cache_age. We add the <code>cache_age</code> to the output of <code>time()</code> so that we know when to refetch. The aspect ratio can be calculated by dividing the thumbnail's width and height.</p>
+<p>One nice thing about PHP is that <code>file_get_contents()</code> is a really easy way to do a GET request on an API. I've put in some minimal error checking to hopefully ensure that it won't fall over if the Notist API is down or returning something expected. I'll add error logs and alerting at some point too. Note that as we need to return multiple pieces of information, we return an array with the information.</p>
+<h3 id="store-the-html-and-timeout">Store the HTML and timeout<a class="anchorlink" href="#store-the-html-and-timeout" aria-label="Link to this heading"></a></h3>
+<p>We don't want to have to fetch this HTML every time the page is loaded on our site, so we store it into WordPress's post_meta and only fetch it if we don't have it. As I'm a little lazy, I do this in <code>content-talk.php</code>:</p>
+<pre class="language-php chroma"><span class="line"><span class="cl"><span class="nv">$notist_username</span> <span class="o">=</span> <span class="s1">'akrabat'</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="nv">$notist_code</span> <span class="o">=</span> <span class="nx">get_post_meta</span><span class="p">(</span><span class="nv">$postId</span><span class="p">,</span> <span class="s1">'talk_notist_code'</span><span class="p">,</span> <span class="k">true</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="nv">$notist_embed_html</span> <span class="o">=</span> <span class="nx">get_post_meta</span><span class="p">(</span><span class="nv">$postId</span><span class="p">,</span> <span class="s1">'talk_notist_embed_html'</span><span class="p">,</span> <span class="k">true</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="nv">$notist_embed_expires</span> <span class="o">=</span> <span class="nx">get_post_meta</span><span class="p">(</span><span class="nv">$postId</span><span class="p">,</span> <span class="s1">'talk_notist_embed_expires'</span><span class="p">,</span> <span class="k">true</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="nv">$notist_embed_aspect</span> <span class="o">=</span> <span class="nx">get_post_meta</span><span class="p">(</span><span class="nv">$postId</span><span class="p">,</span> <span class="s1">'talk_notist_embed_aspect'</span><span class="p">,</span> <span class="k">true</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="k">empty</span><span class="p">(</span><span class="nv">$notist_embed_html</span><span class="p">)</span> <span class="o">||</span> <span class="nx">time</span><span class="p">()</span> <span class="o">&gt;</span> <span class="nv">$notist_embed_expires</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="c1">// No embed HTML or it's expired: get new embed HTML.
+</span></span></span><span class="line"><span class="cl">    <span class="nv">$info</span> <span class="o">=</span> <span class="nx">get_notist_embed_html</span><span class="p">(</span><span class="nv">$notist_username</span><span class="p">,</span> <span class="nv">$notist_code</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">list</span><span class="p">(</span><span class="nv">$notist_embed_html</span><span class="p">,</span> <span class="nv">$notist_embed_expires</span><span class="p">,</span> <span class="nv">$notist_embed_aspect</span><span class="p">)</span> <span class="o">=</span> <span class="nv">$info</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="nv">$notist_embed_html</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="nx">update_post_meta</span><span class="p">(</span><span class="nv">$postId</span><span class="p">,</span> <span class="s1">'talk_notist_embed_html'</span><span class="p">,</span> <span class="nv">$notist_embed_html</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">        <span class="nx">update_post_meta</span><span class="p">(</span><span class="nv">$postId</span><span class="p">,</span> <span class="s1">'talk_notist_embed_expires'</span><span class="p">,</span> <span class="nv">$notist_embed_expires</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">        <span class="nx">update_post_meta</span><span class="p">(</span><span class="nv">$postId</span><span class="p">,</span> <span class="s1">'talk_notist_embed_aspect'</span><span class="p">,</span> <span class="nv">$notist_embed_aspect</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></pre>
+<p>We retrieve <code>notist_embed_html</code>, <code>notist_embed_expires</code> &amp; <code>notist_embed_aspect</code> from the WordPress post_meta and if there is no HTML or it has expired, we fetch them using our shiny new <code>get_notist_embed_html()</code>. Assuming we actually found some HTML, we then update the post_meta fields with the new HTML code, the updated expiry time and the aspect ratio, ready for the next page load.</p>
+<h3 id="render-the-html">Render the HTML<a class="anchorlink" href="#render-the-html" aria-label="Link to this heading"></a></h3>
+<p>We can now render the HTML that will embed the presentation in our page. As we're not totally trusting, we put the HTML that we retrieved in a <a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Element/iframe#sandbox">sandboxed <code>iframe</code></a> for security. Who knows what is in the JS file that Notist gives us?!</p>
+<pre class="language-php chroma"><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="nv">$notist_embed_html</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="nv">$notist_embed_html</span> <span class="o">=</span> <span class="nx">htmlentities</span><span class="p">(</span><span class="nv">$notist_embed_html</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="nv">$percentage</span>        <span class="o">=</span> <span class="mf">100.0</span> <span class="o">/</span> <span class="nv">$notist_embed_aspect</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">echo</span> <span class="s">&lt;&lt;&lt;</span><span class="dl">HTML</span><span class="s">
+</span></span></span><span class="line"><span class="cl"><span class="s">&lt;h4&gt;Slides&lt;/h4&gt;
+</span></span></span><span class="line"><span class="cl"><span class="s">&lt;div style="position: relative; overflow: hidden; padding-top: $percentage%;"&gt;
+</span></span></span><span class="line"><span class="cl"><span class="s">    &lt;iframe sandbox="allow-scripts" scrolling="no" frameborder="0"
+</span></span></span><span class="line"><span class="cl"><span class="s">        style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;"
+</span></span></span><span class="line"><span class="cl"><span class="s">        srcdoc="$notist_embed_html"&gt;&lt;/iframe&gt;
+</span></span></span><span class="line"><span class="cl"><span class="s">&lt;/div&gt;
+</span></span></span><span class="line"><span class="cl"><span class="dl">HTML</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></pre>
+<p>We need a <code>div</code> and an <code>iframe</code> in order to make our embedded presentation responsive. The containing div needs a <code>padding-top</code> that is related to the aspect ratio (75% for 4:3, 56.25% for 16:9), which is why we calculated and stored it earlier. My HTML/CSS isn't the strongest, so maybe there's an easier way?</p>
+<p>You can see it in action on the <a href="/talks/capturing-light/">Capturing Light</a> talk page.</p>
+<h2 id="thats-it">That's it<a class="anchorlink" href="#thats-it" aria-label="Link to this heading"></a></h2>
+<p>With this small bit of code, not only can I embed Notist slides on my talk pages, but as and when Notist improves their slide player, I'll pick up the improvements automatically. With the use of a cache, I also avoid too many API calls too.</p>
+<p>There's some WordPress specific code here, but this approach can be generalised to any website. It'd be nice if Notist supplied a WordPress plugin, but until then, this works for me.</p>
+
+                </div>
+                <p class="post-meta meta singular-post-meta">This article was posted on
+                    <time class="dt-published" datetime="2019-10-30 11:00:00" title="2019-10-30 11:00:00">30 October 2019</time>
+                    in <span class="categories-links"><a href="/category/php/" rel="category tag">PHP</a>, <a href="/category/wordpress/" rel="category tag">WordPress</a></span>
+                </p>
+            </article>
+<div id="comments" class="comments-area">
+                <p class="no-comments">Thoughts? Reply <a href="https://social.akrabat.com/@rob">on Mastodon</a> or <a href="mailto:blog@akrabat.com?subject=Embedding%20Notist%20slides">by email</a>.</p>
+            </div>
+
+            <nav class="navigation post-navigation row" role="navigation">
+                <h1 class="screen-reader-text">Post navigation</h1>
+                <div class="nav-links">
+                    <div class="col-sm-6">
+                        <a href="/html-encode-selected-text-on-mac/" rel="prev"><span class="meta-nav">←</span> HTML encode selected text on Mac</a>
+                    </div>
+                    <div class="col-sm-6 text-right">
+                        <a href="/testing-migrating-to-laminas/" rel="next">Testing migrating to Laminas <span class="meta-nav">→</span></a>
+                    </div>
+                </div>
+            </nav>
+
+
+        </div>
+        <div class="col-sm-3 sidebar">
+            <div class="sidebar-module"><h3>Search</h3>
+                <form role="search" method="get" id="searchform" class="searchform form-inline" action="/search/">
+                    <div class="input-group">
+                        <input type="text" value="" name="s" id="s" class="form-control" placeholder="Search" aria-label="Search">
+                        <span class="input-group-btn">
+                            <button class="btn btn-default" type="submit" aria-label="Search"><span class="glyphicon glyphicon-search"></span></button>
+                        </span>
+                    </div>
+                </form>
+            </div>
+            <div class="sidebar-2">
+                <div class="sidebar-module sidebar-module-inset">
+                    <p>I'm Rob Allen, a software consultant and engineering leader, concentrating on HTTP APIs. A proponent of Open Source, I maintain <a href="https://rst2pdf.org">rst2pdf</a> and <a href="https://www.slimframework.com">Slim Framework</a>, and contribute to <a href="https://openwhisk.apache.org">Apache OpenWhisk</a> amongst other OSS projects.</p>
+                </div>
+                <div class="sidebar-module sidebar-module-inset">
+                    <p>I live in the UK, run <a href="http://19ft.com/">19FT</a> and publish <a href="http://itunes.apple.com/app/daily-jotter/id411293034?mt=12">Daily Jotter</a> for Mac, along with <a href="https://apps.apple.com/gb/app/flicorian/id6686403468">Flicorian</a> for iOS. I am a public speaker and wrote <em>Zend Framework in Action</em>.</p>
+                </div>
+                <div class="sidebar-module sidebar-module-inset">
+                    <h3>Follow</h3>
+                </div>
+                <div class="sidebar-module sidebar-module-inset">
+                    <ul>
+                        <li><a href="https://www.flickr.com/photos/akrabat">Photos</a> on Flickr</li>
+                        <li><a href="https://akrabat.com/@rob">@rob@akrabat.com</a> on Mastodon</li>
+                        <li><a href="https://bsky.app/profile/rob.akrabat.com">rob.akrabat.com</a> on Bluesky</li>
+                        <li><a href="https://github.com/akrabat">Code</a> on GitHub</li>
+                        <li><a href="https://www.youtube.com/@akrabat">Videos</a> on YouTube</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="sidebar-module"><figure style="text-align: center"><a href="https://19ft.com"><img src="/wp-content/uploads/nineteenfeet-2000.jpg" style="width: 75%" alt="Nineteen Feet Limited logo"></a></figure></div>
+            <div class="sidebar-module">
+                <h3 class="books-title">Books I've written</h3>
+            </div>
+            <div class="sidebar-module"><figure style="text-align: center"><a href="http://amzn.to/2wLBrQg"><img src="/wp-content/uploads/allen_cover150.jpg" style="width: 150px" alt="Zend Framework in Action book cover"></a></figure> <figure style="text-align: center"><a href="http://amzn.to/2vCrkbp"><img src="/wp-content/uploads/C++Builder5DevGuide-150.jpg" style="width: 150px" alt="C++Builder 5 Developer's Guide book cover"></a></figure></div>
+        </div>
+
+    </div>
+
+    <footer class="blog-footer row">
+        <div class="col-sm-6">
+            <ul id="footer-menu" class="blog-nav list-inline">
+                <li class="menu-item"><a href="/disclosure-policy/">Disclosure policy</a></li>
+                <li class="menu-item"><a href="/license-for-code-published-on-this-site/">License for code on this site</a></li>
+                <li class="menu-item"><a href="/feed/">Entries RSS</a></li>
+            </ul>
+        </div>
+        <div class="col-sm-6">
+            <p class="copyright">Copyright © 2005-2027 Rob Allen. All rights reserved.</p>
+        </div>
+    </footer>
+</div>
+
+
+</body></html>
