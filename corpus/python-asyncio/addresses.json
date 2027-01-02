@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Lib/asyncio/coroutines.py": "https://github.com/python/cpython/tree/3.15/Lib/asyncio/coroutines.py",
+    "asyncio.CancelledError": "https://docs.python.org/3/library/asyncio-exceptions.html#asyncio.CancelledError",
+    "ValueError": "https://docs.python.org/3/builtins/exceptions.html#ValueError",
+    "asyncio.TimeoutError": "https://docs.python.org/3/library/asyncio-exceptions.html#asyncio.TimeoutError",
+    "Future.set_result()": "https://docs.python.org/3/library/asyncio-future.html#asyncio.Future.set_result"
+  }
+}

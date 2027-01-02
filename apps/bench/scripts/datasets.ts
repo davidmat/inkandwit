@@ -21,7 +21,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WORKLOADS } from "@library/ai";
-import { repairInput } from "@library/extractor/server";
+import { REPAIR_INPUT_LIMIT, repairInput } from "@library/extractor/server";
 import { parseFeed } from "@library/sources";
 import { pageOutline } from "@library/sources/recipe";
 import { fingerprints } from "../src/asked";
@@ -282,7 +282,9 @@ function repair(paths: Paths, slugs: string[]): Dataset<"repair"> {
         page.category !== "discussion" &&
         page.markdown.length >= 1_500 &&
         page.markdown.length <= REPAIR_MAX_MARKDOWN &&
-        repairAnchors(page.markdown).length >= 3,
+        repairAnchors(page.markdown).length >= 3 &&
+        // A longer page is never sent (decision 1877).
+        repairInput(page.html).length <= REPAIR_INPUT_LIMIT,
     );
   // Spread over the alphabetical list, so every category is in.
   const step = Math.max(1, fitting.length / REPAIR_CASES);
@@ -591,10 +593,17 @@ function agent(paths: Paths): Dataset<"agent"> {
 
 // ---------------------------------------------------------------------------------------------
 
+/** The corpus pages, each once: a page captured again as its server sends it has the same text. */
 export function corpusSlugs(corpus: string): string[] {
   return readdirSync(corpus, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(corpus, entry.name, "expected.md")))
     .map((entry) => entry.name)
+    .filter((slug) => {
+      const meta = join(corpus, slug, "meta.json");
+      return (
+        existsSync(meta) && readJson<{ captureMethod: string }>(meta).captureMethod !== "server"
+      );
+    })
     .sort();
 }
 

@@ -1,0 +1,8 @@
+{
+  "pictures": [],
+  "links": {
+    "Defining schemas": "https://zod.dev/api",
+    "refinements": "https://zod.dev/api#refinements",
+    "transforms": "https://zod.dev/api#transforms"
+  }
+}

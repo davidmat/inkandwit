@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:50:58Z",
   "captureMethod": "client",
   "category": "long-form",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Do Things that Don't Scale",
+    "author": null,
+    "published": null,
+    "language": "en"
+  }
 }

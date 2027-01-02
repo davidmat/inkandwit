@@ -169,6 +169,12 @@ describe("X threads", () => {
     const html = renderXCapture(selectThread(posts, url), url);
     const result = await extract({ html, url });
     expect(result.extractor.name).toBe("site-x");
+    // The Article's own page, which the extension reads the same way (#1085).
+    const own = url.replace("/status/", "/article/");
+    expect(selectThread(posts, own)).toHaveLength(1);
+    expect((await extract({ html: renderXCapture(posts, own), url: own })).blocks).toEqual(
+      result.blocks,
+    );
     // Saved under the Article's title; the title, the post and the Article's text each once.
     expect(result.title).toBe("Notes on the Engine, Exactly?");
     expect(result.author).toBe("Ada Lovelace (@adalovelace)");

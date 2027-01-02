@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:23:22Z",
   "captureMethod": "client",
   "category": "non-english",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load",
+  "expect": {
+    "title": "Distance de Levenshtein",
+    "author": "Wikipedia",
+    "published": "2004-12-03",
+    "language": "fr"
+  }
 }

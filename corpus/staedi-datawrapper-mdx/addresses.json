@@ -1,0 +1,9 @@
+{
+  "pictures": [
+    "https://staedi.github.io/images/dw_publish.png"
+  ],
+  "links": {
+    "Datawrapper": "https://datawrapper.de/",
+    "article": "https://staedi.github.io/posts/datawrapper-streamlit"
+  }
+}

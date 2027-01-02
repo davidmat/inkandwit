@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Learn YAML in Y minutes": "https://learnxinyminutes.com/docs/yaml/",
+    "github": "https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context",
+    "ubuntu-26.04-arm": "https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Arm64-Readme.md",
+    "macos-26-intel": "https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md",
+    "inputs": "https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#inputs-context"
+  }
+}

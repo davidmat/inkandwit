@@ -22,6 +22,7 @@
 import { FILE_PREFIXES } from "./account-removal";
 import { storageLimitBytes } from "./fair-use";
 import { orphansAmong } from "./orphans";
+import { Told } from "./reasons";
 import { registerOf } from "./store/database";
 import { now } from "./util";
 
@@ -30,7 +31,7 @@ export const NO_ROOM =
   "The library has no room for more files. Deleting some permanently makes room, and links still save as always.";
 
 /** Thrown where a fetched file finds no room. A stage that meets it fails at once, with the line. */
-export class NoRoom extends Error {
+export class NoRoom extends Told {
   constructor() {
     super(NO_ROOM);
     this.name = "NoRoom";

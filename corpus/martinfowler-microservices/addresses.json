@@ -1,0 +1,18 @@
+{
+  "pictures": [
+    "https://martinfowler.com/articles/microservices/images/sketch.png",
+    "https://martinfowler.com/articles/microservices/images/conways-law.png",
+    "https://martinfowler.com/articles/microservices/images/PreferFunctionalStaffOrganization.png",
+    "https://martinfowler.com/articles/microservices/images/decentralised-data.png",
+    "https://martinfowler.com/articles/microservices/images/basic-pipeline.png",
+    "https://martinfowler.com/articles/microservices/images/micro-deployment.png",
+    "https://martinfowler.com/articles/microservices/images/sam-book.jpg"
+  ],
+  "links": {
+    "Microservices - Java, the Unix Way": "http://2012.33degree.org/talk/show/67",
+    "Consumer-Driven Contracts": "https://martinfowler.com/articles/consumerDrivenContracts.html",
+    "realestate.com.au": "https://martinfowler.com/articles/realestate.com.au",
+    "this excellent presentation": "http://www.slideshare.net/adrianco/flowcon-added-to-for-cmg-keynote-talk-on-how-speed-wins-and-how-netflix-is-doing-continuous-delivery",
+    "Growing Object Oriented Software, Guided by Tests": "https://www.amazon.com/gp/product/0321503627/ref=as_li_tl?ie=UTF8&camp=1789&creative=9325&creativeASIN=0321503627&linkCode=as2&tag=martinfowlerc-20"
+  }
+}

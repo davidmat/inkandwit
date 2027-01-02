@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://go.dev/blog/intro-generics/method-sets.png",
+    "https://go.dev/blog/intro-generics/type-sets.png",
+    "https://go.dev/blog/intro-generics/type-sets-2.png"
+  ],
+  "links": {
+    "proposal document": "https://go.googlesource.com/proposal/+/HEAD/design/43651-type-parameters.md",
+    "updated language spec": "https://go.dev/ref/spec",
+    "constraints package": "https://golang.org/x/exp/constraints",
+    "language spec": "https://go.dev/ref/spec"
+  }
+}

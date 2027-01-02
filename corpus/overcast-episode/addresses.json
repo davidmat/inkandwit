@@ -1,0 +1,21 @@
+{
+  "pictures": [
+    "https://overcast.fm/img/logo.svg",
+    "https://r2.overcast-cdn.com/art/4632032?v100",
+    "https://overcast.fm/img/symbols/30.arrow.trianglehead.counterclockwise.svg",
+    "https://overcast.fm/img/symbols/play.fill.svg",
+    "https://overcast.fm/img/symbols/30.arrow.trianglehead.clockwise.svg",
+    "https://overcast.fm/img/badge-overcast-or-wherever.svg",
+    "https://overcast.fm/img/badge-apple.svg",
+    "https://overcast.fm/img/badge-castro.svg",
+    "https://overcast.fm/img/badge-pocketcasts.svg",
+    "https://overcast.fm/img/badge-rss.svg"
+  ],
+  "links": {
+    "Podcaster Info": "https://overcast.fm/podcasterinfo",
+    "Website": "https://heatmap.news/",
+    "Share link with timestamp": "https://overcast.fm/+BGreAgKK6A",
+    "Terms": "https://overcast.fm/terms",
+    "Info for Podcasters": "https://overcast.fm/podcasterinfo"
+  }
+}

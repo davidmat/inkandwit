@@ -1,0 +1,14 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/17._Stammtisch_WP-Unterfranken_004.jpg/960px-17._Stammtisch_WP-Unterfranken_004.jpg?utm_source=fr.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/MediaWiki_1.10_dbschema.svg/500px-MediaWiki_1.10_dbschema.svg.png?utm_source=fr.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/B-tree-definition.png/500px-B-tree-definition.png?utm_source=fr.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "données brutes": "https://fr.wikipedia.org/wiki/Donn%C3%A9es_brutes",
+    "données environnementales": "https://fr.wikipedia.org/wiki/Donn%C3%A9es_environnementales",
+    "système d'exploitation": "https://fr.wikipedia.org/wiki/Syst%C3%A8me_d'exploitation",
+    "logiciel de comptabilité": "https://fr.wikipedia.org/wiki/Logiciel_de_comptabilit%C3%A9",
+    "progiciel de gestion intégré": "https://fr.wikipedia.org/wiki/Progiciel_de_gestion_int%C3%A9gr%C3%A9"
+  }
+}

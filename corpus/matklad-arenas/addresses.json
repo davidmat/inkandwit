@@ -1,0 +1,11 @@
+{
+  "pictures": [
+    "https://user-images.githubusercontent.com/1711539/194287665-05583649-dcb0-4014-82b9-424f945e19a4.png"
+  ],
+  "links": {
+    "RAII": "https://en.cppreference.com/w/cpp/language/raii",
+    "http://github.com/matklad/crt": "http://github.com/matklad/crt",
+    "earlier post about this": "https://matklad.github.io/2018/05/04/encapsulating-lifetime-of-the-field.html",
+    "rayon": "https://lib.rs/crates/rayon"
+  }
+}

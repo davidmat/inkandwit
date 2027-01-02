@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "useState": "https://react.dev/reference/react/useState",
+    "array destructuring": "https://javascript.info/destructuring-assignment",
+    "your own Hooks.": "https://react.dev/learn/reusing-logic-with-custom-hooks",
+    "Choosing the State Structure": "https://react.dev/learn/choosing-the-state-structure",
+    "React Hooks: Not Magic, Just Arrays.": "https://medium.com/@ryardley/react-hooks-not-magic-just-arrays-cd4f1857236e"
+  }
+}

@@ -34,13 +34,68 @@ export function blockWords(blocks: Block[]): number {
   return words;
 }
 
+/** Elements whose text a page does not show. */
+const UNSHOWN = /^(?:script|style|noscript|template|svg)$/i;
+
+/** The text of a page's body, its pieces set apart by `between`. The page is left as it is. */
+function pageText(document: Document, between: string): string {
+  const pieces: string[] = [];
+  const open: Node[] = document.body ? [document.body] : [];
+  for (let node = open.pop(); node; node = open.pop()) {
+    if (node.nodeType === 3) pieces.push(node.nodeValue ?? "");
+    else if (node.nodeType === 1 && !UNSHOWN.test(node.nodeName))
+      for (let child = node.lastChild; child; child = child.previousSibling) open.push(child);
+  }
+  return pieces.join(between);
+}
+
 export function pageWords(document: Document): number {
-  const body = document.body;
-  if (!body) return 0;
-  const clone = body.cloneNode(true) as Element;
-  for (const el of Array.from(clone.querySelectorAll("script, style, noscript, template, svg")))
-    el.remove();
-  return countWords(clone.textContent ?? "");
+  return countWords(pageText(document, ""));
+}
+
+/** Words as they are compared: letters and digits alone, and each CJK character by itself. */
+const plainWords = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(CJK, " $& ")
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Every three words in a row. */
+const runs = (words: string[]) =>
+  words.slice(2).map((word, at) => `${words[at]} ${words[at + 1]} ${word}`);
+
+/** An answer with less than this share of its word runs on the page is not the page's text. */
+const MIN_FOUND = 0.6;
+
+/**
+ * Whether what a model made of a page is the page's own text: most of its runs of three words
+ * are on the page. An apology, a summary or a translation is not.
+ */
+export function isOnPage(blocks: Block[], document: Document): boolean {
+  const said = runs(plainWords(blocks.map(textOf).join(" ")));
+  const shown = new Set(runs(plainWords(pageText(document, " "))));
+  return said.length > 0 && said.filter((run) => shown.has(run)).length >= said.length * MIN_FOUND;
+}
+
+/** All of a block's words. */
+function textOf(block: Block): string {
+  switch (block.type) {
+    case "paragraph":
+    case "heading":
+      return inlineText(block.content);
+    case "code":
+      return block.text;
+    case "quote":
+      return block.blocks.map(textOf).join(" ");
+    case "list":
+      return block.items.flatMap((item) => item.map(textOf)).join(" ");
+    case "table":
+      return block.rows
+        .flatMap((row) => row.cells.map((cell) => inlineText(cell.content)))
+        .join(" ");
+    default:
+      return "";
+  }
 }
 
 /** Minimum words for a result not to be thin. */

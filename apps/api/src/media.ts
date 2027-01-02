@@ -32,14 +32,15 @@ import { WorkloadOff } from "./integrations/models";
 import { itemEntry } from "./item-entry";
 import type { Library, SnapshotRecord } from "./library";
 import { canBeHeard, captionsInOrder, heardFile, pageMedia, vimeoPlayer } from "./page-media";
+import { Missing, StageSkipped } from "./reasons";
 import { fetchRecording, MAX_AUDIO_BYTES, mostHeard, splittable, TOO_LONG } from "./recording";
 import { workedOnce } from "./shared-work";
 import { addStored } from "./storage";
 import { now } from "./util";
 import { watchWhole } from "./watched";
+import { fileFailure } from "./what-came";
 
-/** A stage that cannot succeed by trying again: recorded as failed at once, without retries. */
-export class StageSkipped extends Error {}
+export { StageSkipped };
 
 /** The heading put before a transcript in an item's content. */
 export const TRANSCRIPT_HEADING = "Transcript";
@@ -161,7 +162,7 @@ export async function storeMedia(
   /** What the file is called where it is too large. */
   what = "recording",
 ): Promise<{ size: number; contentType: string }> {
-  if (!response.ok || !response.body) throw new Error(`the media file returned ${response.status}`);
+  if (!response.ok || !response.body) throw fileFailure(response.url, response);
   const contentType = (response.headers.get("content-type") ?? "application/octet-stream")
     .split(";")[0]
     ?.trim() as string;
@@ -178,8 +179,9 @@ export async function storeMedia(
   if (Number.isFinite(length) && length > 0) {
     const stream = new FixedLengthStream(length);
     const put = bucket.put(key, stream.readable, { httpMetadata: { contentType }, ...named });
-    await response.body.pipeTo(stream.writable);
-    await put;
+    // A body that broke off ends both: the body's own error says why.
+    const ended = await Promise.allSettled([response.body.pipeTo(stream.writable), put]);
+    for (const end of ended) if (end.status === "rejected") throw end.reason;
     return { size: length, contentType };
   }
   // No length given: read it, up to a size a Worker can hold (servers that stream without a length
@@ -226,7 +228,7 @@ export async function transcribeStored(
 ): Promise<{ cues: Cue[]; language: string | null }> {
   const { key } = file;
   const head = await bucket.head(key);
-  if (!head) throw new Error(`the media file ${key} is missing from R2`);
+  if (!head) throw new Missing(`the media file ${key} is missing from R2`);
   const contentType = head.httpMetadata?.contentType ?? "";
   const piece = models.transcribeChunkBytes;
   if (head.size > mostHeard(contentType)) throw new StageSkipped(TOO_LONG);
@@ -245,10 +247,10 @@ export async function transcribeStored(
   let guessed: string | null = null;
   while (partial.next < head.size) {
     const object = await bucket.get(key, { range: { offset: partial.next, length: step } });
-    if (!object) throw new Error(`the media file ${key} is missing from R2`);
+    if (!object) throw new Missing(`the media file ${key} is missing from R2`);
     const bytes = new Uint8Array(await object.arrayBuffer());
     // The file changed under the transcript (replaced or cut short): stop rather than loop.
-    if (bytes.byteLength === 0) throw new Error(`the media file ${key} ended before its size`);
+    if (bytes.byteLength === 0) throw new Missing(`the media file ${key} ended before its size`);
     const result = await models.transcribe(
       bytes,
       file.priority,
@@ -524,7 +526,7 @@ export async function transcribeItem(
   if (!item) return { enrich: false };
   const snapshot = await library.getSnapshot(itemId);
   const content = await library.getContent(itemId);
-  if (!snapshot || !content) throw new Error("no snapshot or content to transcribe");
+  if (!snapshot || !content) throw new Missing("no snapshot or content to transcribe");
   if (snapshot.contentType.startsWith("text/html") && pageTranscript(content.blocks)) {
     const found = await pageMedia(env.SNAPSHOTS, library.userId, item, snapshot);
     const result: TranscriptResult = {

@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:48:07Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Go Slices: usage and internals",
+    "author": "Andrew Gerrand",
+    "published": "2011-01-05",
+    "language": "en"
+  }
 }

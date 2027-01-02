@@ -5,7 +5,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { it } from "vitest";
-import { TARGETS } from "../src/scoring";
+import { DETAILS, TARGETS } from "../src/scoring";
 import {
   averages,
   baselinePath,
@@ -33,7 +33,7 @@ it.runIf(process.env.CORPUS_REPORT !== undefined)(
       results.push(result);
       const f = (n: number) => n.toFixed(3);
       log(
-        `${result.passed ? "pass" : "FAIL"}  ${slug.padEnd(38)} recall ${f(result.recall)}  leak ${f(result.leakage)}  code ${f(result.codeFidelity)}  struct ${f(result.structure)}  media ${result.media.passed ? "ok " : "BAD"}  ${result.extractor}`,
+        `${result.passed ? "pass" : "FAIL"}  ${slug.padEnd(38)} recall ${f(result.recall)}  leak ${f(result.leakage)}  code ${f(result.codeFidelity)}  struct ${f(result.structure)}  media ${result.media.passed ? "ok " : "BAD"}  wrong ${Object.keys(result.details).join(",") || "-"}  ${result.extractor}`,
       );
       if (verbose?.split(",").includes(slug)) {
         log(
@@ -45,6 +45,7 @@ it.runIf(process.env.CORPUS_REPORT !== undefined)(
           result.leaked.map((t) => t.slice(0, 120)),
         );
         log("  code:", result.codeMismatches);
+        log("  details:", result.details);
         log("  media expected:", result.media.expected, "found:", result.media.found);
       }
     }
@@ -52,6 +53,15 @@ it.runIf(process.env.CORPUS_REPORT !== undefined)(
     const avg = averages(results.filter((r) => !pending.has(r.slug)));
     log("\naverages (pending pages left out)", avg, "targets", TARGETS);
     log("averages (every page)", averages(results));
+    log(
+      "details right",
+      Object.fromEntries(
+        DETAILS.map((detail) => [
+          detail,
+          `${results.filter((r) => !(detail in r.details)).length} of ${results.length}`,
+        ]),
+      ),
+    );
     log(`passing ${results.filter((r) => r.passed).length} of ${results.length}`);
     const regressed = readBaseline().filter(
       (slug) => !results.find((r) => r.slug === slug)?.passed,

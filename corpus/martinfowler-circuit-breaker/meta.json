@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:50:40Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Circuit Breaker",
+    "author": "Martin Fowler",
+    "published": "2014-03-06",
+    "language": "en"
+  }
 }

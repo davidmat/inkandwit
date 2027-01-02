@@ -1,0 +1,14 @@
+{
+  "pictures": [
+    "https://developers.cloudflare.com/cdn-cgi/image/onerror=redirect,width=1236,height=453,format=svg/_astro/kv-write.jjzouJNv.svg",
+    "https://developers.cloudflare.com/cdn-cgi/image/onerror=redirect,width=1236,height=453,format=svg/_astro/kv-slow-read.CTQ3d4MF.svg",
+    "https://developers.cloudflare.com/cdn-cgi/image/onerror=redirect,width=1236,height=453,format=svg/_astro/kv-fast-read.Bxp8uFUb.svg"
+  ],
+  "links": {
+    "CDN ↗︎": "https://developers.cloudflare.com/cache/",
+    "cacheTtl parameter": "https://developers.cloudflare.com/kv/api/read-key-value-pairs/#cachettl-parameter",
+    "caching ↗︎": "https://www.cloudflare.com/en-gb/learning/cdn/what-is-caching/",
+    "Redis ↗︎": "https://redis.io/",
+    "Durable Objects": "https://developers.cloudflare.com/durable-objects/"
+  }
+}

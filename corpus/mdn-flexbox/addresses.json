@@ -1,0 +1,11 @@
+{
+  "pictures": [
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Flexbox/flex_terms.png"
+  ],
+  "links": {
+    "Structuring content with HTML": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content",
+    "<section>": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/section",
+    "flex-shrink": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/flex-shrink",
+    "<article>": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/article"
+  }
+}

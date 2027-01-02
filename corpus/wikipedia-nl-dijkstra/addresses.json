@@ -1,0 +1,11 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/Edsger_Wybe_Dijkstra.jpg/960px-Edsger_Wybe_Dijkstra.jpg?utm_source=nl.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "Rotterdam": "https://nl.wikipedia.org/wiki/Rotterdam",
+    "programmeertaal": "https://nl.wikipedia.org/wiki/Programmeertaal",
+    "Nuenen": "https://nl.wikipedia.org/wiki/Nuenen",
+    "gestructureerd programmeren": "https://nl.wikipedia.org/wiki/Gestructureerd_programmeren"
+  }
+}

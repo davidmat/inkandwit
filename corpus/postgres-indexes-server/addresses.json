@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "bloom": "https://www.postgresql.org/docs/current/bloom.html",
+    "Section 9.11": "https://www.postgresql.org/docs/current/functions-geometry.html",
+    "Table 65.1": "https://www.postgresql.org/docs/current/gist.html#GIST-BUILTIN-OPCLASSES-TABLE",
+    "Section 65.3": "https://www.postgresql.org/docs/current/spgist.html",
+    "Table 65.3": "https://www.postgresql.org/docs/current/gin.html#GIN-BUILTIN-OPCLASSES-TABLE"
+  }
+}
