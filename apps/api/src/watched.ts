@@ -2,15 +2,28 @@
  * The transcript of a whole YouTube video from the video model (decision 1897). The model's answer
  * has a limit, and a talk of some hours does not fit in one: a long video is watched in stretches,
  * and each is kept when it is done, so that another try, or making a broken transcript again, asks
- * only for what is missing.
+ * only for what is missing. A longer stretch takes far more than its share of time: on staging 15
+ * minutes of video took half a minute and an hour took seven, where a call may take eight (#1271).
  */
 import { type Cue, type Models, watchTranscript } from "@library/ai";
 
-/** A video up to this long is watched in one go: an answer holds about two and a half hours. */
-const ONE_GO = 90 * 60;
+/** A video up to this long is watched in one go. */
+const ONE_GO = 30 * 60;
 /** Seconds of a stretch of a longer one, and of one whose answer broke and is asked for again. */
-const STRETCH = 60 * 60;
-const SHORTER = 20 * 60;
+const STRETCH = 20 * 60;
+const SHORTER = 10 * 60;
+/**
+ * A run begins no new stretch after this long. With one call at its deadline on top it still ends
+ * before the queue ends it (15 minutes) and before its lease runs out (`STAGE_LEASE_MS`).
+ */
+export const WATCH_FOR_MS = 5 * 60_000;
+
+/** The run's time is up with stretches still to watch: the stage goes on in a new message. */
+export class MoreToWatch extends Error {
+  constructor() {
+    super("the rest of the video is watched in another run");
+  }
+}
 
 interface Stretch {
   start: number;
@@ -44,7 +57,8 @@ export function stretches(seconds: number | null, before: Stretch[] | null): Str
       if (!stretch.heard?.partial) return [stretch];
       return cut({ start: stretch.start, end: stretch.end ?? seconds }, SHORTER);
     });
-  return before;
+  // One that waits since a stretch could be longer is cut to what one may be now.
+  return before.flatMap((stretch) => (stretch.heard ? [stretch] : cut(stretch, STRETCH)));
 }
 
 export async function watchWhole(
@@ -57,8 +71,12 @@ export async function watchWhole(
   once: <T>(input: string[], work: () => Promise<T>, whole: (result: T) => boolean) => Promise<T>,
 ): Promise<{ cues: Cue[]; language: string | null; partial: boolean }> {
   const all = stretches(seconds, (await (await bucket.get(key))?.json<Stretch[]>()) ?? null);
+  const began = Date.now();
+  let watched = false;
   for (const stretch of all) {
     if (stretch.heard) continue;
+    // Never before one was watched, so each run brings the video on.
+    if (watched && Date.now() - began >= WATCH_FOR_MS) throw new MoreToWatch();
     const { start, end } = stretch;
     const clip = end !== null && all.length > 1 ? { start, end } : undefined;
     stretch.heard = await once(
@@ -69,6 +87,7 @@ export async function watchWhole(
     await bucket.put(key, JSON.stringify(all), {
       httpMetadata: { contentType: "application/json" },
     });
+    watched = true;
   }
   const heard = all.flatMap((stretch) => stretch.heard ?? []);
   const partial = heard.some((part) => part.partial);

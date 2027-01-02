@@ -105,10 +105,6 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `usage` | The ledger: model calls, posts read from X and saves | 400 days |
 | `changes` | The change log that keeps devices in step | As long as the thing it is about. Of a thing that was deleted only its number stays; of history that aged out, nothing |
 | `idempotency_keys` | The answer to a change made offline, so it is made once | 7 days |
-| `bulletin_entries` | The Bulletin before it had cards; nothing writes it | A year |
-| `concept_pages` | Pages before the Encyclopedia; nothing writes them | As long as the account |
-| `concept_page_versions` | Their versions | As long as the account |
-| `concept_page_highlights` | Their highlights | As long as the account |
 | `x_captures` | Posts read from X, kept once for every member | As long as a library holds the post, then 7 days or so, and at least 30 days in all; at once when X reports it deleted |
 | `x_capture_posts` | Which posts it holds | As long as the kept post |
 | `x_capture_claims` | A read of X under way | A minute |

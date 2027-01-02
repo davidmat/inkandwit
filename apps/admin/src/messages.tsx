@@ -83,7 +83,11 @@ export const MessagesPage: FC<{
                   Sent <When at={message.createdAt} />
                 </p>
                 <form method="post" action={`/messages/${encodeURIComponent(message.id)}/withdraw`}>
-                  <button type="submit" class="danger" aria-label={`Take it back: ${message.title}`}>
+                  <button
+                    type="submit"
+                    class="danger"
+                    aria-label={`Take it back: ${message.title}`}
+                  >
                     Take it back
                   </button>
                 </form>
