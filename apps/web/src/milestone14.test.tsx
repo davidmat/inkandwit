@@ -151,6 +151,29 @@ describe("capturing an image in the reading view", () => {
   });
 });
 
+describe("a capture whose description could not be made", () => {
+  it("offers to describe it again, and says that it is being done (#1129)", async () => {
+    const shown = (descriptionStatus: "failed" | "pending") => ({
+      highlights: [highlight({ id: "c1", capture: capture({ descriptionStatus }) })],
+      notes: [],
+    });
+    const describeCapture = vi.fn(async () => {});
+    const listHighlights = vi
+      .fn()
+      .mockResolvedValueOnce(shown("failed"))
+      .mockResolvedValue(shown("pending"));
+    const api = page(makeItem({ id: "item1" }), ARTICLE, { describeCapture, listHighlights });
+    render(<ItemPage api={api} itemId="item1" />);
+    const list = await screen.findByRole("list", { name: "Highlights" });
+    fireEvent.click(within(list).getByRole("button", { name: "Describe again" }));
+    await waitFor(() => expect(describeCapture).toHaveBeenCalledWith("c1"));
+    await waitFor(() =>
+      expect(within(list).getByTestId("capture-description").textContent).toBe("Describing…"),
+    );
+    expect(within(list).queryByRole("button", { name: "Describe again" })).toBeNull();
+  });
+});
+
 const LAYOUT: PdfLayout = {
   pages: [{ width: 600, height: 800, spans: [{ o: 0, l: 5, x: 0.1, y: 0.1, w: 0.1, h: 0.02 }] }],
 };

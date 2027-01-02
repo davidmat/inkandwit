@@ -1,0 +1,16 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Hash_table_3_1_1_0_1_0_0_SP.svg/960px-Hash_table_3_1_1_0_1_0_0_SP.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Hash_table_5_0_1_1_1_1_1_LL.svg/960px-Hash_table_5_0_1_1_1_1_1_LL.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Hash_table_5_0_1_1_1_1_0_LL.svg/1280px-Hash_table_5_0_1_1_1_1_0_LL.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Hash_table_5_0_1_1_1_1_0_SP.svg/960px-Hash_table_5_0_1_1_1_1_0_SP.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/DHT_en.svg/1280px-DHT_en.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "computer science": "https://en.wikipedia.org/wiki/Computer_science",
+    "Arnold Dumey": "https://en.wikipedia.org/wiki/Arnold_Dumey",
+    "self-organizing": "https://en.wikipedia.org/wiki/Optimal_binary_search_tree",
+    "cuckoo hashing": "https://en.wikipedia.org/wiki/Cuckoo_hashing",
+    "distributed hash table": "https://en.wikipedia.org/wiki/Distributed_hash_table"
+  }
+}

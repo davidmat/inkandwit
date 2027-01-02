@@ -176,6 +176,7 @@ describe("video and audio", () => {
       source: "watch",
       partial: false,
       error: null,
+      possible: true,
     });
 
     // A highlight on the transcript carries the time it is spoken at.
@@ -202,6 +203,7 @@ describe("video and audio", () => {
       source: "watch",
       partial: true,
       error: null,
+      possible: true,
     });
     // One made before the flag was on the rendition (it was only in R2) reads it from there once,
     // and keeps it on the rendition from then on.
@@ -238,6 +240,7 @@ describe("video and audio", () => {
       source: "watch",
       partial: true,
       error: "The video could not be read.",
+      possible: true,
     });
 
     gateway.transcriptBreaks = false;
@@ -253,6 +256,7 @@ describe("video and audio", () => {
       source: "watch",
       partial: false,
       error: null,
+      possible: true,
     });
     content = await json(`/items/${id}/content`, cookie, ItemContent);
     expect(JSON.stringify(content.blocks)).toContain("retried without losing earlier work");
@@ -371,7 +375,9 @@ describe("video and audio", () => {
         "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, 'agent', 'standard', 0, 0, 20000000, ?)",
       ).bind(crypto.randomUUID(), userId, Date.now()),
     ]);
-    const audio = new TextEncoder().encode("A sentence spoken while the Librarian rests. ");
+    const audio = new TextEncoder().encode(
+      "A sentence spoken while the Librarian rests. It goes on for a while, so that there is something to say about it once the month has turned and the work begins again.",
+    );
     const url = "https://pod.example/episodes/resting.mp3";
     const deps = files({
       [url]: () =>
@@ -444,8 +450,8 @@ describe("video and audio", () => {
     expect(await served.text()).toBe("Hello and welcome. This is episode seven.");
   });
 
-  it("a media file another server called a web page is served as a download, never run (#243)", async () => {
-    const { cookie } = await createUser();
+  it("a media file kept from a server that called it a web page is served as a download, never run (#243)", async () => {
+    const { id: userId, cookie } = await createUser();
     const page = `<!doctype html><html><head><title>Episode 8</title>
       <meta property="og:audio" content="https://cdn.pod.example/ep8.mp3"></head><body><article>
       <h1>Episode 8</h1><p>An episode whose audio address answers with a page of script.</p>
@@ -453,13 +459,12 @@ describe("video and audio", () => {
     const id = await save(cookie, "https://pod.example/8", page);
     const script = new TextEncoder().encode("<script>fetch('/items')</script>");
     await drainQueue(
-      files({
-        "https://cdn.pod.example/ep8.mp3": () =>
-          new Response(script, {
-            headers: { "Content-Type": "text/html", "Content-Length": String(script.byteLength) },
-          }),
-      }),
+      files({ "https://cdn.pod.example/ep8.mp3": new Response("gone", { status: 404 }) }),
     );
+    // Such an answer is not kept any more (#1125): this is a copy from before.
+    await env.SNAPSHOTS.put(`media/${userId}/${id}/original`, script, {
+      httpMetadata: { contentType: "text/html" },
+    });
     const served = await call(`/items/${id}/file`, { cookie });
     expect(served.status).toBe(200);
     expect(served.headers.get("Content-Type")).toBe("application/octet-stream");
@@ -487,6 +492,7 @@ describe("video and audio", () => {
       source: "page",
       partial: false,
       error: null,
+      possible: true,
     });
     // The page plays only its episode's audio, so the item page plays that.
     expect(media.player).toEqual({
@@ -520,21 +526,26 @@ describe("video and audio", () => {
       source: "page",
       partial: false,
       error: null,
+      possible: true,
     });
     expect(gateway.calls.length).toBe(before);
   });
 
-  it("without a transcript the item is still enriched, and the failure is shown", async () => {
+  it("nothing to hear: no transcript is tried or offered, and the item is enriched all the same", async () => {
     const { cookie } = await createUser();
     const page = `<!doctype html><html><head><title>Silent film</title></head><body><article>
-      <h1>Silent film</h1><p>A page about a video that has no captions and no file to fetch.</p></article></body></html>`;
+      <h1>Silent film</h1><p>A page about a video that has no captions and no file to fetch. It tells who made the film, and when it was first shown in a cinema.</p></article></body></html>`;
     const id = await save(cookie, "https://vimeo.example/123", page);
     // The page is a video only by the owner's say-so; type it as video before processing.
     await env.DB.prepare("UPDATE items SET type = 'video' WHERE id = ?").bind(id).run();
-    await drainQueue();
+    const outcomes = await drainQueue();
+    expect(outcomes.map((o) => o.body.stage)).not.toContain("transcribe");
+    // Enrichment took it for an article; the owner still says video.
+    await env.DB.prepare("UPDATE items SET type = 'video' WHERE id = ?").bind(id).run();
     const media = await json(`/items/${id}/media`, cookie, ItemMedia);
-    expect(media.transcript.status).toBe("failed");
-    expect(media.transcript.error).toMatch(/no captions, audio or video/);
+    expect(media.player).toBeNull();
+    expect(media.transcript).toMatchObject({ status: "none", error: null, possible: false });
+    expect((await call(`/items/${id}/transcript`, { method: "POST", cookie })).status).toBe(409);
     expect((await json(`/items/${id}`, cookie, Item)).enrichment).toBe("done");
   });
 });
@@ -696,7 +707,7 @@ describe("PDF and EPUB uploads", () => {
     expect(rect?.w).toBeCloseTo(((line?.w ?? 0) * 23) / 44, 4);
 
     // A highlight across the wrapped lines of page one covers both lines.
-    const wrapped = await highlight(cookie, id, "can be re-tried");
+    const wrapped = await highlight(cookie, id, "can be retried");
     expect(wrapped.rects?.map((r) => r.page)).toEqual([0, 0]);
     expect(wrapped.rects?.[1]?.y).toBeGreaterThan(wrapped.rects?.[0]?.y ?? 1);
 
@@ -733,7 +744,8 @@ describe("PDF and EPUB uploads", () => {
 
   it("refuses other file types, missing names and oversized files", async () => {
     const { cookie } = await createUser();
-    expect((await upload(cookie, "notes.txt", "text/plain", new Uint8Array([1]))).status).toBe(415);
+    const word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    expect((await upload(cookie, "notes.docx", word, new Uint8Array([1]))).status).toBe(415);
     expect((await upload(cookie, "", "application/pdf", new Uint8Array([1]))).status).toBe(400);
     const big = await call("/uploads?name=big.pdf", {
       method: "POST",
@@ -748,7 +760,7 @@ describe("PDF and EPUB uploads", () => {
         await upload(cookie, "broken.epub", "application/epub+zip", new Uint8Array([1, 2]))
       ).json(),
     );
-    await drainQueue(noFetch, 6);
+    await drainQueue();
     expect((await json(`/items/${bad.id}`, cookie, Item)).status).toBe("failed");
   });
 
@@ -785,7 +797,9 @@ describe("enrichment of media and documents", () => {
     const epub = SaveResponse.parse(
       await (await upload(cookie, "book.epub", "application/epub+zip", sampleBook())).json(),
     ).id;
-    const sound = new TextEncoder().encode("Queues keep saving fast. Nothing waits.");
+    const sound = new TextEncoder().encode(
+      "Queues keep saving fast. Nothing waits. The page answers at once, and the work that takes long is done by somebody else, later, in its own time.",
+    );
     await drainQueue(
       files({
         [audioUrl]: () =>
@@ -810,7 +824,7 @@ describe("enrichment of media and documents", () => {
     }
     // Each item's own text reached the summary: the transcript, the audio, the pages, the book.
     const summarised = gateway.callsFor("summarise").map((c) => JSON.stringify(c.body));
-    for (const phrase of ["Welcome to a talk", "Nothing waits", "re-tried without", "Chapter Two"])
+    for (const phrase of ["Welcome to a talk", "Nothing waits", "retried without", "Chapter Two"])
       expect(
         summarised.some((s) => s.includes(phrase)),
         phrase,

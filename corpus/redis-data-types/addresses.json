@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "caching": "https://redis.io/docs/latest/develop/data-types/strings/",
+    "Overview of Redis arrays": "https://redis.io/docs/latest/develop/data-types/arrays/",
+    "Redis lists": "https://redis.io/docs/latest/develop/data-types/lists/",
+    "Redis t-digest": "https://redis.io/docs/latest/develop/data-types/probabilistic/t-digest/",
+    "Redis stream": "https://redis.io/docs/latest/develop/data-types/streams/"
+  }
+}

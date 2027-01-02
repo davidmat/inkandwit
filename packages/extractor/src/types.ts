@@ -21,6 +21,8 @@ export interface StageOutcome {
   extractor?: ExtractorInfo;
   outcome: "skipped" | "no-match" | "thin" | "accepted" | "failed";
   quality?: number;
+  /** Set when the text came from the page's data (JSON-LD) and not from its HTML (decision 1877). */
+  source?: "data";
   error?: string;
 }
 
@@ -33,6 +35,8 @@ export interface Extraction {
   language: string | null;
   /** The item type the page turned out to be, when a site extractor decided it. */
   type: ItemType | null;
+  /** The links its author shares, when a site extractor told them from the rest. */
+  links?: { url: string; text: string }[];
   extractor: ExtractorInfo;
   quality: number;
   /** What each stage did, in order. */

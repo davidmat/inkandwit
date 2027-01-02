@@ -11,6 +11,7 @@ import { z } from "zod";
 import { app } from "../src/index";
 import { useLinkWeb } from "../src/link-check";
 import { newVapidKey } from "../src/web-push";
+import { answersPlainly } from "./agent";
 import { BODIES, QUERIES } from "./bodies";
 import { call, createUser, passkeyChecked, queued, settleBackground, testEnv } from "./helpers";
 import { seed } from "./isolation-seed";
@@ -151,6 +152,7 @@ describe("the API contract", () => {
     createCapture: "its picture is on another site, which no test asks",
     subscribe: "names a kind of source there is not",
     restoreItem: "its item is not in Deleted",
+    restoreCollection: "its Collection was not removed",
     actOnCard: "its card offers nothing to do",
     saveChatAnswer: "its answer cites nothing",
     declineAcquisition: "it was accepted a moment before",
@@ -185,6 +187,8 @@ describe("the API contract", () => {
       ).sort((a, b) => order(a) - order(b));
       for (const o of asked) {
         const sent = BODIES[o.id]?.(library);
+        // A question whose run fails is a 502, so the model has an answer to give.
+        if (o.id === "webmcpAsk") answersPlainly();
         const response = await call(
           `${pathFor(o, library)}${QUERIES[o.id]?.(library) ?? ""}`,
           {

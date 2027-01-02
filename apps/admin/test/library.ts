@@ -69,6 +69,17 @@ const NO_FEED = no("missing", "There is no such feed, or no longer.");
 const FEEDS_AWAY = no("away", "The feeds' own Worker does not answer.");
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
 
+/** A measured score, as the bench's report prints it. */
+const score = (value: number, more: { older?: boolean; effort?: "low" } = {}) => ({
+  score: value,
+  cases: 24,
+  failed: 0,
+  run: "0a1b2c3d",
+  date: "2026-12-09",
+  version: "set+prompt",
+  ...more,
+});
+
 /**
  * The feed checks' runs, newest first: some that failed, one an admin asked for, one that was cut
  * off, and some that took long.
@@ -363,7 +374,7 @@ export class Library implements AdminApi {
         provider: "Anthropic",
         kind: "chat",
         price: { input: 3, output: 15 },
-        scores: { summarise: 0.91 },
+        scores: { summarise: score(0.91, { older: true }) },
       },
       {
         model: "anthropic/haiku",
@@ -371,7 +382,7 @@ export class Library implements AdminApi {
         provider: "Anthropic",
         kind: "chat",
         price: { input: 1, output: 5 },
-        scores: { summarise: 0.95 },
+        scores: { summarise: score(0.95, { effort: "low" }) },
       },
       {
         model: "mistral/small",

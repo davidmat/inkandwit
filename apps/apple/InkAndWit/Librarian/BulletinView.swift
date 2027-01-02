@@ -57,6 +57,7 @@ private struct Board: View {
             // A card that is done folds, and those under it move up.
             .animation(.snappy, value: model.cards?.map(\.state))
         }
+        .readableRows()
         .onPaper()
         .overlay { state }
         .refreshable { await model.load() }
@@ -147,6 +148,7 @@ struct CardView: View {
             if !card.lines.isEmpty, !isFolded { lines }
             if card.kind == .recall, let answer = card.answer, !isHidden, !isFolded { quote(answer, marked: true) }
             if !isHidden, !isFolded {
+                ForEach(sides) { side($0) }
                 ForEach(quotes) { quote($0.label ?? "", marked: false) }
                 if !links.isEmpty {
                     VStack(alignment: .leading, spacing: 0) { ForEach(links) { link($0) } }
@@ -240,16 +242,35 @@ struct CardView: View {
         QuoteView(words: words, isMarked: marked)
     }
 
+    /// What a contradiction or a connection quotes from each of its two sides (decision 1824).
+    private var sides: [CardRef] { card.refs.filter { $0.quote?.isEmpty == false } }
+
+    /// A quote with its source under it. A highlight's source is the item it is in.
+    private func side(_ ref: CardRef) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            quote(ref.quote ?? "", marked: false)
+            if let from = ref.from {
+                NavigationLink(value: LibraryPlace.item(from.itemId)) {
+                    SourceLabel(title: from.title, kind: "Item", symbol: "doc.text")
+                }
+            } else if ref.type != "highlight", ref.label != nil {
+                link(ref)
+            }
+        }
+    }
+
     /// A card about an item says in its own words what the item's highlights mean: they are quoted
     /// only where the card names no item.
     private var quotes: [CardRef] {
-        guard !card.refs.contains(where: { $0.type == "item" }) else { return [] }
+        guard sides.isEmpty, !card.refs.contains(where: { $0.type == "item" }) else { return [] }
         return card.refs.filter { $0.type == "highlight" && $0.label != nil }
     }
 
     private var links: [CardRef] {
-        card.refs.filter { ref in
-            ref.type != "highlight" && ref.type != "acquisition" && ref.label != nil
+        // What a quote names as its source is not named again.
+        let named = Set(sides.map { $0.from?.itemId ?? $0.id })
+        return card.refs.filter { ref in
+            !named.contains(ref.id) && ref.type != "highlight" && ref.type != "acquisition" && ref.label != nil
                 && (ref.type == "topic" || ref.place(in: app.library.kept) != nil)
         }
     }
@@ -422,6 +443,7 @@ extension Card {
         case "add": return ("Added to the Collection", true)
         case "keep": return ("Kept", true)
         case "noted": return ("Noted", false)
+        case "not_useful": return ("Not useful", false)
         case "remembered": return ("Remembered", true)
         case "forgot": return ("Forgotten", false)
         case let key where key.hasPrefix("undo:"): return ("Undone", false)

@@ -281,6 +281,13 @@ export type AssistantEntries = z.infer<typeof AssistantEntries>;
 
 /** The Librarian's answer to an outside assistant's question (milestone 13). */
 export const AssistantAnswer = z.object({
+  pending: z
+    .boolean()
+    .optional()
+    .describe(
+      "Still being written: ask again with `questionId` alone. `answer` is empty until then",
+    ),
+  questionId: z.string().optional(),
   answer: z.string(),
   outside: z
     .string()
@@ -507,10 +514,11 @@ export interface AssistantApi {
   /**
    * The Librarian and the Bulletin (milestone 13). A question is shown in the owner's Chat under
    * the assistant's name and is only ever a question: it never moves, files or deletes anything.
+   * With a `questionId` it is the answer to a question asked before through the same connection.
    */
   ask(
     caller: AssistantCaller,
-    input: { question: string },
+    input: { question?: string | undefined; questionId?: string | undefined },
   ): Promise<AssistantAnswer | AssistantRefusal>;
   listCards(
     userId: string,

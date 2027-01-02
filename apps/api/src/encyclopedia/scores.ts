@@ -9,35 +9,9 @@
  * it cites. A sentence whose content words are mostly absent from its sources is counted as
  * unsupported: the likeliest place for the model's own knowledge to slip in (decision 226).
  */
+import { doubt, supportOf } from "./claims";
 import { Encyclopedia } from "./pages";
 import { citationsIn, normalise, refKey, sentencesOf } from "./text";
-
-/** A sentence is supported when at least this share of its content words is in its sources. */
-export const SUPPORT_THRESHOLD = 0.6;
-
-/** Short or common words that say nothing about whether a source supports a sentence. */
-const STOP = new Set(
-  "the a an of and or to in on at by for with from into onto over under is are was were be been being has have had do does did not no this that these those it its their there here which who whom whose what when where why how than then also more most less such as so but if can could may might must should would will about after before between both each few many much other some any all one two three per via owner owners library page pages item items source sources says said shows highlight highlighted note notes".split(
-    " ",
-  ),
-);
-
-/** The words of a text that carry its meaning: lower case, letters and digits, not stop words. */
-export function contentWords(text: string): string[] {
-  const words = normalise(text.replace(/\[[a-z]+:[A-Za-z0-9-]+\]/g, " ")).match(/[\p{L}\p{N}]+/gu);
-  return (words ?? []).filter((w) => w.length > 2 && !STOP.has(w));
-}
-
-/** A crude stem, so "archives", "archived" and "archiving" match "archive". */
-const stem = (word: string) => word.replace(/(?:ing|ed|es|s|ly)$/u, "").slice(0, 7);
-
-/** The share of a sentence's content words found in the given source texts (0 to 1). */
-export function support(sentence: string, sources: string[]): number {
-  const words = contentWords(sentence);
-  if (!words.length) return 1;
-  const known = new Set(sources.flatMap((s) => contentWords(s)).map(stem));
-  return words.filter((w) => known.has(stem(w))).length / words.length;
-}
 
 /** How much of a page a revision rewrote: 0 when every sentence stayed, 1 when none did. */
 export function churn(before: string, after: string): number {
@@ -119,13 +93,14 @@ export async function scoreRun(
     if (!revision.body.trim()) continue;
     const sources = await pages.resolve(citationsIn(revision.body));
     for (const sentence of written(revision.before, revision.body)) {
-      const texts = sentence.refs
-        .map((ref) => sources.get(refKey(ref))?.text)
-        .filter((t): t is string => Boolean(t));
-      const score = support(sentence.text, texts);
+      const cited = sentence.refs
+        .map((ref) => sources.get(refKey(ref)))
+        .filter((s): s is NonNullable<typeof s> => Boolean(s));
+      const score = supportOf(sentence.text, cited);
       sentences++;
       supportSum += score;
-      if (score < SUPPORT_THRESHOLD) unsupported++;
+      // The sentences the pages mark as ones to check (decision 1832).
+      if (!cited.length || doubt(sentence.text, cited)) unsupported++;
     }
     if (revision.before?.trim()) churns.push(churn(revision.before, revision.body));
   }

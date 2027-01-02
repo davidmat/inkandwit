@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:49:32Z",
   "captureMethod": "client",
   "category": "github-readme",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "mozilla/readability",
+    "author": null,
+    "published": null,
+    "language": "en"
+  }
 }

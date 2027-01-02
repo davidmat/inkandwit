@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:21:14Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load",
+  "expect": {
+    "title": "Errors are values",
+    "author": "Rob Pike",
+    "published": "2015-01-12",
+    "language": "en"
+  }
 }

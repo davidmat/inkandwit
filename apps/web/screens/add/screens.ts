@@ -21,23 +21,26 @@ export const addScreens: Screen[] = [
         .first()
         .fill(
           [
-            "https://example.com/essays/local-first",
+            "example.com/essays/local-first",
+            "https://example.com/essays/quiet-software",
             "https://github.com/example/tool",
             "https://example.org/feed.xml",
           ].join("\n"),
         );
       await page.getByRole("list", { name: "What Save does with each link" }).waitFor();
+      await page.getByText("Already in your library").waitFor();
     },
   },
   {
-    // The day's limit (decision 811), said where the link was given, which stays in its field.
+    // The day's limit (decision 811), said where the link was given, which stays in its field. The
+    // link is a new one: one the demo library holds (`checkLinks`) is left as it is, never refused.
     name: "add-refused",
     path: "/",
     states: ["refused"],
     act: async (page) => {
       await page.getByRole("button", { name: /^Add/ }).first().click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("textbox").first().fill("https://example.com/essays/local-first");
+      await dialog.getByRole("textbox").first().fill("https://example.com/essays/small-tools");
       await dialog.getByRole("button", { name: /^Save/ }).click();
       await dialog.getByText(/as much as it does in one day/).waitFor();
     },
@@ -45,7 +48,7 @@ export const addScreens: Screen[] = [
   {
     name: "search",
     path: "/search",
-    states: ["ready", "empty"],
+    states: ["ready", "empty", "loading"],
     act: async (page) => {
       const box = page.getByRole("searchbox").or(page.getByRole("textbox")).first();
       await box.fill("agent undo");

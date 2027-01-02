@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "padding": "https://tailwindcss.com/docs/padding",
+    "border-radius": "https://tailwindcss.com/docs/border-radius",
+    "font-weight": "https://tailwindcss.com/docs/font-weight",
+    "hover, focus, and other states": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+    "transforms": "https://tailwindcss.com/docs/translate"
+  }
+}

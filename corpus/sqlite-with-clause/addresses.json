@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "with-clause:": "https://sqlite.org/syntax/with-clause.html",
+    "UPDATE": "https://sqlite.org/lang_update.html",
+    "recursive-cte:": "https://sqlite.org/syntax/recursive-cte.html",
+    "window functions": "https://sqlite.org/windowfunctions.html",
+    "push-down optimization": "https://sqlite.org/optoverview.html#pushdown"
+  }
+}

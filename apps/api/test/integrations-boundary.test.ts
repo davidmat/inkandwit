@@ -122,6 +122,13 @@ describe("the integrations gateway's boundary", () => {
     expect(SOURCES[`${GATEWAY}podcasts.ts`]).toMatch(/recordCall\(db, "podcasts"/);
   });
 
+  it("Bluesky and the Mastodon servers are asked only from the gateway (decision 1639)", () => {
+    const posts = /public\.api\.bsky\.app|\/api\/v1\/statuses/;
+    expect(outside(posts)).toEqual([]);
+    expect(inside(posts)).toEqual(["posts.ts"]);
+    expect(SOURCES[`${GATEWAY}posts.ts`]).toMatch(/recordCall\(db, "posts"/);
+  });
+
   it("the web is searched only from the gateway", () => {
     const search = /\bAI\s*\.\s*websearch\b|\.websearch\s*\(/;
     expect(outside(search, BENCH.websearch)).toEqual([]);
@@ -138,7 +145,7 @@ describe("the integrations gateway's boundary", () => {
     for (const path of BENCH.models) expect(SOURCES[path], path).toMatch(/\bnew Models\(/);
     const ai = SOURCES["apps/api/src/ai.ts"] ?? "";
     expect(ai.match(/\bnew Models\(/g)).toHaveLength(1);
-    expect(ai).toMatch(/new Models\(config, serviceRunner\(env, runner\), ledger\)/);
+    expect(ai).toMatch(/new Models\(config, serviceRunner\(env, runner\), gate\)/);
     // Nothing but that place and the gateway holds the AI binding (the Librarian's own model
     // is reached by its session's adapter, which calls no service of the registry).
     expect(outside(/\bAI\s*\.\s*run\s*\(/, BENCH.binding)).toEqual(["apps/api/src/ai.ts"]);
@@ -175,7 +182,7 @@ describe("the integrations gateway's boundary", () => {
     ).toEqual([]);
     // The switch's row of `portal_settings` is named by `switchKey` alone.
     expect(
-      outside(/integration\.(\$\{|x\b|websearch\b|rendering\b|transcripts\b|podcasts\b)/),
+      outside(/integration\.(\$\{|x\b|websearch\b|rendering\b|transcripts\b|podcasts\b|posts\b)/),
     ).toEqual([]);
   });
 });

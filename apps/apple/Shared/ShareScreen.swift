@@ -21,7 +21,7 @@ struct ShareScreen: View {
             } description: {
                 if model.state == .waiting {
                     Text(
-                        "\(model.waits > 1 ? "\(model.waits) things are" : "It is") on this iPhone, and \(model.waits > 1 ? "are" : "is") saved to your library when you next open Ink & Wit."
+                        "\(model.waits > 1 ? "\(model.waits) things are" : "It is") on this \(ThisDevice.name), and \(model.waits > 1 ? "are" : "is") saved to your library when you next open Ink & Wit."
                     )
                 } else if let trouble = model.trouble {
                     Text(trouble).foregroundStyle(Ink.danger)

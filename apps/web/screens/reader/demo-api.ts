@@ -18,8 +18,9 @@ const bodyTranscripts = (id: string): BlockTranscript[] =>
     : [];
 
 export const readerDemo: ReaderApi = {
-  media: (id) =>
-    data(
+  media: (id) => {
+    if (id === F.SILENT_ITEM.id) return ok(F.SILENT_MEDIA);
+    return data(
       {
         itemId: id,
         player:
@@ -46,13 +47,15 @@ export const readerDemo: ReaderApi = {
         visual: { status: "none", scenes: [], partial: false, error: null },
         body: [],
       },
-    ),
+    );
+  },
   requestTranscript: () => ok(undefined),
   requestBlockTranscript: (_, src) => {
     asked.add(src);
     return ok(undefined);
   },
   requestVisualPass: () => ok(undefined),
+  describeCapture: () => ok(undefined),
   layout: (id) => ok(id === "p1" ? PAPER_LAYOUT : { pages: [] }),
   file: (id) => (id === "p1" ? ok(PAPER_FILE.slice().buffer as ArrayBuffer) : fail()),
   itemReport: (id) => ok(shares.get(id) ?? null),
@@ -138,6 +141,7 @@ export const readerDemo: ReaderApi = {
         ? F.ENRICHMENT
         : { itemId: id, summary: null, keyPoints: [], whyItMatters: null, tags: [], topics: [] },
     ),
+  enrich: () => ok(undefined),
   itemLinks: (id) => ok({ links: id === "a1" ? F.LINKS : [] }),
   dismissLink: () => ok(undefined),
 };

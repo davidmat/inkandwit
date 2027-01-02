@@ -95,27 +95,6 @@ export const LinkCheckRequest = z.object({
 export type LinkCheckRequest = z.infer<typeof LinkCheckRequest>;
 
 /**
- * What a link is to Feeds: a source to subscribe to (`self`), a page that names one, or
- * neither (`source` null). `settings` subscribe to it as they are; `label` names its kind.
- */
-export const LinkCheck = z.object({
-  url: z.string(),
-  source: z
-    .object({
-      kind: z.string(),
-      label: z.string(),
-      title: z.string().nullable(),
-      settings: boundedRecord(z.string().max(2000)),
-      self: z.boolean(),
-    })
-    .nullable(),
-});
-export type LinkCheck = z.infer<typeof LinkCheck>;
-
-export const LinkChecks = z.object({ links: z.array(LinkCheck) });
-export type LinkChecks = z.infer<typeof LinkChecks>;
-
-/**
  * Whether checks work: `pending` until the first check, `failing` after a failed one (the
  * Source is checked again later, less often).
  */
@@ -241,6 +220,10 @@ export const Enclosure = z.object({
   url: z.string(),
   type: z.string().nullable(),
   length: z.number().nullable(),
+  /** Seconds, when the feed says how long a recording is. */
+  duration: z.number().optional(),
+  /** A recording's finished transcript with its times, when the feed names one. */
+  transcript: z.string().optional(),
 });
 export type Enclosure = z.infer<typeof Enclosure>;
 

@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:52:22Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Subtests in pytest 9.0.0+",
+    "author": null,
+    "published": "2025-12-04",
+    "language": "en"
+  }
 }

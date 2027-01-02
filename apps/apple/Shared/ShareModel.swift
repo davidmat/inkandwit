@@ -133,7 +133,7 @@ final class ShareModel {
         if isTooOld {
             let what = count > 1 ? "The rest" : isLink ? "The link" : "The file"
             if !failures.isEmpty { words.append("\(failures.count) could not be saved.") }
-            words.append("Ink & Wit needs an update. \(what) waits on this iPhone until then.")
+            words.append("Ink & Wit needs an update. \(what) waits on this \(ThisDevice.name) until then.")
             state = .refused(words.joined(separator: " "))
             return
         }
@@ -143,7 +143,7 @@ final class ShareModel {
         }
         if waits > 0 {
             words.append(
-                "\(waits) of them \(waits == 1 ? "waits" : "wait") on this iPhone until you next open Ink & Wit.")
+                "\(waits) of them \(waits == 1 ? "waits" : "wait") on this \(ThisDevice.name) until you next open Ink & Wit.")
         }
         guard let first = failures.first else {
             state = .saved(words.joined(separator: " "))

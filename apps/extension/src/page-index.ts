@@ -24,7 +24,7 @@ const KEY = "pageIndex";
  * Raised when `pageKey` or how a page is kept changes: an index made by another rule is dropped
  * and read from the start again. Since 3 a page is kept as a hash (decision 1475).
  */
-const KEYS = 3;
+const KEYS = 4;
 /** How stale the index may be before a lookup pulls the change log again. */
 const MAX_AGE_MS = 30_000;
 

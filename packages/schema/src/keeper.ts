@@ -17,6 +17,10 @@ export const KEEPER_LATE = {
   errorsFor: 24,
   /** One save that failed through a fault of ours is enough, for this many hours. */
   saves: 24,
+  /** This many of the Librarian's and the Publicist's runs that failed through a fault of ours... */
+  runs: 5,
+  /** ...within this many hours. */
+  runsWithin: 24,
   /** For how many hours a member's store that failed counts. */
   stores: 24,
   /** Blocks of ten minutes in them with a failure that are too many: one that passed is none. */
@@ -45,6 +49,8 @@ export const TROUBLES = [
   "errors",
   "letters",
   "saves",
+  "runs",
+  "made-feeds",
   "stores",
   "files",
   "data-request",

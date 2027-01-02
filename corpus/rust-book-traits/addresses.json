@@ -1,0 +1,7 @@
+{
+  "pictures": [],
+  "links": {
+    "“Using Trait Objects to Abstract over Shared Behavior”": "https://doc.rust-lang.org/book/ch18-02-trait-objects.html#using-trait-objects-to-abstract-over-shared-behavior",
+    "“Method Syntax”": "https://doc.rust-lang.org/book/ch05-03-method-syntax.html#method-syntax"
+  }
+}

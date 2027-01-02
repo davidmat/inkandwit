@@ -226,6 +226,8 @@ private struct ItemReader: View {
     let steps: Steps
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closes) private var closes
+    @Environment(\.hasRoom) private var hasRoom
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
     /// The title is out of sight, so the bar says it.
@@ -287,7 +289,12 @@ private struct ItemReader: View {
             }
             .task(id: model.item?.status == .ready) { await openPlayer() }
             .task { await sharing.load() }
-            .onChange(of: app.changes) { model.read() }
+            .onChange(of: app.changes) {
+                model.read()
+                // Deleted in the list beside it, it is not read on.
+                if let closes, model.item != nil, app.library.kept.item(model.id) == nil { closes() }
+            }
+            .keys(keys, follows: [steps.before?.id, steps.after?.id])
             .onChange(of: model.content) { draw() }
             .onChange(of: showsPages) { draw() }
             .onChange(of: model.shown) { page.show(model.shown) }
@@ -321,7 +328,7 @@ private struct ItemReader: View {
         .navigationSubtitle(isTitleAway ? pageWords ?? timeLeft ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .putsTabBarAway()
         .toolbarVisibility(isReadingOn && !isCapturing ? .hidden : .automatic, for: .bottomBar)
     }
 
@@ -344,16 +351,8 @@ private struct ItemReader: View {
             .sheet(item: $opened) { highlight in
                 HighlightSheet(model: model, highlight: highlight, play: playing(highlight))
             }
-            .sheet(isPresented: $showsDetails) {
-                DetailsSheet(model: model, sharing: sharing, library: app.library) { highlight in
-                    showsDetails = false
-                    if let play = playing(highlight) { play() } else { page.reveal(highlight.id) }
-                } go: { place in
-                    showsDetails = false
-                    leads = place
-                }
-            }
-            .navigationDestination(item: $leads) { $0.screen }
+            .sheet(isPresented: details(beside: false)) { detailsSheet }
+            .navigationDestination(item: $leads) { $0.screen.environment(\.closes, nil) }
             .sheet(isPresented: $isReporting) { ReportSheet(sharing: sharing) }
             .sheet(isPresented: $showsCollections) { CollectionsSheet(item: model.id, library: app.library) }
             .fullScreenCover(item: $browsed) { browsed in
@@ -371,6 +370,21 @@ private struct ItemReader: View {
                     picture = nil
                 }
             }
+    }
+
+    /// The details, over the text or beside their button.
+    private func details(beside: Bool) -> Binding<Bool> {
+        Binding { showsDetails && hasRoom == beside } set: { showsDetails = $0 }
+    }
+
+    private var detailsSheet: some View {
+        DetailsSheet(model: model, sharing: sharing, library: app.library) { highlight in
+            showsDetails = false
+            if let play = playing(highlight) { play() } else { page.reveal(highlight.id) }
+        } go: { place in
+            showsDetails = false
+            leads = place
+        }
     }
 
     @ViewBuilder private var text: some View {
@@ -481,6 +495,7 @@ private struct ItemReader: View {
             Button("Details", systemImage: "info") { showsDetails = true }
                 .barSign()
                 .disabled(model.item == nil)
+                .popoverBeside(details(beside: true)) { detailsSheet }
             Menu("More", systemImage: "ellipsis") {
                 StepButtons(steps: steps)
                 if model.content != nil, model.pdf == nil || !showsPages { FindButton(page: page) }
@@ -506,7 +521,7 @@ private struct ItemReader: View {
                     KeepButton(item: item)
                     reportButton
                     Button("Delete", systemImage: "trash", role: .destructive) {
-                        if app.delete(item) { dismiss() }
+                        if app.delete(item) { leave() }
                     }
                 }
             }
@@ -540,7 +555,48 @@ private struct ItemReader: View {
         player?.stop()
         player = nil
         endVoice()
-        dismiss()
+        leave()
+    }
+
+    private func leave() { if let closes { closes() } else { dismiss() } }
+
+    private var keys: [Key: Keys.Act] {
+        var keys = steps.keys
+        keys[.details] = .init(
+            words: showsDetails ? "Hide Details" : nil, isOn: model.item != nil, closes: showsDetails
+        ) { showsDetails.toggle() }
+        let isText = model.content != nil && (model.pdf == nil || !showsPages)
+        if model.content != nil { keys.merge(page.keys(finds: isText)) { $1 } }
+        if model.pdf != nil {
+            keys[.region] = .init(words: isCapturing ? "Stop Capturing" : nil, isOn: showsPages) {
+                capture(region: !isCapturing)
+            }
+            keys[.other] = .init(words: showsPages ? "Show the Text Alone" : "Show the Pages") {
+                showsPages.toggle()
+            }
+        }
+        if model.content != nil {
+            keys[.highlight] = .init { page.view.onHighlight(false) }
+            keys[.note] = .init { page.view.onHighlight(true) }
+        }
+        if model.content != nil, model.item?.isMedia == false {
+            keys[.listen] = .init(words: spoken == nil ? nil : "Stop Listening") {
+                if spoken == nil { Task { await listenToText() } } else { endVoice() }
+            }
+        }
+        guard let item = model.item else { return keys }
+        for move in item.shelf.moves {
+            let (key, words) = move.key
+            keys[key] = .init(words: words) { go(item, move) }
+        }
+        keys[.collections] = .init { showsCollections = true }
+        keys[.delete] = .init { if app.delete(item) { leave() } }
+        if !item.isUpload { keys.merge(page.keys(of: URL(string: item.url), openURL)) { $1 } }
+        if let act = item.keeping(app) { keys[.keep] = act }
+        keys[.report] = .init(words: sharing.report == nil ? nil : "Stop Sharing with the Admin") {
+            if sharing.report == nil { isReporting = true } else { Task { await sharing.stop(saying: app) } }
+        }
+        return keys
     }
 
     private func listen() {
@@ -556,6 +612,7 @@ private struct ItemReader: View {
         page.onStep = steps.go
         page.onTitle = { isTitleAway = $0 }
         page.onLink = { openURL($0, prefersInApp: true) }
+        page.onMoved = { [weak page = page, app] in app.offerWayBack($0, in: page) }
         page.on.time = { player?.play(from: $0) }
         page.on.playing = {
             player?.pause()
@@ -725,7 +782,7 @@ private struct ItemReader: View {
         let words = text.passages.map(\.words).joined(separator: " ")
         guard let voice = Voice.ofPhone(for: item.language, words: words) else {
             app.notice = Notice(
-                words: "This iPhone has no voice for the language of this text. Settings, Accessibility has more voices.",
+                words: "This \(ThisDevice.name) has no voice for the language of this text. Settings, Accessibility has more voices.",
                 kind: .failed)
             return
         }
@@ -949,7 +1006,8 @@ struct HighlightSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+                        .barSign().keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(

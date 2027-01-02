@@ -176,6 +176,28 @@
   font-weight: 600;
 }
 
+/* Where it can be answered it is a button (#879), in the line's own size so that the row keeps
+   its height; underlined, as the words that act are. */
+.progress button.finished {
+  background: none;
+  border: 0;
+  font-family: inherit;
+  font-size: 1em;
+  margin: 0;
+  min-height: 0;
+  padding: 0;
+  position: relative;
+  text-decoration: underline;
+  text-decoration-color: var(--line-control);
+  text-underline-offset: 3px;
+  /* Over the title's hit area, which on touch is all of the row's text. */
+  z-index: var(--z-part);
+}
+
+.progress button.finished:hover {
+  text-decoration-color: currentcolor;
+}
+
 /* Up next: the Librarian's five, beside Reading. */
 .up-next .rank {
   flex: none;
@@ -214,6 +236,83 @@
 
 .list-foot {
   margin-top: 12px;
+}
+
+/* The tabs, and at the end of their row the way into choosing rows (#872). */
+.view-head {
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+
+.view-head > .view-tabs {
+  border-bottom: 0;
+  flex: 1;
+  margin: 0 0 -1px;
+  min-width: 0;
+}
+
+.list-select {
+  margin: 0;
+}
+
+/* A press beside the words of a row that is being chosen ticks its box. */
+.pick {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+  user-select: none;
+}
+
+.pick > .item-row {
+  flex: 1;
+}
+
+.pick > input {
+  flex: none;
+  margin: 0 0 0 4px;
+}
+
+.lib-row.picking:has(input:checked) {
+  background: var(--tint);
+}
+
+/* What is chosen stays in sight over the list, under a phone's top bar. */
+.selection-bar {
+  align-items: center;
+  background: var(--paper);
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 8px 4px;
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+}
+
+.selection-bar > * {
+  margin: 0;
+}
+
+.selection-count {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 800px) {
+  .view-head {
+    margin-bottom: 16px;
+  }
+
+  .selection-bar {
+    top: calc(56px + var(--safe-top));
+  }
 }
 
 .up-next-list {

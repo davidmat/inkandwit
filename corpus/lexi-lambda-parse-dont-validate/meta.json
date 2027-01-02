@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-08T00:51:24Z",
   "captureMethod": "client",
   "category": "long-form",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Parse, don’t validate",
+    "author": null,
+    "published": "2019-11-05",
+    "language": null
+  }
 }

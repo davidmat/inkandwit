@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-08T00:50:04Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Go internals: capturing loop variables in closures",
+    "author": null,
+    "published": "2019-09-16",
+    "language": null
+  }
 }

@@ -21,7 +21,7 @@ beforeEach(() => {
 /** An answer that is still waiting to be written, with no run behind it. */
 async function waiting() {
   const { id: userId, cookie } = await createUser();
-  const { answer } = await new Chat(env.DB, userId).send("owner", "Is anyone there?");
+  const { answer } = await new Chat(env.DB, userId).send("Is anyone there?");
   return { userId, cookie, answerId: answer.id };
 }
 

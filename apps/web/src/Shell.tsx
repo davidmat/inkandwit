@@ -48,6 +48,7 @@ import { setBadge } from "./push";
 import { type EndedBy, onSessionEnded } from "./session-end";
 import { signOutHere, signOutSteps } from "./sign-out";
 import { placeFor, usePlaceTitle } from "./title";
+import { typeAhead, typedAhead } from "./type-ahead";
 import { watchSeenAgain, whileVisible } from "./visible";
 import { Lockup, Wordmark } from "./Wordmark";
 import { useWebMcp } from "./webmcp";
@@ -625,10 +626,15 @@ export function Shell({
     return () => window.removeEventListener(ADD, open);
   }, [me]);
 
+  // No key is caught for a Search that will not come.
+  useEffect(() => () => void typedAhead(), []);
   const openSearch = useCallback(() => {
     if (window.location.pathname === "/search") {
       document.querySelector<HTMLInputElement>("input[type='search']")?.focus();
-    } else navigate("/search");
+    } else {
+      typeAhead();
+      navigate("/search");
+    }
   }, [navigate]);
 
   // Shortcuts: `/` searches and `n` adds, from anywhere but a field (decision 298); `z` does what

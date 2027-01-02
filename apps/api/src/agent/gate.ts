@@ -58,23 +58,26 @@ const refused = (text: string) => ({
 });
 
 /**
- * Wraps every tool that writes so it refuses in a run answering an outside assistant (in Chat, all
+ * Wraps every tool so it refuses a call whose run is not known, and every tool that writes so it
+ * also refuses in a run answering an outside assistant (in Chat, all
  * of them; for a comment, all but the answer on the commented page) and in a run that reads text
  * from outside the library (all but `propose_acquisition`).
  */
 export function questionOnly(host: ToolHost, tools: ToolRegistration[]): ToolRegistration[] {
   return tools.map((tool) => {
-    if (READ_ONLY_TOOLS.has(tool.name)) return tool;
     const execute = tool.execute.bind(tool);
     return {
       ...tool,
       async execute(args, api, ...rest) {
         const run = host.run(String(api.conversationId));
-        if (run && OUTSIDE_TEXT_RUNS.has(run.kind) && !OUTSIDE_TEXT_TOOLS.has(tool.name))
+        // A call this object cannot place belongs to nobody's run, so nothing may come of it.
+        if (!run) return refused("Not done: this run is not known.");
+        if (READ_ONLY_TOOLS.has(tool.name)) return execute(args, api, ...rest);
+        if (OUTSIDE_TEXT_RUNS.has(run.kind) && !OUTSIDE_TEXT_TOOLS.has(tool.name))
           return refused(
             "Not done: this run reads text from outside the library, so it may only read and suggest Acquisitions with propose_acquisition.",
           );
-        if (run?.kind === "chat" || run?.kind === "comment") {
+        if (run.kind === "chat" || run.kind === "comment") {
           const words = await instructionOf(host.env().DB, host.userId(), run);
           if (run.kind === "chat" && words?.author !== "owner")
             return refused(

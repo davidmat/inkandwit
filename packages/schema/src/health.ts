@@ -62,6 +62,11 @@ export const APP_FAULTS = {
     "saveEntry",
     "draft",
     "hold",
+    "makeCollection",
+    "renameCollection",
+    "keepCollection",
+    "removeCollection",
+    "file",
   ],
   /** A share with nothing in it the app could read, one the API refused, one that was lost. */
   share: ["empty", "refused", "lost"],

@@ -1,0 +1,18 @@
+{
+  "pictures": [
+    "https://martinfowler.com/articles/feature-toggles/chart-1.png",
+    "https://martinfowler.com/articles/feature-toggles/chart-2.png",
+    "https://martinfowler.com/articles/feature-toggles/chart-3.png",
+    "https://martinfowler.com/articles/feature-toggles/chart-4.png",
+    "https://martinfowler.com/articles/feature-toggles/chart-6.png",
+    "https://martinfowler.com/articles/feature-toggles/chart-5.png",
+    "https://martinfowler.com/articles/feature-toggles/feature-toggles-testing.png"
+  ],
+  "links": {
+    "method shorthand": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Object_initializer#Method_definitions",
+    "HiPPOs": "http://www.forbes.com/sites/derosetichy/2013/04/15/what-happens-when-a-hippo-runs-your-company/",
+    "Circuit Breaker": "https://martinfowler.com/bliki/CircuitBreaker.html",
+    "this post": "http://blog.thepete.net/blog/2012/11/06/cookie-based-feature-flag-overrides/",
+    "Actuator endpoints": "http://docs.spring.io/spring-boot/docs/current/reference/html/production-ready-endpoints.html"
+  }
+}

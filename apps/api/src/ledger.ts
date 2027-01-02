@@ -7,19 +7,20 @@
 import {
   admits,
   type BudgetLevel,
+  type Call,
   type Gate,
   monthStart,
   type Priority,
   type Usage,
   type Workload,
 } from "@library/ai";
-import { fairUseLevel } from "./fair-use";
-import { upkeepRead } from "./statistics";
+import { atCeiling, fairUseLevel } from "./fair-use";
+import { trialMade, upkeepCall, upkeepRead } from "./statistics";
 import { registerOf } from "./store/database";
 import { newId, now } from "./util";
 
 const USAGE_ROW =
-  "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+  "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at, model, duration_ms, fallback) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 /** What everyone spent in a month, kept beside the rows so the ceiling is one row to read. */
 const MONTH_ROW = `INSERT INTO spend_months (month, micro_eur) VALUES (?, ?)
   ON CONFLICT(month) DO UPDATE SET micro_eur = micro_eur + excluded.micro_eur`;
@@ -65,8 +66,27 @@ export class Ledger implements Gate {
     priority: Priority,
     usage: Usage,
     costMicroEur: number,
+    call: Call,
   ): Promise<void> {
-    await this.book(workload, priority, usage.input, usage.output, costMicroEur);
+    const at = this.clock();
+    await this.db.batch([
+      this.db
+        .prepare(USAGE_ROW)
+        .bind(
+          newId(),
+          this.userId,
+          workload,
+          priority,
+          usage.input,
+          usage.output,
+          costMicroEur,
+          at,
+          call.model,
+          Math.max(0, Math.round(call.ms)),
+          call.fallback ? 1 : 0,
+        ),
+      this.db.prepare(MONTH_ROW).bind(monthStart(at), costMicroEur),
+    ]);
   }
 
   /**
@@ -102,20 +122,33 @@ export class Ledger implements Gate {
         .bind(posts, costMicroEur, this.userId, holdId),
     ]);
   }
+}
 
-  private async book(
-    workload: string,
-    priority: Priority,
-    input: number,
-    output: number,
+/**
+ * The ledger of model calls the app makes by itself, for no member: like its reads of X they
+ * count in the month for everyone and in nobody's allowance, and wait once that is at the ceiling.
+ */
+export class UpkeepLedger implements Gate {
+  private readonly db: D1Database;
+
+  constructor(db: D1Database) {
+    this.db = registerOf(db);
+  }
+
+  async admit(): Promise<boolean> {
+    return !(await atCeiling(this.db));
+  }
+
+  async record(
+    _workload: Workload,
+    _priority: Priority,
+    _usage: Usage,
     costMicroEur: number,
   ): Promise<void> {
-    const at = this.clock();
+    const at = now();
     await this.db.batch([
-      this.db
-        .prepare(USAGE_ROW)
-        .bind(newId(), this.userId, workload, priority, input, output, costMicroEur, at),
       this.db.prepare(MONTH_ROW).bind(monthStart(at), costMicroEur),
+      ...upkeepCall(this.db, costMicroEur, at),
     ]);
   }
 }
@@ -138,4 +171,22 @@ export async function bookUpkeep(
     // No row of `usage` says this read was made, so the Statistics page is told here.
     ...upkeepRead(db, posts, costMicroEur, at),
   ]);
+}
+
+/**
+ * The gate of a model's trial before it is set (#989): always let through, since the admin asked
+ * for it, and booked to no member. Its cost counts in the month for everyone.
+ */
+export function trialGate(given: D1Database): Gate {
+  const db = registerOf(given);
+  return {
+    admit: async () => true,
+    record: async (_workload, _priority, _usage, costMicroEur) => {
+      const at = now();
+      await db.batch([
+        db.prepare(MONTH_ROW).bind(monthStart(at), Math.max(0, costMicroEur)),
+        ...trialMade(db, costMicroEur, at),
+      ]);
+    },
+  };
 }

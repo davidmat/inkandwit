@@ -116,16 +116,18 @@
 }
 
 /* On the dark plate, multiplying pink would vanish: it is printed at part strength instead. */
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .mc-ghost {
     mix-blend-mode: normal;
     opacity: 0.4;
   }
 }
 
-:root[data-theme="dark"] .mc-ghost {
-  mix-blend-mode: normal;
-  opacity: 0.4;
+@media screen {
+  :root[data-theme="dark"] .mc-ghost {
+    mix-blend-mode: normal;
+    opacity: 0.4;
+  }
 }
 
 /* Head: the wordmark, and what this is. */

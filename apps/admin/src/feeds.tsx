@@ -27,6 +27,7 @@ const PROBLEMS: Record<FeedProblem, string> = {
   "too-large": "the page is too large",
   empty: "the recipe finds nothing on the page, which may have changed",
   recipe: "a selector of the recipe cannot be read",
+  paused: "the feed is paused",
   full: "there are as many feeds as there may be",
 };
 

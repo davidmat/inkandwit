@@ -1,0 +1,79 @@
+{
+  "brandur-idempotency-keys": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "brandur-postgres-queues": {
+    "published": "The day stands only in the page's text (#1211).",
+    "pictures": "A figure after the last footnote goes with the notes (#1211)."
+  },
+  "cloudflare-blog-durable-objects": {
+    "author": "The byline is text without metadata (#1211)."
+  },
+  "cloudflare-blog-pq-still-safe": {
+    "author": "The byline is text without metadata (#1211)."
+  },
+  "cloudflare-blog-workers-isolates": {
+    "author": "The byline is text without metadata (#1211)."
+  },
+  "eli-bendersky-closures": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "fly-sqlite-litestream": {
+    "author": "The byline is text without metadata (#1211)."
+  },
+  "gwern-spaced-repetition": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "halyph-mkdocs-howto": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "joshwcomeau-flexbox": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "lwn-io-uring": {
+    "published": "The day stands only in the page's text (#1211).",
+    "author": "The byline is text without metadata (#1211)."
+  },
+  "lwn-io-uring-server": {
+    "published": "The day stands only in the page's text (#1211).",
+    "author": "The byline is text without metadata (#1211)."
+  },
+  "overcast-episode": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "redblobgames-hexagons": {
+    "published": "The year of a copyright line is taken for a day (#1211)."
+  },
+  "russcox-regexp1": {
+    "author": "The byline is text without metadata (#1211).",
+    "pictures": "Defuddle takes eight low figures for icons (#1211)."
+  },
+  "russcox-version-sat": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "simonw-llm-tools": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "simonw-til-pytest-subtests": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "simonw-til-uvx-actions-cache": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "simonw-weird-world-of-llms": {
+    "published": "The day stands only in the page's text (#1211).",
+    "pictures": "Four pictures that links in the page lead to are lost (#1211)."
+  },
+  "staedi-datawrapper-mdx": {
+    "published": "The day stands only in the page's text (#1211)."
+  },
+  "stratechery-aggregation": {
+    "author": "The byline is text without metadata (#1211)."
+  },
+  "use-the-index-luke-btree": {
+    "author": "The byline is text without metadata (#1211)."
+  },
+  "worse-is-better": {
+    "author": "The byline is text without metadata (#1211)."
+  }
+}

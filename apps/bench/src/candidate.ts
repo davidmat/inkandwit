@@ -29,7 +29,11 @@ export function candidateConfig(
   // A candidate is tried alone: no fallback model may answer for it.
   if (setting.kind === "chat") {
     const chat = config[workload as "summarise"];
-    if (chat) config[workload as "summarise"] = { model: chat.model };
+    if (chat)
+      config[workload as "summarise"] = {
+        model: chat.model,
+        ...(chat.effort ? { effort: chat.effort } : {}),
+      };
   }
   return config;
 }

@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://kotlinlang.org/docs/images/parallelism-and-concurrency.svg",
+    "https://kotlinlang.org/docs/images/coroutines-and-threads.svg"
+  ],
+  "links": {
+    "kotlinx.coroutines": "https://github.com/Kotlin/kotlinx.coroutines",
+    "context switching": "https://kotlinlang.org/docs/coroutine-context-and-dispatchers.html#jumping-between-threads",
+    "Function literals with receiver": "https://kotlinlang.org/docs/lambdas.html#function-literals-with-receiver",
+    "coroutine dispatcher": "https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-dispatchers/#",
+    "Coroutine context and dispatchers": "https://kotlinlang.org/docs/coroutine-context-and-dispatchers.html"
+  }
+}

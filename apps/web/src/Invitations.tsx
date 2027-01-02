@@ -1,10 +1,11 @@
 /**
- * A member's invitations (milestone 19, criterion 7; docs/accounts.md), in Membership. Membership
- * is by invitation, and every member has a few to give: each is e-mailed to its address, works
- * once and stays open for 14 days. One that expires or is withdrawn comes back.
+ * A member's invitations (milestone 19, criterion 7; docs/accounts.md), in Membership. A member may
+ * have some to give: each is e-mailed to its address, works once and stays open for 14 days. One
+ * that expires or is withdrawn comes back.
  */
 import { INVITE_DAYS, type MyInvite, type MyInvites } from "@library/schema";
 import { type FormEvent, useEffect, useState } from "react";
+import { Status } from "./announce";
 import type { Api } from "./api";
 import { day } from "./when";
 
@@ -56,7 +57,7 @@ export function InvitationsSection({ api }: { api: Api }) {
       {mine ? (
         <p className="invitations-left">
           {mine.left === 0
-            ? "You have no invitations left."
+            ? "You have no invitations to give."
             : `You have ${mine.left} ${mine.left === 1 ? "invitation" : "invitations"} left.`}
         </p>
       ) : null}
@@ -77,7 +78,7 @@ export function InvitationsSection({ api }: { api: Api }) {
           </button>
         </form>
       ) : null}
-      {sentTo ? <p role="status">An invitation is on its way to {sentTo}.</p> : null}
+      {sentTo ? <Status>An invitation is on its way to {sentTo}.</Status> : null}
       {error ? <p role="alert">{error}</p> : null}
       {mine?.invites.length ? (
         <ul className="invitation-rows" aria-label="Invitations you sent">

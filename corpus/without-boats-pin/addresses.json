@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "blog": "https://www.ralfj.de/blog/2018/04/05/a-formal-look-at-pinning.html",
+    "before": "https://without.boats/blog/changing-the-rules-of-rust",
+    "mem::swap": "https://doc.rust-lang.org/std/mem/fn.swap.html",
+    "here": "https://lobste.rs/s/n2cpfi/ergonomic_self_referential_types_for#c_q2erme",
+    "Pin::as_mut": "https://doc.rust-lang.org/std/pin/struct.Pin.html#method.as_mut"
+  }
+}

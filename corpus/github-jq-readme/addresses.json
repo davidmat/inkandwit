@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "jqlang.org": "https://jqlang.org/",
+    "GitHub release page": "https://github.com/jqlang/jq/releases",
+    "GitHub Actions file": "https://github.com/jqlang/jq/blob/master/.github/workflows/ci.yml",
+    "Join us on Discord": "https://discord.gg/yg6yjNmgAC",
+    "MIT License": "https://github.com/jqlang/jq/blob/master/COPYING"
+  }
+}

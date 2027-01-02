@@ -16,7 +16,7 @@ import {
 } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardTools } from "../src/agent/cards";
-import { groundingTools, publicistTools } from "../src/agent/publicist";
+import { draftProblem, groundingTools, publicistTools } from "../src/agent/publicist";
 import { memoryRunNotes } from "../src/agent/run-notes";
 import { agentRuntime } from "../src/agent/runtime";
 import { publicistSchedule } from "../src/agent/schedule";
@@ -454,6 +454,34 @@ describe("pitch volume", () => {
     );
   });
 
+  it("looks at the same material once, until there is something new (#1011)", async () => {
+    const { id: userId } = await createUser();
+    const { itemId } = await busyWeek(userId);
+    const look = async (operation: string, always = false) => {
+      const requests = recorded([{ text: "Nothing worth a pitch." }]);
+      const receipt = await runtime.run(
+        userId,
+        always ? { kind: "pitches", always } : { kind: "pitches" },
+        operation,
+      );
+      await settleAll(userId);
+      return { asked: requests.length, reason: receipt.reason };
+    };
+    expect((await look("pitches:same-1")).asked).toBe(1);
+    expect(await look("pitches:same-2")).toEqual({
+      asked: 0,
+      reason: "nothing new since the last look",
+    });
+    // What may not be published is not new material.
+    const marked = await addItem(userId, "Board deck", true);
+    await addHighlight(userId, marked, "Revenue fell in the third quarter.");
+    expect((await look("pitches:same-3")).asked).toBe(0);
+    await addHighlight(userId, itemId, "A sixth lesson on backpressure.");
+    expect((await look("pitches:same-4")).asked).toBe(1);
+    // "Run now" looks whether or not anything is new.
+    expect((await look("pitches:same-5", true)).asked).toBe(1);
+  });
+
   it("is looked for once a day by the schedule", async () => {
     const { id: userId } = await createUser();
     await env.DB.prepare("UPDATE users SET publicist_pitch_at = 0 WHERE id <> ?")
@@ -466,6 +494,8 @@ describe("pitch volume", () => {
         return { runId: "", status: "skipped" as const };
       },
       ask: async () => ({ answer: "", citations: [], outside: null }),
+      follow: async () => null,
+      answering: async () => false,
       draft: async () => {
         throw new Error("not expected");
       },
@@ -958,6 +988,66 @@ describe("starter drafts", () => {
     expect(runs.filter((r) => r.kind === "draft")).toHaveLength(1);
   });
 
+  it("quote only what the source says, and cite every figure (#1012)", async () => {
+    const { id: userId } = await createUser();
+    const { itemId, highlightIds } = await busyWeek(userId);
+    const mark = `[highlight:${highlightIds[0]}]`;
+    const sources = new Map([[`item:${itemId}`, { title: "Queues at scale" }]]);
+    const problem = (body: string) => draftProblem(env.DB, userId, body, sources);
+    for (const fine of [
+      `It is plain: “slow consumers need bounded queues” ${mark}.`,
+      `“Queues at scale” is worth an hour [item:${itemId}].`,
+      `Latency fell by 40% ${mark}.`,
+      "## Lessons from 2026",
+      'Your take: did "everything fall over at once" in 2026?',
+      `We call it the "slow lane" and move on.`,
+      `Slow consumers need a bound ${mark}. The rest follows.`,
+    ])
+      expect(await problem(fine), fine).toBeNull();
+    expect(await problem(`He said “slow consumers must be switched off” ${mark}.`)).toMatch(
+      /not in what it cites, word for word/,
+    );
+    expect(await problem("As they say, “slow consumers need bounded queues”.")).toMatch(
+      /cites nothing/,
+    );
+    expect(await problem(`A bound helps ${mark}. Latency fell by 40%.`)).toMatch(/cites nothing/);
+  });
+
+  it("are read from the whole of an article, a part at a time (#1012)", async () => {
+    const { id: userId } = await createUser();
+    const itemId = await addItem(userId, "A long essay");
+    const words = `${"Filler words here. ".repeat(500)}The last line matters.`;
+    await env.DB.prepare(
+      `INSERT INTO contents (id, user_id, item_id, blocks, extractor_name, extractor_version, quality, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'test', '1', 1, 1, 1)`,
+    )
+      .bind(
+        newId(),
+        userId,
+        itemId,
+        JSON.stringify([{ type: "paragraph", content: [{ text: words }] }]),
+      )
+      .run();
+    const tools = publicistTools({ env: () => testEnv, userId: () => userId, run: () => null });
+    const read = async (offset?: number) => {
+      const result = (await tools
+        .find((t) => t.name === "read_item")
+        ?.execute({ itemId, offset } as never, {} as never, {} as never)) as {
+        output: { text: string }[];
+      };
+      return JSON.parse(result.output[0]?.text ?? "{}") as {
+        text: string;
+        nextOffset?: number;
+        textLength?: number;
+      };
+    };
+    const first = await read();
+    expect(first.textLength).toBe(words.length);
+    const second = await read(first.nextOffset);
+    expect(first.text + second.text).toBe(words);
+    expect(second.nextOffset).toBeUndefined();
+  });
+
   it("start a long-form article with an outline", async () => {
     const { id: userId, cookie } = await createUser();
     const { highlightIds } = await busyWeek(userId);
@@ -1193,7 +1283,7 @@ describe("nothing can post to an external platform", () => {
     );
     for (const name of names)
       expect(name).not.toMatch(/post|publish|share|send|tweet|upload|email/);
-    // The Librarian's only "posts" write to the owner's own Bulletin: a card, and a recall card.
+    // The Librarian's only "posts" write to the owner's own Bulletin: a card.
     const librarianHost = {
       env: () => testEnv,
       userId: () => "nobody",
@@ -1205,7 +1295,6 @@ describe("nothing can post to an external platform", () => {
     );
     expect(librarian.filter((n) => /post|publish|share|send|tweet|upload|email/.test(n))).toEqual([
       "post_card",
-      "post_recall",
     ]);
   });
 
@@ -1231,6 +1320,11 @@ describe("nothing can post to an external platform", () => {
       if (/\/extractor\/src\/embeds\.ts$/.test(file)) {
         expect(text.replace(/mastodon|\/statuses\b/gi, ""), file).not.toMatch(platforms);
         expect(text, file).not.toMatch(/fetch|XMLHttpRequest|WebSocket|sendBeacon|https?:\/\/api/i);
+      } else if (/\/src\/integrations\/posts\.ts$/.test(file)) {
+        // Reads a saved link's post from Bluesky or its Mastodon server (decision 1639), without an
+        // account or a key, and names no other platform.
+        expect(text.replace(/mastodon|api\.bsky|\/statuses\b/gi, ""), file).not.toMatch(platforms);
+        expect(text, file).not.toMatch(/method:|Authorization|createRecord|createSession/);
       } else if (!/\/src\/integrations\/x-api\.ts$/.test(file))
         expect(text, file).not.toMatch(platforms);
       // Every outbound request is a read: no method other than GET or HEAD is ever named.

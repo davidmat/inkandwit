@@ -40,6 +40,16 @@ export const readerScreens: Screen[] = [
     },
   },
   {
+    // Why there is no summary, and the way to try again (#1034).
+    name: "reader-no-summary",
+    path: "/items/ns1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Details" }).click();
+      await page.getByRole("button", { name: "Summarise" }).waitFor();
+    },
+  },
+  {
     // A highlight in the details is its words and one More menu (decision 835).
     name: "reader-highlight-menu",
     path: "/items/a1",
@@ -83,6 +93,15 @@ export const readerScreens: Screen[] = [
     },
   },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
+  {
+    // An episode whose file does not load says so, with the way to its page (#1131).
+    name: "reader-not-played",
+    path: "/items/mm3",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".media-not-played").waitFor();
+    },
+  },
   // An article that holds a video file, a YouTube video, a silent clip, two recordings (the long
   // one with the app's moves) and an embed.
   // One of them has a transcript, one is having it made, and one offers to get it.
@@ -242,6 +261,7 @@ export const readerScreens: Screen[] = [
 export const readerTitles: Title[] = [
   ["/items/a1", "The bitter lesson, revisited · Library · Ink & Wit"],
   ["/items/v1", "Building durable agents on Workers · Library · Ink & Wit"],
+  ["/items/mm3", "The last shop that prints on a riso · Library · Ink & Wit"],
   ["/items/mm1", "How a riso print is made · Library · Ink & Wit"],
   ["/items/mm2", "How a page reaches the press · Library · Ink & Wit"],
   ["/items/p1", "Attention is all you need · Library · Ink & Wit"],
@@ -249,6 +269,7 @@ export const readerTitles: Title[] = [
   ["/items/e1", "A Pattern Language · Library · Ink & Wit"],
   ["/items/au1", "The quiet half of a print shop · Library · Ink & Wit"],
   ["/items/q1", "Saving a page from a slow site · Library · Ink & Wit"],
+  ["/items/ns1", "Notes from a small print shop · Library · Ink & Wit"],
   // No title was found for it: the reader's heading is the site's name.
   ["/items/f1", /^[^·]+ · Library · Ink & Wit$/],
   [

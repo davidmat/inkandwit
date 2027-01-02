@@ -90,8 +90,8 @@ export function useReadingPlace({
           },
           keepalive,
         )
-        // The list that was gone back to was read before this was saved: its row reads again.
-        .then((saved) => (left ? libraryChanged() : onSaved(saved)))
+        // The list that was gone back to was read before this was saved: its row changes.
+        .then((saved) => (left ? libraryChanged({ items: [saved] }) : onSaved(saved)))
         .catch(() => {});
     },
     [api, itemId, article, onSaved],
@@ -207,7 +207,7 @@ export function usePlayedPlace({
           },
           keepalive,
         )
-        .then((saved) => (left ? libraryChanged() : onSaved(saved)))
+        .then((saved) => (left ? libraryChanged({ items: [saved] }) : onSaved(saved)))
         .catch(() => {});
     },
     [api, itemId, onSaved],

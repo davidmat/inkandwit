@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:50:14Z",
   "captureMethod": "client",
   "category": "non-english",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Bubblesort",
+    "author": "Wikipedia",
+    "published": "2003-05-04",
+    "language": "de"
+  }
 }

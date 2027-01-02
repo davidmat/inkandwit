@@ -3,6 +3,7 @@
  * log with undo, the Bulletin, Acquisitions, Membership and the learned interest profile.
  */
 import { z } from "zod";
+import { ACCOUNT_NAME_MAX } from "./account";
 import { boundedRecord } from "./bounded";
 import { SourceField } from "./periodicals";
 import { PublicistSettings, PublicistSettingsUpdate } from "./publicist";
@@ -140,6 +141,10 @@ export const CardRef = z.object({
   id: z.string(),
   /** A title or quote to show, resolved when the card is read. */
   label: z.string().nullable().optional(),
+  /** What the card quotes from it, word for word: both sides of a contradiction or connection. */
+  quote: z.string().nullable().optional(),
+  /** For a highlight that is quoted: the item it is in. */
+  from: z.object({ itemId: z.string(), title: z.string() }).optional(),
 });
 export type CardRef = z.infer<typeof CardRef>;
 
@@ -249,12 +254,21 @@ export type CardActed = z.infer<typeof CardActed>;
 export const Boldness = z.enum(["cautious", "balanced", "bold"]);
 export type Boldness = z.infer<typeof Boldness>;
 
+/**
+ * How much Membership's fields hold: the form keeps to these and says which one was passed, so
+ * the API never refuses what a member could type there (#939).
+ */
+export const SETTINGS_LINE_MAX = 100;
+export const SETTINGS_LINES_MAX = 50;
+export const LIBRARIAN_NOTES_MAX = 20_000;
+export const CONNECTOR_FIELD_MAX = 2_000;
+
 /** The structured Membership settings, each as it is checked. */
 const SETTINGS = {
   /** Subjects the owner wants more of, in their words. */
-  interests: z.array(z.string().trim().min(1).max(100)).max(50),
+  interests: z.array(z.string().trim().min(1).max(SETTINGS_LINE_MAX)).max(SETTINGS_LINES_MAX),
   /** Subjects, sites or authors never to suggest. */
-  exclusions: z.array(z.string().trim().min(1).max(100)).max(50),
+  exclusions: z.array(z.string().trim().min(1).max(SETTINGS_LINE_MAX)).max(SETTINGS_LINES_MAX),
   boldness: Boldness,
   bulletinFrequency: z.enum(["daily", "weekly"]),
   /** Recall cards: questions on what the owner highlighted, at most two a day (decision 328). */
@@ -262,7 +276,7 @@ const SETTINGS = {
   /** At most one push notification a day, off by default (decision 39). */
   pushNotifications: z.boolean(),
   /** Account-level settings of source connectors, by connector kind (decision 147). */
-  connectors: boundedRecord(boundedRecord(z.string().max(2000))),
+  connectors: boundedRecord(boundedRecord(z.string().max(CONNECTOR_FIELD_MAX))),
 };
 
 /** Structured Membership settings. Missing values take their defaults. */
@@ -334,7 +348,7 @@ export type MembershipCard = z.infer<typeof MembershipCard>;
 export const MembershipUpdate = z
   .object({
     settings: MembershipSettingsUpdate,
-    notes: z.string().max(20_000),
+    notes: z.string().max(LIBRARIAN_NOTES_MAX),
   })
   .partial()
   .refine((u) => Object.keys(u).length > 0, "nothing to update");
@@ -344,7 +358,7 @@ export type MembershipUpdate = z.infer<typeof MembershipUpdate>;
  * Body of `POST /membership/leave`: the account's own name, typed by the member to confirm that
  * they mean to delete their account.
  */
-export const LeaveRequest = z.object({ name: z.string().max(100) });
+export const LeaveRequest = z.object({ name: z.string().max(ACCOUNT_NAME_MAX) });
 export type LeaveRequest = z.infer<typeof LeaveRequest>;
 
 /** A member who deleted their account: when it is gone for good, until which they can keep it. */
@@ -426,10 +440,13 @@ export type OwnerMemory = z.infer<typeof OwnerMemory>;
 export const OwnerMemoryList = z.object({ memories: z.array(OwnerMemory) });
 export type OwnerMemoryList = z.infer<typeof OwnerMemoryList>;
 
+/** The fewest characters of a memory; the form says so before it is sent (#946). */
+export const OWNER_MEMORY_MIN = 3;
+
 /** Body of `POST /memories`: the owner writes one down. */
 export const NewOwnerMemory = z.object({
   kind: OwnerMemoryKind,
-  body: z.string().trim().min(3).max(500),
+  body: z.string().trim().min(OWNER_MEMORY_MIN).max(500),
   onDate: Day.nullable().optional(),
 });
 export type NewOwnerMemory = z.infer<typeof NewOwnerMemory>;
@@ -437,7 +454,7 @@ export type NewOwnerMemory = z.infer<typeof NewOwnerMemory>;
 /** Body of `PATCH /memories/{id}`: the owner corrects one, marks a task done or opens it again. */
 export const OwnerMemoryUpdate = z
   .object({
-    body: z.string().trim().min(3).max(500).optional(),
+    body: z.string().trim().min(OWNER_MEMORY_MIN).max(500).optional(),
     onDate: Day.nullable().optional(),
     state: z.enum(["current", "done"]).optional(),
   })
@@ -468,6 +485,12 @@ export const LibrarianAnswer = z.object({
    * labelled as coming from outside the library; it never reaches an Encyclopedia page.
    */
   outside: z.string().nullable().default(null),
+  /**
+   * The answer is still being written: ask again with `questionId` for it (decision 1816). Absent
+   * from one that is whole.
+   */
+  pending: z.boolean().optional(),
+  questionId: z.string().optional(),
 });
 export type LibrarianAnswer = z.infer<typeof LibrarianAnswer>;
 
@@ -495,6 +518,10 @@ export type ChatAuthor = z.infer<typeof ChatAuthor>;
 export const ChatStatus = z.enum(["pending", "answering", "done", "failed"]);
 export type ChatStatus = z.infer<typeof ChatStatus>;
 
+/** A web page the part of an answer from outside the library refers to, as [1], [2] and so on. */
+export const OutsideSource = z.object({ title: z.string().nullable(), url: z.string() });
+export type OutsideSource = z.infer<typeof OutsideSource>;
+
 /** One message of the owner's single conversation with the Librarian; kept for 7 days. */
 export const ChatMessage = z.object({
   id: z.string(),
@@ -516,6 +543,17 @@ export const ChatMessage = z.object({
   cards: z.array(Card),
   /** The answer page this answer was saved as. */
   pageId: z.string().nullable(),
+  /**
+   * Why the answer was not written, or not to its end, in a sentence of the app's. `body` holds
+   * what was written before it broke off, or the same sentence when nothing was.
+   */
+  failure: z.string().nullable().optional(),
+  /** The answer stopped at its length limit: there is more to ask for. */
+  cut: z.boolean().optional(),
+  /** The web pages `outside` refers to by number, the first as [1]. */
+  outsideSources: z.array(OutsideSource).optional(),
+  /** What the Librarian changed while answering, each with its Undo; suggestions are in `cards`. */
+  changes: z.array(Activity).optional(),
   createdAt: z.number(),
 });
 export type ChatMessage = z.infer<typeof ChatMessage>;

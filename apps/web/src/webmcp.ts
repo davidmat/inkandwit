@@ -236,20 +236,26 @@ export function libraryTools(api: Api): ModelContextTool[] {
     {
       name: "ask_librarian",
       description:
-        "Asks the owner's Librarian a question about their library. The answer cites the library; the exchange is shown in the owner's Chat. A question only: it changes nothing.",
+        "Asks the owner's Librarian a question about their library. The answer cites the library; the exchange is shown in the owner's Chat. A question only: it changes nothing. An answer that takes long comes back as pending with a questionId: call this again with that questionId and no question.",
       inputSchema: {
         type: "object",
-        properties: { question: string("The question.") },
-        required: ["question"],
+        properties: {
+          question: string("The question."),
+          questionId: string("In place of a question: the one whose answer was still pending."),
+        },
       },
       outputSchema: shape({
+        pending: FLAG,
+        questionId: WORDS,
         answer: STRING,
         outsideTheLibrary: WORDS,
         citations: list(shape({ type: STRING, id: STRING, itemId: WORDS, title: WORDS })),
       }),
       annotations: { untrustedContentHint: true },
       async execute(input, { signal } = {}) {
-        const question = text(input.question, "question");
+        const body = input.questionId
+          ? { questionId: text(input.questionId, "questionId") }
+          : { question: text(input.question, "question") };
         signal?.throwIfAborted();
         const link = { label: "Open Chat", href: "/chat" };
         // Said at once and until the answer is there: it is the owner's allowance that is spent.
@@ -264,9 +270,11 @@ export function libraryTools(api: Api): ModelContextTool[] {
           notify({ text: `${AGENT} asked your Librarian a question.`, link });
         };
         try {
-          const answer = await api.webmcpAsk(question, signal);
+          const answer = await api.webmcpAsk(body, signal);
           asked();
           return {
+            pending: answer.pending ?? false,
+            questionId: answer.questionId ?? null,
             answer: answer.answer,
             outsideTheLibrary: answer.outside,
             citations: answer.citations.map((c) => ({

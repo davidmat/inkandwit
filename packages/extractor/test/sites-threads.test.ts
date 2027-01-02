@@ -149,3 +149,41 @@ describe("papers and articles (issue #1122)", { timeout: 300_000 }, () => {
     }
   });
 });
+
+describe("posts of other services (issue #1123)", () => {
+  const LINK = "https://bsky.app/profile/ada.example/post/3l6oveex3ii2l";
+  /** The tags Bluesky's server puts in a post's page, without its scripts. */
+  const shell = (url: string, more = "") =>
+    `<!doctype html><html><head><title>Post by @ada.example — Bluesky</title>
+<meta property="og:site_name" content="Bluesky Social"><meta property="profile:username" content="ada.example">
+<meta property="og:url" content="${url}"><meta property="og:title" content="Ada Byron (@ada.example)">
+<meta property="og:description" content="First line &amp; more.\n\nSecond part.">
+<meta property="article:published_time" content="2024-10-17T07:06:51.491Z">${more}</head>
+<body><div id="root"><p>JavaScript is required for this page.</p></div></body></html>`;
+
+  it("reads a post's words from what its page says of itself", async () => {
+    const picture = `<meta property="og:image" content="https://cdn.example/a.jpg">`;
+    const large = `${picture}<meta name="twitter:card" content="summary_large_image">`;
+    const result = await extract({ url: LINK, html: shell(LINK, large) });
+    expect(result).toMatchObject({
+      type: "tweet",
+      title: 'Ada Byron on Bluesky: "First line & more. Second part."',
+      author: "Ada Byron (@ada.example)",
+      published: "2024-10-17",
+    });
+    expect(result.blocks.slice(1)).toEqual([
+      { type: "paragraph", content: [{ text: "First line & more." }] },
+      { type: "paragraph", content: [{ text: "Second part." }] },
+      { type: "image", src: "https://cdn.example/a.jpg", alt: "" },
+    ]);
+    // A small card shows the author's own picture.
+    const small = `${picture}<meta name="twitter:card" content="summary">`;
+    const plain = await extract({ url: LINK, html: shell(LINK, small) });
+    expect(plain.blocks.filter((block) => block.type === "image")).toEqual([]);
+  });
+
+  it("leaves the tags of another post of the same app alone", async () => {
+    const other = await extract({ url: LINK, html: shell(LINK.replace("3l6", "3l7")) });
+    expect(other.extractor.name).not.toBe("site-posts");
+  });
+});

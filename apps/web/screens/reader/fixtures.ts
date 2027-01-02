@@ -4,6 +4,7 @@ import type {
   BlockTranscript,
   Highlight,
   ItemEnrichment,
+  ItemMedia,
   ItemReport,
   Link,
   Note,
@@ -32,6 +33,17 @@ export const MIXED_ITEM = item({
   createdAt: NOW - 3 * HOUR,
 });
 
+/** An episode whose file does not load: its address answers nothing here. */
+export const SILENT_ITEM = item({
+  id: "mm3",
+  type: "audio",
+  title: "The last shop that prints on a riso",
+  author: "Shop Talk",
+  site: "pod.example.org",
+  url: "https://pod.example.org/riso-shop",
+  createdAt: NOW - 5 * HOUR,
+});
+
 /** An episode, left where its transcript is being read; in no list, only by address. */
 export const AUDIO_ITEM = item({
   id: "au1",
@@ -56,6 +68,32 @@ export const DRAWN_ITEM = item({
   createdAt: NOW - 4 * HOUR,
 });
 
+/** Nothing of it plays, and no transcript can be made of it. */
+export const SILENT_MEDIA: ItemMedia = {
+  itemId: SILENT_ITEM.id,
+  player: { kind: "audio", src: "https://media.example.org/gone.mp3" },
+  transcript: {
+    status: "failed",
+    source: null,
+    partial: false,
+    error: "its site does not give the file to the app",
+    possible: true,
+  },
+  visual: { status: "none", scenes: [], partial: false, error: null },
+  body: [],
+};
+
+/** An article whose summary could not be made (#1034); in no list, only by address. */
+export const UNSUMMARISED_ITEM = item({
+  id: "ns1",
+  title: "Notes from a small print shop",
+  author: "Ines Prado",
+  site: "print.example.org",
+  url: "https://print.example.org/notes",
+  enrichment: "failed",
+  createdAt: NOW - 5 * HOUR,
+});
+
 const said = (start: number, text: string): Block => ({
   type: "paragraph",
   content: [{ text }],
@@ -63,7 +101,7 @@ const said = (start: number, text: string): Block => ({
 });
 
 /** A poster drawn here, so a test asks no site for a picture. */
-const poster = (words: string) =>
+export const poster = (words: string) =>
   `data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#2f5ae0"/><circle cx="930" cy="330" r="210" fill="#ff7fb6"/><text x="70" y="640" font-family="sans-serif" font-size="76" font-weight="800" fill="#fff">${words}</text></svg>`,
   )}`;
@@ -323,7 +361,7 @@ export const ARTICLE: Block[] = [
   p(
     "A fair test is to ask what the code would be for if the model were perfect. If the answer is nothing, it is temporary, and it should be written so that it is cheap to delete. If the answer is that a person would still want it, it is the interface, and it deserves the care we give to anything people use every day.",
   ),
-  { type: "heading", level: 2, content: [{ text: "What the lesson does not say" }] },
+  { type: "heading", level: 1, content: [{ text: "What the lesson does not say" }] },
   p(
     "The essay is often read as an argument against thinking. It is not. It says that knowledge built into the method stops scaling, and that knowledge found by the method does not. It says nothing against knowing what you want. Choosing the problem, deciding what counts as a good answer, and checking that you got one are all still the work of the people who build the system, and no amount of computation takes that work over by itself.",
   ),

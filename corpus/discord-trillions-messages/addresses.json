@@ -1,0 +1,15 @@
+{
+  "pictures": [
+    "https://cdn.prod.website-files.com/5f9072399b2640f14d6a2bf4/6406629e7ba3569d3c32c8ed_Example%201%402x.png",
+    "https://cdn.prod.website-files.com/5f9072399b2640f14d6a2bf4/640662a51e3e13599d292404_Example%202%402x.png",
+    "https://cdn.prod.website-files.com/5f9072399b2640f14d6a2bf4/6406587246a8ce1cfe8f105f_Screen%20Shot%202023-02-27%20at%205.44.56%20PM.png",
+    "https://cdn.prod.website-files.com/5f9072399b2640f14d6a2bf4/64065884c4a34e2bcb7b470d_Screen%20Shot%202023-02-27%20at%205.52.07%20PM.png"
+  ],
+  "links": {
+    "how we store billions of messages.": "https://discord.com/blog/how-discord-stores-billions-of-messages",
+    "Snowflake": "https://blog.twitter.com/engineering/en_us/a/2010/announcing-snowflake",
+    "previous iteration of this post": "https://discord.com/blog/how-discord-stores-billions-of-messages",
+    "Tokio ecosystem": "https://tokio.rs/",
+    "super-disk storage topology": "https://discord.com/blog/how-discord-supercharges-network-disks-for-extreme-low-latency"
+  }
+}

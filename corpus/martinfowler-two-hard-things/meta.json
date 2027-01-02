@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:50:46Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Two Hard Things",
+    "author": "Martin Fowler",
+    "published": "2009-07-14",
+    "language": "en"
+  }
 }

@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:53:34Z",
   "captureMethod": "client",
   "category": "documentation",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Understanding process.nextTick()",
+    "author": null,
+    "published": null,
+    "language": "en"
+  }
 }

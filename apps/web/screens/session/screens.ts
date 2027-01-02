@@ -23,6 +23,8 @@ export const sessionScreens: Screen[] = [
   // Where the link in a confirmation mail leads, on any device.
   { name: "confirm-email", path: "/confirm-email#token=demo", states: ["ready", "signed-out"] },
   { name: "sign-in", path: "/", states: ["signed-out"] },
+  // While nobody can make an account alone: how to ask for an invitation (#941).
+  { name: "sign-in-invited-only", path: "/?invited-only", states: ["signed-out"] },
   // The passkey prompt was closed without choosing one.
   {
     name: "sign-in-not-used",
@@ -66,6 +68,8 @@ export const sessionScreens: Screen[] = [
       await page.getByRole("button", { name: "Keep my account" }).waitFor();
     },
   },
+  // Opened without its link: the way back to the card.
+  { name: "register-no-link", path: "/register", states: ["signed-out"] },
   { name: "register", path: "/register#invite=demo", states: ["signed-out"] },
   // A link that names an account, as a recovery link does: a new passkey for it, and no name.
   { name: "register-account", path: "/register#invite=demo-account", states: ["signed-out"] },

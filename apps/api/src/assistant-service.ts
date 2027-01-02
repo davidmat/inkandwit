@@ -55,7 +55,7 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { contactOf } from "./account-email";
 import { noteSeen } from "./agent/idle";
-import { AgentBudgetRefused, agentRuntime, storeFlag } from "./agent/runtime";
+import { AgentBudgetRefused, agentRuntime, NotAnswered, storeFlag } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { AssistantActions } from "./assistant";
 import { connectionEnded, connectionOpen, shownName } from "./assistant-connections";
@@ -664,24 +664,29 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   /**
    * An outside assistant asks the Librarian (decision 221). The exchange is shown in the owner's
    * Chat under the assistant's name; it is a question only and changes nothing in the library.
+   * An answer that takes longer than the wait comes back `pending`, with the `questionId` to ask
+   * for it with.
    */
   async ask(
     caller: AssistantCaller,
-    input: { question: string },
+    input: { question?: string | undefined; questionId?: string | undefined },
   ): Promise<AssistantAnswer | AssistantRefusal> {
     // The member's Librarian works where the library is, so a question waits for nothing.
-    const question = input.question.trim().slice(0, 4000);
-    if (!question) return { error: "ask a question" };
+    const question = input.question?.trim().slice(0, 4000);
+    if (!question && !input.questionId) return { error: "ask a question" };
     try {
-      const answer = await agentRuntime(this.env).ask(caller.userId, question, {
-        name: caller.clientName,
-      });
+      const answer = await agentRuntime(this.env).ask(
+        caller.userId,
+        input.questionId ? { questionId: input.questionId } : { question: question as string },
+        { name: caller.clientName, client: caller.clientId },
+      );
       const facts = await itemFacts(
         await this.library(caller.userId),
         caller.userId,
         answer.citations.map((c) => c.itemId),
       );
       return {
+        ...(answer.pending ? { pending: true, questionId: answer.questionId } : {}),
         answer: answer.answer,
         outside: answer.outside,
         citations: answer.citations.map((c) => ({
@@ -693,7 +698,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
         })),
       };
     } catch (error) {
-      if (error instanceof AgentBudgetRefused) return { error: error.message };
+      if (error instanceof AgentBudgetRefused || error instanceof NotAnswered)
+        return { error: error.message === MOVING ? MOVING : error.message.replace(/\.$/, "") };
       throw error;
     }
   }

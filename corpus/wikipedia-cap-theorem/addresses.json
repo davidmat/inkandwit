@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/CAP_Theorem_Euler_Diagram.png/500px-CAP_Theorem_Euler_Diagram.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "database theory": "https://en.wikipedia.org/wiki/Database_theory",
+    "Availability": "https://en.wikipedia.org/wiki/Availability",
+    "RDBMS": "https://en.wikipedia.org/wiki/Relational_database_management_system",
+    "Eric Brewer": "https://en.wikipedia.org/wiki/Eric_Brewer_(scientist)",
+    "PACELC theorem": "https://en.wikipedia.org/wiki/PACELC_theorem"
+  }
+}

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { config } from "./config";
 import { FIRST_PAGE } from "./first-reads";
-import { PAGE_SIZE } from "./Library";
+import { PAGE_SIZE } from "./library-list";
 import { SAID_AFTER_MS, useSaidWaiting, WaitingHere } from "./OutboxNotice";
 import { asksToKeep, picturesOf } from "./offline";
 import { PICTURES_AHEAD } from "./offline-rules";

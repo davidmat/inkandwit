@@ -1,0 +1,8 @@
+{
+  "pictures": [],
+  "links": {
+    "our section on classes": "https://www.typescriptlang.org/docs/handbook/2/classes.html",
+    "mixins": "https://www.typescriptlang.org/docs/handbook/mixins.html",
+    "Covariance and contravariance": "https://en.wikipedia.org/wiki/Covariance_and_contravariance_(computer_science)"
+  }
+}

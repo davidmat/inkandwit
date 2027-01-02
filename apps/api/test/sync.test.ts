@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
-import { type Item, type ItemUpdate, type Note, SyncPage } from "@library/schema";
+import { type Collection, type Item, type ItemUpdate, type Note, SyncPage } from "@library/schema";
 import { describe, expect, it } from "vitest";
+import { Collections } from "../src/collections";
 import { deleteItem } from "../src/encyclopedia/items";
 import { Highlights } from "../src/highlights";
 import { Library } from "../src/library";
@@ -21,6 +22,8 @@ class Phone {
   items = new Map<string, SyncPage["items"][number]>();
   highlights = new Map<string, SyncPage["highlights"][number]>();
   notes = new Map<string, SyncPage["notes"][number]>();
+  collections = new Map<string, SyncPage["collections"][number]>();
+  filed = new Map<string, SyncPage["collectionItems"][number]>();
   sources = new Map<string, SyncPage["sources"][number]>();
   entries = new Map<string, SyncPage["entries"][number]>();
   texts = new Map<string, number>();
@@ -32,6 +35,8 @@ class Phone {
     for (const item of page.items) this.items.set(item.id, item);
     for (const highlight of page.highlights) this.highlights.set(highlight.id, highlight);
     for (const note of page.notes) this.notes.set(note.id, note);
+    for (const collection of page.collections) this.collections.set(collection.id, collection);
+    for (const filed of page.collectionItems) this.filed.set(filed.id, filed);
     for (const source of page.sources) this.sources.set(source.id, source);
     for (const entry of page.entries) this.entries.set(entry.id, entry);
     for (const text of page.texts) this.texts.set(text.itemId, text.updatedAt);
@@ -40,6 +45,8 @@ class Phone {
         item: this.items,
         highlight: this.highlights,
         note: this.notes,
+        collection: this.collections,
+        collection_item: this.filed,
         source: this.sources,
         entry: this.entries,
       })[entity].delete(id);
@@ -113,6 +120,8 @@ describe("GET /sync (decision 1105)", () => {
       texts: [],
       highlights: [],
       notes: [],
+      collections: [],
+      collectionItems: [],
       sources: [],
       entries: [],
       gone: [],
@@ -203,13 +212,49 @@ describe("GET /sync (decision 1105)", () => {
       expect((await page(user.cookie, cursor)).first).toBe(true);
   });
 
+  it("gives the Collections and what is in them, and says what left them (decision 1580)", async () => {
+    const user = await createUser();
+    const library = new Library(env.DB, user.id);
+    const collections = new Collections(env.DB, user.id);
+    const [a, b] = [await readyItem(library, "a"), await readyItem(library, "b")];
+    const { collection } = await collections.create("Talks");
+    await collections.addItem(collection.id, a);
+    await collections.addItem(collection.id, b);
+
+    const phone = new Phone(user.cookie);
+    await phone.sync();
+    expect([...phone.collections.values()]).toEqual([collection]);
+    const inIt = () => [...phone.filed.values()].map((filed) => filed.itemId).sort();
+    expect(inIt()).toEqual([a, b].sort());
+    expect([...phone.filed.values()].every((f) => f.collectionId === collection.id)).toBe(true);
+
+    await collections.removeItem(collection.id, a);
+    await collections.update(collection.id, { name: "Talks I gave" });
+    await phone.sync();
+    expect(phone.collections.get(collection.id)?.name).toBe("Talks I gave");
+    expect(inIt()).toEqual([b]);
+
+    await collections.remove(collection.id);
+    await phone.sync();
+    expect([phone.collections.size, phone.filed.size]).toEqual([0, 0]);
+  });
+
   it("holds nothing of another member, whatever cursor is asked", async () => {
     const alice = await createUser("Alice");
     const bob = await createUser("Bob");
     const id = await readyItem(new Library(env.DB, alice.id), "private");
     await mark(new Highlights(env.DB, alice.id), id, "Hers");
+    const hers = new Collections(env.DB, alice.id);
+    await hers.addItem((await hers.create("Hers")).collection.id, id);
     const theirs = await page(alice.cookie);
-    for (const cursor of [undefined, "log.0", theirs.cursor, "whole.0.item.9007199254740991."]) {
+    for (const cursor of [
+      undefined,
+      "log.0",
+      theirs.cursor,
+      "whole.0.item.9007199254740991.",
+      "whole.0.collection.9007199254740991.",
+      "whole.0.collection_item.9007199254740991.",
+    ]) {
       const answer = await page(bob.cookie, cursor);
       expect([answer.items, answer.texts, answer.highlights, answer.notes, answer.gone]).toEqual([
         [],
@@ -218,6 +263,7 @@ describe("GET /sync (decision 1105)", () => {
         [],
         [],
       ]);
+      expect([answer.collections, answer.collectionItems]).toEqual([[], []]);
     }
   });
 });
@@ -307,6 +353,62 @@ describe("the last write of a field wins, by when it was made (decision 1106)", 
       false,
     ]);
     expect(await set({ notForPublication: false }, 0)).toEqual([false, false]);
+  });
+
+  it("a Collection's name and flag set offline do not undo a later choice (decision 1581)", async () => {
+    const user = await createUser();
+    const collections = new Collections(env.DB, user.id);
+    const { collection } = await collections.create("First");
+    const set = async (body: object, age: number) => {
+      const answer = await send(user.cookie, "PATCH", `/collections/${collection.id}`, body, age);
+      const now = (await answer.json()) as Collection;
+      expect(await collections.get(collection.id)).toEqual(now);
+      return [now.name, now.notForPublication];
+    };
+    expect(await set({ name: "Second" }, HOUR)).toEqual(["Second", false]);
+    expect(await set({ name: "Before it" }, 2 * HOUR)).toEqual(["Second", false]);
+    expect(await set({ notForPublication: true }, 2 * HOUR)).toEqual(["Second", true]);
+    // Two of one phone, a moment apart, whose first took longer on its way.
+    expect(await set({ name: "Third" }, 1000)).toEqual(["Third", true]);
+    expect(await set({ name: "Fourth" }, 2000)).toEqual(["Fourth", true]);
+  });
+
+  it("an item put in or taken out offline does not undo a later choice (decision 1581)", async () => {
+    const user = await createUser();
+    const collections = new Collections(env.DB, user.id);
+    const id = await readyItem(new Library(env.DB, user.id), "filed");
+    const { collection } = await collections.create("Talks");
+    const items = `/collections/${collection.id}/items`;
+    const add = (age?: number) => send(user.cookie, "POST", items, { itemId: id }, age);
+    const take = (age?: number) => send(user.cookie, "DELETE", `${items}/${id}`, undefined, age);
+    const isIn = async () => (await collections.ofItem(id)).length === 1;
+
+    await add();
+    const phone = new Phone(user.cookie);
+    await phone.sync();
+    // Taken out before it was put in elsewhere: it stays, and the log says so once more.
+    const before = phone.cursor;
+    expect((await take(HOUR)).status).toBe(204);
+    expect(await isIn()).toBe(true);
+    expect((await page(user.cookie, before)).collectionItems.map((f) => f.itemId)).toEqual([id]);
+
+    // Put in once more, as after an Undo on the phone: the log says that it is in it.
+    const again = (await page(user.cookie, before)).cursor;
+    await add();
+    expect((await page(user.cookie, again)).collectionItems).toHaveLength(1);
+
+    await take();
+    expect((await add(HOUR)).status).toBe(204);
+    expect(await isIn()).toBe(false);
+    await add(1000);
+    expect(await isIn()).toBe(true);
+
+    // Put in offline two hours ago and taken out an hour ago, both sent now.
+    const { collection: other } = await collections.create("Later");
+    const there = `/collections/${other.id}/items`;
+    await send(user.cookie, "POST", there, { itemId: id }, 2 * HOUR);
+    await send(user.cookie, "DELETE", `${there}/${id}`, undefined, HOUR);
+    expect(await collections.ofItem(id)).toEqual([collection.id]);
   });
 
   it("takes an age it cannot read as none, and a very long one as a year", () => {
