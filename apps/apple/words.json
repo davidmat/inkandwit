@@ -1,0 +1,6080 @@
+[
+  {
+    "key": "\n\nSources\n",
+    "text": "\n\nSources\n",
+    "at": "apps/apple/InkAndWit/More/DraftText.swift:141",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%@ (connected assistant)",
+    "text": "{authorName} (connected assistant)",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:285",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%@ left",
+    "text": "{at} left",
+    "at": "apps/apple/InkAndWit/Media/Player.swift:222",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%@ new",
+    "text": "{count} new",
+    "at": "apps/apple/Glance/GlanceViews.swift:138",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "%@ of %@",
+    "text": "{listed} of {max}",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:137",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%@ of %@ at most.",
+    "text": "{size} of {room} at most.",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:139",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%@ rewritten",
+    "text": "{percent} rewritten",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:59",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%@ supported",
+    "text": "{percent} supported",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:58",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%@ this page",
+    "text": "{name} this page",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:223",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%@ unread",
+    "text": "{unreadCount} unread",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:183",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "%lld changes you made wait on this %@, and will be sent after the update.",
+    "text": "{count} changes you made wait on this {device}, and will be sent after the update.",
+    "at": "apps/apple/InkAndWit/UpdateScreen.swift:68",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld characters",
+    "text": "{withoutMarks} characters",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:238",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld comments",
+    "text": "{count} comments",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:190",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld could not be saved.",
+    "text": "{count} could not be saved.",
+    "at": "apps/apple/InkAndWit/AddModel.swift:173",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "%lld files are kept on this %@. They are saved when you are online.",
+    "text": "{waitingFiles} files are kept on this {device}. They are saved when you are online.",
+    "at": "apps/apple/InkAndWit/AddModel.swift:155",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld highlights",
+    "text": "{highlights} highlights",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:426",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld items",
+    "text": "{count} items",
+    "at": "apps/apple/Shared/Words.swift:162",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "%lld links are kept on this %@. They are saved when you are online.",
+    "text": "{waiting} links are kept on this {device}. They are saved when you are online.",
+    "at": "apps/apple/InkAndWit/AddModel.swift:150",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld min",
+    "text": "{minutes} min",
+    "at": "apps/apple/Glance/Glance.swift:15",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "%lld more sources",
+    "text": "{count} more sources",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:312",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld of %lld added.",
+    "text": "{count} of {count2} added.",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:236",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld of them wait on this %@ until you next open Ink & Wit.",
+    "text": "{waits} of them wait on this {device} until you next open Ink & Wit.",
+    "at": "apps/apple/Shared/ShareModel.swift:163",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "%lld pages",
+    "text": "{name} pages",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:218",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld passages",
+    "text": "{count} passages",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:465",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld revisions",
+    "text": "{revisions} revisions",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:56",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld roles",
+    "text": "{actors} roles",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:117",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld selected",
+    "text": "{chosen} selected",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:234",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld things are kept on this %@. They are saved when you are online.",
+    "text": "{waitingFiles} things are kept on this {device}. They are saved when you are online.",
+    "at": "apps/apple/InkAndWit/AddModel.swift:159",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld things are on this %@, and are saved to your library when you next open Ink & Wit.",
+    "text": "{waits} things are on this {device}, and are saved to your library when you next open Ink & Wit.",
+    "at": "apps/apple/Shared/ShareScreen.swift:25",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "%lld things you did offline are not saved yet.",
+    "text": "{unsaved} things you did offline are not saved yet.",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:148",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld times",
+    "text": "{count} times",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:116",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld times, %@ to %@",
+    "text": "{count} times, {times} to {times2}",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:115",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "%lld unread",
+    "text": "{unreadCount} unread",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:183",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "%lld d ago",
+    "text": "{minutes} d ago",
+    "at": "apps/apple/Shared/Words.swift:173",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "%lld h ago",
+    "text": "{minutes} h ago",
+    "at": "apps/apple/Shared/Words.swift:172",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "%lld min ago",
+    "text": "{minutes} min ago",
+    "at": "apps/apple/Shared/Words.swift:171",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "1 change you made waits on this %@, and will be sent after the update.",
+    "text": "1 change you made waits on this {device}, and will be sent after the update.",
+    "at": "apps/apple/InkAndWit/UpdateScreen.swift:65",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "1 comment",
+    "text": "1 comment",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:190",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "1 highlight",
+    "text": "1 highlight",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:425",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "1 item",
+    "text": "1 item",
+    "at": "apps/apple/Shared/Words.swift:162",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "1 of them waits on this %@ until you next open Ink & Wit.",
+    "text": "1 of them waits on this {device} until you next open Ink & Wit.",
+    "at": "apps/apple/Shared/ShareModel.swift:159",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "1 page",
+    "text": "1 page",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:218",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "1 passage",
+    "text": "1 passage",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:465",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "1 revision",
+    "text": "1 revision",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:56",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A %@ can be made of a page that lists articles, such as a blog's front page. Everyone who asks for this page gets the same one, and the admin sees the page's address, not who asked.",
+    "text": "A {makes} can be made of a page that lists articles, such as a blog's front page. Everyone who asks for this page gets the same one, and the admin sees the page's address, not who asked.",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:386",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A LinkedIn post is at most %lld characters.",
+    "text": "A LinkedIn post is at most {linkedInLimit} characters.",
+    "at": "apps/apple/InkAndWit/More/DraftText.swift:114",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A Topic can be searched only with a connection.",
+    "text": "A Topic can be searched only with a connection.",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:237",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A blog, a news site, a podcast, a YouTube channel: its address is enough.",
+    "text": "A blog, a news site, a podcast, a YouTube channel: its address is enough.",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:327",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A draft does not go to Deleted. This cannot be undone.",
+    "text": "A draft does not go to Deleted. This cannot be undone.",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:168",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A library for all you want to come back to, and a Librarian who keeps it.",
+    "text": "A library for all you want to come back to, and a Librarian who keeps it.",
+    "at": "apps/apple/InkAndWit/SignInView.swift:52",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A mark such as [source 1] ties a claim to its source. A copied article lists its sources at its end.",
+    "text": "A mark such as [source 1] ties a claim to its source. A copied article lists its sources at its end.",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:250",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A mark such as [source 1] ties a claim to its source. Marks are left out when you copy or share.",
+    "text": "A mark such as [source 1] ties a claim to its source. Marks are left out when you copy or share.",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:251",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A message can be up to %lld characters.",
+    "text": "A message can be up to {longest} characters.",
+    "at": "apps/apple/InkAndWit/Librarian/LibrarianModel.swift:282",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A new subscription is being read. Its entries appear here in a moment.",
+    "text": "A new subscription is being read. Its entries appear here in a moment.",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:409",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A recording could not be kept on this %@. Try again.",
+    "text": "A recording could not be kept on this {device}. Try again.",
+    "at": "apps/apple/InkAndWit/Media/Recordings.swift:165",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "A site or a feed",
+    "text": "A site or a feed",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:300",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "AI and your library",
+    "text": "AI and your library",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:16",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "About",
+    "text": "About",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:59",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "About %lld minutes left",
+    "text": "About {minutes} minutes left",
+    "at": "apps/apple/InkAndWit/Media/Spoken.swift:82",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "About Ink & Wit",
+    "text": "About Ink & Wit",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:110",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "About a minute left",
+    "text": "About a minute left",
+    "at": "apps/apple/InkAndWit/Media/Spoken.swift:82",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "About the card: “%@”",
+    "text": "About the card: “{text}”",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:158",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "About you",
+    "text": "About you",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:13",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Accepted",
+    "text": "Accepted",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:447",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Account",
+    "text": "Account",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:358",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Account…",
+    "text": "Account…",
+    "at": "apps/apple/InkAndWit/Keys.swift:202",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add",
+    "text": "Add",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:75",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add Something",
+    "text": "Add Something",
+    "at": "apps/apple/InkAndWit/Keys.swift:285",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add a link",
+    "text": "Add a link",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:485",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Add a link or a file",
+    "text": "Add a link or a file",
+    "at": "apps/apple/InkAndWit/WelcomeView.swift:30",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add a link to ${applicationName}",
+    "text": "Add a link to {applicationName}",
+    "at": "apps/apple/InkAndWit/Ways.swift:140",
+    "in": ["InkAndWit/AppShortcuts"]
+  },
+  {
+    "key": "Add a list from another reader",
+    "text": "Add a list from another reader",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:103",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add a note",
+    "text": "Add a note",
+    "at": "apps/apple/Shared/ShareScreen.swift:81",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Add a note to this page",
+    "text": "Add a note to this page",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:430",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add a subject, a site or an author",
+    "text": "Add a subject, a site or an author",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:311",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add an interest",
+    "text": "Add an interest",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:307",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add it here",
+    "text": "Add it here",
+    "at": "apps/apple/InkAndWit/WelcomeView.swift:22",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add note",
+    "text": "Add note",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:223",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add to ${applicationName}",
+    "text": "Add to {applicationName}",
+    "at": "apps/apple/InkAndWit/Ways.swift:140",
+    "in": ["InkAndWit/AppShortcuts"]
+  },
+  {
+    "key": "Add to a Collection",
+    "text": "Add to a Collection",
+    "at": "apps/apple/Shared/ShareScreen.swift:80",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Added",
+    "text": "Added",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:244",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Added to the Collection",
+    "text": "Added to the Collection",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:451",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Added to “%@”.",
+    "text": "Added to “{name}”.",
+    "at": "apps/apple/Shared/ShareModel.swift:217",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Adding them…",
+    "text": "Adding them…",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:103",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Address",
+    "text": "Address",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:167",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Add…",
+    "text": "Add…",
+    "at": "apps/apple/InkAndWit/Keys.swift:199",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Admits the bearer to every shelf, the Encyclopedia and the Librarian’s desk.",
+    "text": "Admits the bearer to every shelf, the Encyclopedia and the Librarian’s desk.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:346",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Admits the bearer to every shelf.",
+    "text": "Admits the bearer to every shelf.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:297",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "All",
+    "text": "All",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:9",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "All (%lld)",
+    "text": "All ({total})",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:79",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "All pages",
+    "text": "All pages",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:97",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "All sources",
+    "text": "All sources",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:109",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Allow",
+    "text": "Allow",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:36",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Allow it in the %@’s settings",
+    "text": "Allow it in the {device}’s settings",
+    "at": "apps/apple/InkAndWit/Notifications.swift:319",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Already subscribed",
+    "text": "Already subscribed",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:243",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Always the page, as Ink & Wit reads it.",
+    "text": "Always the page, as Ink & Wit reads it.",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:17",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Always what the feed sends.",
+    "text": "Always what the feed sends.",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:16",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "An X thread has at most %lld posts.",
+    "text": "An X thread has at most {threadLimit} posts.",
+    "at": "apps/apple/InkAndWit/More/DraftText.swift:108",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "An invitation is e-mailed to the address you give, with your name. It works once and stays open for 14 days; one that expires, or that you withdraw, comes back to you.",
+    "text": "An invitation is e-mailed to the address you give, with your name. It works once and stays open for 14 days; one that expires, or that you withdraw, comes back to you.",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:162",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "An invitation is on its way to %@.",
+    "text": "An invitation is on its way to {sentTo}.",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:195",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "And %lld more.",
+    "text": "And {count} more.",
+    "at": "apps/apple/InkAndWit/AddModel.swift:172",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Another Collection has that name.",
+    "text": "Another Collection has that name.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:293",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Any Collection",
+    "text": "Any Collection",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:127",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Any Topic",
+    "text": "Any Topic",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:125",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Any kind",
+    "text": "Any kind",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:267",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Archive",
+    "text": "Archive@action",
+    "at": "apps/apple/InkAndWit/AppModel.swift:443",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Archive (place)",
+    "text": "Archive",
+    "at": "apps/apple/InkAndWit/AppModel.swift:443",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Archived",
+    "text": "Archived",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:728",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Archived %lld items.",
+    "text": "Archived {count} items.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:460",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Archived “%@”.",
+    "text": "Archived “{name}”.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:459",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Article",
+    "text": "Article",
+    "at": "apps/apple/Shared/Words.swift:14",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Articles",
+    "text": "Articles",
+    "at": "apps/apple/InkAndWit/SearchModel.swift:18",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "As the feed sent it",
+    "text": "As the feed sent it",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:289",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Ask ${applicationName}",
+    "text": "Ask {applicationName}",
+    "at": "apps/apple/InkAndWit/Ways.swift:147",
+    "in": ["InkAndWit/AppShortcuts"]
+  },
+  {
+    "key": "Ask about your library, or say what to do. A conversation is kept for 7 days.",
+    "text": "Ask about your library, or say what to do. A conversation is kept for 7 days.",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:109",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Ask again",
+    "text": "Ask again",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:293",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Ask for an invitation",
+    "text": "Ask for an invitation",
+    "at": "apps/apple/InkAndWit/SignInView.swift:90",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Ask the Librarian",
+    "text": "Ask the Librarian",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:107",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Ask the Librarian in ${applicationName}",
+    "text": "Ask the Librarian in {applicationName}",
+    "at": "apps/apple/InkAndWit/Ways.swift:147",
+    "in": ["InkAndWit/AppShortcuts"]
+  },
+  {
+    "key": "Asks the Librarian about your library, in Chat.",
+    "text": "Asks the Librarian about your library, in Chat.",
+    "at": "apps/apple/InkAndWit/Ways.swift:95",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Assistant",
+    "text": "Assistant",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:697",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "At most one a day, between 8:00 and 22:00, when the Librarian has put something new on the Bulletin. It says how many cards there are, and nothing of what they say.",
+    "text": "At most one a day, between 8:00 and 22:00, when the Librarian has put something new on the Bulletin. It says how many cards there are, and nothing of what they say.",
+    "at": "apps/apple/InkAndWit/Notifications.swift:369",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Audio",
+    "text": "Audio",
+    "at": "apps/apple/InkAndWit/SearchModel.swift:12",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Automatic",
+    "text": "Automatic",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:10",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Back",
+    "text": "Back",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:177",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Back 15 seconds",
+    "text": "Back 15 seconds",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:151",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Back a paragraph",
+    "text": "Back a paragraph",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:193",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Back of your membership card.",
+    "text": "Back of your membership card.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:350",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Back to Reading",
+    "text": "Back to Reading",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:449",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Balanced",
+    "text": "Balanced",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:290",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Being read…",
+    "text": "Being read…",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:141",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Bold",
+    "text": "Bold",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:291",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Borrowing privileges: unlimited.",
+    "text": "Borrowing privileges: unlimited.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:345",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Bulletin",
+    "text": "Bulletin",
+    "at": "apps/apple/InkAndWit/Librarian/LibrarianModel.swift:13",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "By",
+    "text": "By",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:260",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "By everyone",
+    "text": "By everyone",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:148",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Cancel",
+    "text": "Cancel",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:874",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Capture",
+    "text": "Capture",
+    "at": "apps/apple/InkAndWit/PictureScreen.swift:77",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Capture a Region",
+    "text": "Capture a Region",
+    "at": "apps/apple/InkAndWit/Keys.swift:46",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Capture a region",
+    "text": "Capture a region",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:498",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Capture and add note",
+    "text": "Capture and add note",
+    "at": "apps/apple/InkAndWit/PictureScreen.swift:69",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Capture removed.",
+    "text": "Capture removed.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1079",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Capture this moment",
+    "text": "Capture this moment",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:71",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Captured. It is in Details.",
+    "text": "Captured. It is in Details.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:902",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Cards that left the board",
+    "text": "Cards that left the board",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:70",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Cautious",
+    "text": "Cautious",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:289",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Change",
+    "text": "Change",
+    "at": "apps/apple/InkAndWit/Librarian/Places.swift:88",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Changes",
+    "text": "Changes",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:57",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Changes to",
+    "text": "Changes to",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:142",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Chat",
+    "text": "Chat",
+    "at": "apps/apple/InkAndWit/Librarian/LibrarianModel.swift:14",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Chat answer",
+    "text": "Chat answer",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:37",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Check now",
+    "text": "Check now",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:159",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Checking…",
+    "text": "Checking…",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:156",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Choose",
+    "text": "Choose",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:132",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Choose PDFs or EPUBs",
+    "text": "Choose PDFs or EPUBs",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:66",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Choose an entry to read",
+    "text": "Choose an entry to read",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:148",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Choose something to read",
+    "text": "Choose something to read",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:144",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Choose which changes",
+    "text": "Choose which changes",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:156",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Cited in a highlight",
+    "text": "Cited in a highlight",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:472",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Claims, checked by the Librarian",
+    "text": "Claims, checked by the Librarian",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:210",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Clear",
+    "text": "Clear",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:34",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Clear recent searches",
+    "text": "Clear recent searches",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:175",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Clear the filter",
+    "text": "Clear the filter",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:342",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Clear the filter to see everything in this view.",
+    "text": "Clear the filter to see everything in this view.",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:477",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Close",
+    "text": "Close",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:79",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Close (lines)",
+    "text": "Close@lines",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:79",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Close the video",
+    "text": "Close the video",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:74",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Collection",
+    "text": "Collection",
+    "at": "apps/apple/InkAndWit/Librarian/Places.swift:86",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Collection removed. Its items are still in the library.",
+    "text": "Collection removed. Its items are still in the library.",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:80",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Collections",
+    "text": "Collections",
+    "at": "apps/apple/InkAndWit/InkAndWitApp.swift:143",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Collections are groupings you make, like playlists, and an item can be in as many as you like.",
+    "text": "Collections are groupings you make, like playlists, and an item can be in as many as you like.",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:130",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Collections…",
+    "text": "Collections…",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:528",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Comment",
+    "text": "Comment",
+    "at": "apps/apple/InkAndWit/Keys.swift:47",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Comment (action)",
+    "text": "Comment@action",
+    "at": "apps/apple/InkAndWit/Keys.swift:47",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Comment answered",
+    "text": "Comment answered",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:36",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Comment on the whole page instead",
+    "text": "Comment on the whole page instead",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:560",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Comments",
+    "text": "Comments",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:618",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Contents",
+    "text": "Contents",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:228",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Contradicted by",
+    "text": "Contradicted by",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:213",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Contradicts",
+    "text": "Contradicts",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:213",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Copied. Paste it where you publish.",
+    "text": "Copied. Paste it where you publish.",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:322",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Copy",
+    "text": "Copy",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:227",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Copy link",
+    "text": "Copy link",
+    "at": "apps/apple/InkAndWit/ReaderPage.swift:805",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Copy the Link",
+    "text": "Copy the Link",
+    "at": "apps/apple/InkAndWit/Keys.swift:50",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Correct",
+    "text": "Correct",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:541",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Correction",
+    "text": "Correction",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:534",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not bring back an item.",
+    "text": "Could not bring back an item.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:170",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not change the Collection “%@”.",
+    "text": "Could not change the Collection “{name}”.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:180",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not change “%@” of an item.",
+    "text": "Could not change “{words}” of an item.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:172",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not delete an item.",
+    "text": "Could not delete an item.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:169",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not make the Collection “%@”.",
+    "text": "Could not make the Collection “{name}”.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:177",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not move an item.",
+    "text": "Could not move an item.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:171",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not put an item in “%@”.",
+    "text": "Could not put an item in “{name}”.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:184",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not remove a highlight.",
+    "text": "Could not remove a highlight.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:167",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not remove a note.",
+    "text": "Could not remove a note.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:168",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not remove the Collection “%@”.",
+    "text": "Could not remove the Collection “{name}”.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:181",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not rename “%@” to “%@”.",
+    "text": "Could not rename “{from}” to “{name}”.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:179",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not save %@ and %lld more.",
+    "text": "Could not save {name} and {count} more.",
+    "at": "apps/apple/Shared/Waiting.swift:50",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Could not save %@.",
+    "text": "Could not save {name}.",
+    "at": "apps/apple/Shared/Waiting.swift:49",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Could not save what you read.",
+    "text": "Could not save what you read.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:174",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not save where you were.",
+    "text": "Could not save where you were.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:173",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not save your capture.",
+    "text": "Could not save your capture.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:166",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not save your draft “%@”.",
+    "text": "Could not save your draft “{title}”.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:176",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not save your highlight “%@”.",
+    "text": "Could not save your highlight “{quote}”.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:165",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not save your note “%@”.",
+    "text": "Could not save your note “{text}”.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:163",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not save “%@” to your library.",
+    "text": "Could not save “{title}” to your library.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:175",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Could not take an item out of “%@”.",
+    "text": "Could not take an item out of “{name}”.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:185",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Couldn't read this file",
+    "text": "Couldn't read this file",
+    "at": "apps/apple/Shared/Words.swift:86",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Couldn't read this file.",
+    "text": "Couldn't read this file.",
+    "at": "apps/apple/Shared/Words.swift:99",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Couldn't read this page",
+    "text": "Couldn't read this page",
+    "at": "apps/apple/Shared/Words.swift:86",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Couldn't read this page.",
+    "text": "Couldn't read this page.",
+    "at": "apps/apple/Shared/Words.swift:100",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Create",
+    "text": "Create",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:148",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Create an account",
+    "text": "Create an account",
+    "at": "apps/apple/InkAndWit/SignInView.swift:81",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Daily",
+    "text": "Daily",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:294",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Declined",
+    "text": "Declined",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:448",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Delete",
+    "text": "Delete",
+    "at": "apps/apple/InkAndWit/AppModel.swift:380",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Delete all",
+    "text": "Delete all",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:134",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Delete all %lld permanently?",
+    "text": "Delete all {number} permanently?",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:149",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Delete draft",
+    "text": "Delete draft",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:165",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Delete permanently",
+    "text": "Delete permanently",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:96",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Delete the capture",
+    "text": "Delete the capture",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1096",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Delete your account",
+    "text": "Delete your account",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:102",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Delete “%@” permanently?",
+    "text": "Delete “{name}” permanently?",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:148",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Delete “%@”?",
+    "text": "Delete “{title}”?",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:161",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Deleted",
+    "text": "Deleted",
+    "at": "apps/apple/InkAndWit/InkAndWitApp.swift:149",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Deleted %lld items.",
+    "text": "Deleted {count} items.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:437",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Deleted items are out of the library, out of search and out of the Librarian's reach until you restore them or delete them permanently.",
+    "text": "Deleted items are out of the library, out of search and out of the Librarian's reach until you restore them or delete them permanently.",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:116",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Deleted “%@”.",
+    "text": "Deleted “{title}”.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:436",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Details",
+    "text": "Details",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:73",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Discard",
+    "text": "Discard",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:299",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Discovery",
+    "text": "Discovery",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:39",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Discuss",
+    "text": "Discuss",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:325",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Dismiss",
+    "text": "Dismiss",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:168",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Dismissed",
+    "text": "Dismissed",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:443",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Do not process",
+    "text": "Do not process",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:231",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Done",
+    "text": "Done@action",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:458",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Done (ended)",
+    "text": "Done",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:458",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Don’t allow, sign out",
+    "text": "Don’t allow, sign out",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:40",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Downloading, %@",
+    "text": "Downloading, {percent}",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:79",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Draft",
+    "text": "Draft",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:194",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Drafts",
+    "text": "Drafts",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:113",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Drag over the part of a page to keep.",
+    "text": "Drag over the part of a page to keep.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:872",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Due %@",
+    "text": "Due {memoryDay}",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:606",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Due on a day",
+    "text": "Due on a day",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:667",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "E-mail address of the person you invite",
+    "text": "E-mail address of the person you invite",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:148",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "EPUBs",
+    "text": "EPUBs",
+    "at": "apps/apple/InkAndWit/SearchModel.swift:15",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Earlier cards",
+    "text": "Earlier cards",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:25",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Earlier changes",
+    "text": "Earlier changes",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:140",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Edit note",
+    "text": "Edit note",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:223",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Edits the note",
+    "text": "Edits the note",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:428",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Empty",
+    "text": "Empty",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:126",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Empty Deleted",
+    "text": "Empty Deleted",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:127",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Encyclopedia",
+    "text": "Encyclopedia",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:12",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Encyclopedia pages",
+    "text": "Encyclopedia pages",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:45",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Entries",
+    "text": "Entries",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:297",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Entries leave 30 days after they arrive unless you save them.",
+    "text": "Entries leave 30 days after they arrive unless you save them.",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:423",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Entries of Feeds",
+    "text": "Entries of Feeds",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:44",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Entries that arrive from now on stay unread.",
+    "text": "Entries that arrive from now on stay unread.",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:315",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Event",
+    "text": "Event",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:577",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Everything",
+    "text": "Everything",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:143",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Everything the Librarian, the Publicist and your assistants change is listed here with the reason, and can be undone.",
+    "text": "Everything the Librarian, the Publicist and your assistants change is listed here with the reason, and can be undone.",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:216",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Everything this page cites is still unread or in the Archive: it is a first sketch.",
+    "text": "Everything this page cites is still unread or in the Archive: it is a first sketch.",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:201",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Everything you save is listed here.",
+    "text": "Everything you save is listed here.",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:30",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Example of",
+    "text": "Example of",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:215",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Examples",
+    "text": "Examples",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:215",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Expired, and back with you",
+    "text": "Expired, and back with you",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:100",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Extended by",
+    "text": "Extended by",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:214",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Extends",
+    "text": "Extends",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:214",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Extension and assistants",
+    "text": "Extension and assistants",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:80",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Fact",
+    "text": "Fact",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:576",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Facts, events and tasks you mentioned in Chat or a comment, or wrote here. The Librarian reads the current ones when it answers you.",
+    "text": "Facts, events and tasks you mentioned in Chat or a comment, or wrote here. The Librarian reads the current ones when it answers you.",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:486",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Faded",
+    "text": "Faded",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:444",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Failed",
+    "text": "Failed",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:48",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Feeds",
+    "text": "Feeds",
+    "at": "apps/apple/InkAndWit/InkAndWitApp.swift:130",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Feeds read",
+    "text": "Feeds read",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:38",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Filter",
+    "text": "Filter",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:130",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Filtered by: %@",
+    "text": "Filtered by: {kinds}",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:99",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Find a page",
+    "text": "Find a page",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:48",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Find in the Text…",
+    "text": "Find in the Text…",
+    "at": "apps/apple/InkAndWit/Keys.swift:39",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Find in the text",
+    "text": "Find in the text",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:111",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Find or name a Collection",
+    "text": "Find or name a Collection",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:320",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "First View",
+    "text": "First View",
+    "at": "apps/apple/InkAndWit/Keys.swift:55",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Folder",
+    "text": "Folder",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:93",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Follow a feed",
+    "text": "Follow a feed",
+    "at": "apps/apple/InkAndWit/WelcomeView.swift:25",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Forget",
+    "text": "Forget",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:560",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Forgotten",
+    "text": "Forgotten",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:456",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Format",
+    "text": "Format",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:340",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Found on the web",
+    "text": "Found on the web",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:473",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Found there",
+    "text": "Found there",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:358",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Fourth View",
+    "text": "Fourth View",
+    "at": "apps/apple/InkAndWit/Keys.swift:58",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "From",
+    "text": "From",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:261",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "From Feeds",
+    "text": "From Feeds",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:471",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "From now on no AI model reads it: it gets no summary, Topics or links, and the Publicist leaves it out too.",
+    "text": "From now on no AI model reads it: it gets no summary, Topics or links, and the Publicist leaves it out too.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:242",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "From outside the library",
+    "text": "From outside the library",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:321",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "From your reading",
+    "text": "From your reading",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:218",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Go",
+    "text": "Go",
+    "at": "apps/apple/InkAndWit/Keys.swift:220",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Go back",
+    "text": "Go back",
+    "at": "apps/apple/InkAndWit/AppModel.swift:421",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Go to Search",
+    "text": "Go to Search",
+    "at": "apps/apple/InkAndWit/Keys.swift:284",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Has a feed: %@",
+    "text": "Has a feed: {name}",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:154",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Heard",
+    "text": "Heard",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:187",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Hide Details",
+    "text": "Hide Details",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:574",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Highlight",
+    "text": "Highlight",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:956",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Highlight (action)",
+    "text": "Highlight@action",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:956",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Highlight removed.",
+    "text": "Highlight removed.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1079",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Highlight with a Note",
+    "text": "Highlight with a Note",
+    "at": "apps/apple/InkAndWit/Keys.swift:45",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Highlights",
+    "text": "Highlights",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:315",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Highlights and notes",
+    "text": "Highlights and notes",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:54",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Highlights and notes go with it. This cannot be undone.",
+    "text": "Highlights and notes go with it. This cannot be undone.",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:141",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Hold an item in a list, or open its More menu, and choose Collections.",
+    "text": "Hold an item in a list, or open its More menu, and choose Collections.",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:228",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "How bold it may be",
+    "text": "How bold it may be",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:288",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "How to read a book twice",
+    "text": "How to read a book twice",
+    "at": "apps/apple/Glance/GlanceViews.swift:237",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Implemented by",
+    "text": "Implemented by",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:217",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Implements",
+    "text": "Implements",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:217",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "In",
+    "text": "In",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:264",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "In Safari or any other app, press Share and choose Ink & Wit.",
+    "text": "In Safari or any other app, press Share and choose Ink & Wit.",
+    "at": "apps/apple/InkAndWit/WelcomeView.swift:20",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "In the web app",
+    "text": "In the web app",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:96",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "In this Topic",
+    "text": "In this Topic",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:388",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Ink & Wit",
+    "text": "Ink & Wit",
+    "at": "apps/apple/Glance/GlanceViews.swift:34",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable", "InkAndWitShare/Localizable"]
+  },
+  {
+    "key": "Ink & Wit could not answer just now.",
+    "text": "Ink & Wit could not answer just now.",
+    "at": "apps/apple/Shared/API.swift:90",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Ink & Wit could not be reached. Check your connection.",
+    "text": "Ink & Wit could not be reached. Check your connection.",
+    "at": "apps/apple/Shared/API.swift:78",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Ink & Wit does not work without them, so taking it back signs this %@ out. What you saved stays in your library. To have it deleted, delete your account under Membership.",
+    "text": "Ink & Wit does not work without them, so taking it back signs this {device} out. What you saved stays in your library. To have it deleted, delete your account under Membership.",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:63",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Ink & Wit needs an update. The file waits on this %@ until then.",
+    "text": "Ink & Wit needs an update. The file waits on this {device} until then.",
+    "at": "apps/apple/Shared/ShareModel.swift:145",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Ink & Wit needs an update. The link waits on this %@ until then.",
+    "text": "Ink & Wit needs an update. The link waits on this {device} until then.",
+    "at": "apps/apple/Shared/ShareModel.swift:143",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Ink & Wit needs an update. The rest waits on this %@ until then.",
+    "text": "Ink & Wit needs an update. The rest waits on this {device} until then.",
+    "at": "apps/apple/Shared/ShareModel.swift:140",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Ink & Wit saves them when you open it with a connection.",
+    "text": "Ink & Wit saves them when you open it with a connection.",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:139",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Ink & Wit uses AI to summarise what you save, link it, find it again and answer your questions. For that it sends parts of your library to these companies.",
+    "text": "Ink & Wit uses AI to summarise what you save, link it, find it again and answer your questions. For that it sends parts of your library to these companies.",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:15",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Insights",
+    "text": "Insights",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:37",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Interests",
+    "text": "Interests",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:307",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Invitations",
+    "text": "Invitations",
+    "at": "apps/apple/InkAndWit/More/MorePlaces.swift:15",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Invitations you sent",
+    "text": "Invitations you sent",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:127",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "It could not be read the last time.",
+    "text": "It could not be read the last time.",
+    "at": "apps/apple/Shared/Words.swift:202",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "It is empty, and yours alone. There are three ways to fill it.",
+    "text": "It is empty, and yours alone. There are three ways to fill it.",
+    "at": "apps/apple/InkAndWit/WelcomeView.swift:15",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "It is kept once Low Data Mode is off.",
+    "text": "It is kept once Low Data Mode is off.",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:30",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "It is on this %@, and is saved to your library when you next open Ink & Wit.",
+    "text": "It is on this {device}, and is saved to your library when you next open Ink & Wit.",
+    "at": "apps/apple/Shared/ShareScreen.swift:26",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "It may ask for a sign-in or a check. Open it here, and keep it once you see it.",
+    "text": "It may ask for a sign-in or a check. Open it here, and keep it once you see it.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:418",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Item",
+    "text": "Item",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:261",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Items",
+    "text": "Items",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:314",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Items, highlights, notes and pages",
+    "text": "Items, highlights, notes and pages",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:62",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Items, your highlights and notes, and the pages of the Encyclopedia.",
+    "text": "Items, your highlights and notes, and the pages of the Encyclopedia.",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:228",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Items: %lld. Highlights: %lld. Encyclopedia pages: %lld.",
+    "text": "Items: {items}. Highlights: {highlights}. Encyclopedia pages: {pages}.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:245",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Its description is being written…",
+    "text": "Its description is being written…",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:986",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Its entries leave Feeds. What you saved from it stays in your library.",
+    "text": "Its entries leave Feeds. What you saved from it stays in your library.",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:66",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Its items stay in the library.",
+    "text": "Its items stay in the library.",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:74",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Its settings",
+    "text": "Its settings",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:382",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Joined",
+    "text": "Joined",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:97",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Keep as Reference",
+    "text": "Keep as Reference",
+    "at": "apps/apple/InkAndWit/AppModel.swift:444",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Keep as reference",
+    "text": "Keep as reference",
+    "at": "apps/apple/Shared/Words.swift:29",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Keep it",
+    "text": "Keep it",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:217",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Keep on This %@",
+    "text": "Keep on This {device}",
+    "at": "apps/apple/InkAndWit/Keys.swift:52",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Keep on this %@",
+    "text": "Keep on this {device}",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:12",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Keep this page",
+    "text": "Keep this page",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:204",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Keeping…",
+    "text": "Keeping…",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:204",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Kept",
+    "text": "Kept",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:452",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Kept %lld items as reference.",
+    "text": "Kept {count} items as reference.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:462",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Kept on this %@. It is saved when you are online.",
+    "text": "Kept on this {device}. It is saved when you are online.",
+    "at": "apps/apple/InkAndWit/AddModel.swift:143",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Kept on this phone. It is saved when you open Ink & Wit.",
+    "text": "Kept on this phone. It is saved when you open Ink & Wit.",
+    "at": "apps/apple/InkAndWit/Ways.swift:130",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Kept to read without a connection",
+    "text": "Kept to read without a connection",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:50",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Kept “%@” as reference.",
+    "text": "Kept “{name}” as reference.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:461",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Kept. It is being read now.",
+    "text": "Kept. It is being read now.",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:230",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Key points",
+    "text": "Key points",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:46",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Kind",
+    "text": "Kind",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:266",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Kind of comment",
+    "text": "Kind of comment",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:564",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Kind of page",
+    "text": "Kind of page",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:63",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Larger Text",
+    "text": "Larger Text",
+    "at": "apps/apple/InkAndWit/Keys.swift:40",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Last checked",
+    "text": "Last checked",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:157",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Late fees: none, ever.",
+    "text": "Late fees: none, ever.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:345",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Latest runs",
+    "text": "Latest runs",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:91",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Latest: %@",
+    "text": "Latest: {title}",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:400",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Leave it empty to use the source's own name.",
+    "text": "Leave it empty to use the source's own name.",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:89",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Librarian",
+    "text": "Librarian",
+    "at": "apps/apple/InkAndWit/InkAndWitApp.swift:133",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Librarian, as you asked in Chat",
+    "text": "Librarian, as you asked in Chat",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:287",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Librarian, as you asked in a comment",
+    "text": "Librarian, as you asked in a comment",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:286",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Library",
+    "text": "Library",
+    "at": "apps/apple/InkAndWit/InkAndWitApp.swift:142",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Lines",
+    "text": "Lines",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:17",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Link",
+    "text": "Link",
+    "at": "apps/apple/InkAndWit/Ways.swift:117",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Link dismissed.",
+    "text": "Link dismissed.",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:178",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Link to where you published it",
+    "text": "Link to where you published it",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:304",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Linked from",
+    "text": "Linked from",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:220",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "LinkedIn post",
+    "text": "LinkedIn post",
+    "at": "apps/apple/InkAndWit/More/DraftText.swift:9",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Links",
+    "text": "Links",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:56",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Links to",
+    "text": "Links to",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:220",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "List",
+    "text": "List",
+    "at": "apps/apple/InkAndWit/Keys.swift:215",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "List options",
+    "text": "List options",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:272",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Listen",
+    "text": "Listen",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:511",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Listen on %@",
+    "text": "Listen on {place}",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:489",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Load earlier changes",
+    "text": "Load earlier changes",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:129",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Load more cards",
+    "text": "Load more cards",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:49",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Loading the pages…",
+    "text": "Loading the pages…",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:467",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Loading…",
+    "text": "Loading…",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:243",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Long-form article",
+    "text": "Long-form article",
+    "at": "apps/apple/InkAndWit/More/DraftText.swift:10",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Look for feeds",
+    "text": "Look for feeds",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:320",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Looking…",
+    "text": "Looking…",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:320",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Looks for it in your library",
+    "text": "Looks for it in your library",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:297",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Low Data Mode is on",
+    "text": "Low Data Mode is on",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:21",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Made by",
+    "text": "Made by",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:147",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Made from this page",
+    "text": "Made from this page",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:358",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Make a %@ from this page",
+    "text": "Make a {makes} from this page",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:372",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Makes",
+    "text": "Makes",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:219",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Making it…",
+    "text": "Making it…",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:372",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark %lld entries in %@ as read?",
+    "text": "Mark {count} entries in {name} as read?",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:331",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark %lld entries in all sources as read?",
+    "text": "Mark {count} entries in all sources as read?",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:329",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark 1 entry in %@ as read?",
+    "text": "Mark 1 entry in {name} as read?",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:330",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark 1 entry in all sources as read?",
+    "text": "Mark 1 entry in all sources as read?",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:328",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark All as Read…",
+    "text": "Mark All as Read…",
+    "at": "apps/apple/InkAndWit/Keys.swift:62",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark Newer as Read",
+    "text": "Mark Newer as Read",
+    "at": "apps/apple/InkAndWit/Keys.swift:64",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark Older as Read",
+    "text": "Mark Older as Read",
+    "at": "apps/apple/InkAndWit/Keys.swift:63",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark all as read",
+    "text": "Mark all as read",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:309",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark as Read",
+    "text": "Mark as Read",
+    "at": "apps/apple/InkAndWit/AppModel.swift:442",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark as Unread",
+    "text": "Mark as Unread",
+    "at": "apps/apple/InkAndWit/AppModel.swift:447",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark as doubtful",
+    "text": "Mark as doubtful",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:538",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark as key",
+    "text": "Mark as key",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:537",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark as read",
+    "text": "Mark as read",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:308",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Mark as unread",
+    "text": "Mark as unread",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:308",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Mark newer as read",
+    "text": "Mark newer as read",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:448",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark older as read",
+    "text": "Mark older as read",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:445",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Mark published",
+    "text": "Mark published",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:308",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Marked %lld entries as read.",
+    "text": "Marked {count} entries as read.",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:523",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Marked %lld items as read.",
+    "text": "Marked {count} items as read.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:458",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Marked %lld items as unread.",
+    "text": "Marked {count} items as unread.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:464",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Marked an entry as read.",
+    "text": "Marked an entry as read.",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:522",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Marked as read",
+    "text": "Marked as read",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:729",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Marked not published.",
+    "text": "Marked not published.",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:333",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Marked published. The Publicist will not pitch this topic again.",
+    "text": "Marked published. The Publicist will not pitch this topic again.",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:335",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Marked “%@” as read.",
+    "text": "Marked “{name}” as read.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:457",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Marked “%@” as unread.",
+    "text": "Marked “{name}” as unread.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:463",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Marked “not for publication” or “do not process”: remove it.",
+    "text": "Marked “not for publication” or “do not process”: remove it.",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:285",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Member since",
+    "text": "Member since",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:307",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Member since %@, number %@.",
+    "text": "Member since {year}, number {number}.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:241",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Membership",
+    "text": "Membership",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:117",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Membership card",
+    "text": "Membership card",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:278",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Membership card of %@.",
+    "text": "Membership card of {name}.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:239",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Membership card of Ink & Wit, with room for your name.",
+    "text": "Membership card of Ink & Wit, with room for your name.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:235",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Message the Librarian",
+    "text": "Message the Librarian",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:172",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Moment",
+    "text": "Moment",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:955",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Moment at %@",
+    "text": "Moment at {clock}",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:955",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "More",
+    "text": "More",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:278",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Most pitches a week: %lld",
+    "text": "Most pitches a week: {pitches}",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:329",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Most readers can export what you follow as an OPML file.",
+    "text": "Most readers can export what you follow as an OPML file.",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:109",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Move",
+    "text": "Move",
+    "at": "apps/apple/InkAndWit/AppModel.swift:422",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Move to %@",
+    "text": "Move to {place}",
+    "at": "apps/apple/Shared/ShareScreen.swift:74",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Move to Reading",
+    "text": "Move to Reading",
+    "at": "apps/apple/InkAndWit/AppModel.swift:447",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Moved %lld items to Reading.",
+    "text": "Moved {count} items to Reading.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:466",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Moved to %@.",
+    "text": "Moved to {shelves}.",
+    "at": "apps/apple/Shared/ShareModel.swift:211",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Moved to Deleted",
+    "text": "Moved to Deleted",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:730",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Moved to another place in this text.",
+    "text": "Moved to another place in this text.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:420",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Moved “%@” to Reading.",
+    "text": "Moved “{name}” to Reading.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:465",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Name",
+    "text": "Name",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:60",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Name one above to put this in it.",
+    "text": "Name one above to put this in it.",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:314",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Never suggest",
+    "text": "Never suggest",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:310",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "New",
+    "text": "New",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:191",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "New Collection",
+    "text": "New Collection",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:139",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "New Collection “%@”",
+    "text": "New Collection “{typed}”",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:300",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "New accounts are closed at the moment.",
+    "text": "New accounts are closed at the moment.",
+    "at": "apps/apple/InkAndWit/SignInView.swift:87",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "New draft",
+    "text": "New draft",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:150",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "New folder",
+    "text": "New folder",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:130",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "New folder…",
+    "text": "New folder…",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:98",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "New ones appear here after the next check.",
+    "text": "New ones appear here after the next check.",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:418",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Newest First",
+    "text": "Newest First",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:205",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Newest first",
+    "text": "Newest first",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:262",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Next",
+    "text": "Next",
+    "at": "apps/apple/InkAndWit/Keys.swift:28",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Next Heading",
+    "text": "Next Heading",
+    "at": "apps/apple/InkAndWit/Keys.swift:38",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Next Text",
+    "text": "Next Text",
+    "at": "apps/apple/InkAndWit/Keys.swift:289",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Next article",
+    "text": "Next article",
+    "at": "apps/apple/InkAndWit/Steps.swift:175",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No Collections yet",
+    "text": "No Collections yet",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:126",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "No cards have left the board yet.",
+    "text": "No cards have left the board yet.",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:89",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No cards on the board.",
+    "text": "No cards on the board.",
+    "at": "apps/apple/Glance/GlanceViews.swift:148",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "No changes like that",
+    "text": "No changes like that",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:208",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No connection",
+    "text": "No connection",
+    "at": "apps/apple/InkAndWit/Parts.swift:12",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No connection.",
+    "text": "No connection.",
+    "at": "apps/apple/Shared/ShareScreen.swift:109",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "No drafts yet. Start one from a pitch, or with New draft.",
+    "text": "No drafts yet. Start one from a pitch, or with New draft.",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:115",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No earlier cards",
+    "text": "No earlier cards",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:86",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No entries yet",
+    "text": "No entries yet",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:408",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No feed could be made of this page",
+    "text": "No feed could be made of this page",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:379",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No item is in all of these.",
+    "text": "No item is in all of these.",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:244",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No longer in the library",
+    "text": "No longer in the library",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:114",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No longer in the page.",
+    "text": "No longer in the page.",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:638",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No longer shared with the admin.",
+    "text": "No longer shared with the admin.",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:95",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No page has this in its name. Search looks through what the pages say.",
+    "text": "No page has this in its name. Search looks through what the pages say.",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:171",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No pitches right now. The Publicist pitches from what you have been reading and highlighting; nothing is ever posted for you.",
+    "text": "No pitches right now. The Publicist pitches from what you have been reading and highlighting; nothing is ever posted for you.",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:97",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No runs yet.",
+    "text": "No runs yet.",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:87",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No subscriptions yet",
+    "text": "No subscriptions yet",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:392",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "No.",
+    "text": "No.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:309",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "None",
+    "text": "None",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:74",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not about this card",
+    "text": "Not about this card",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:161",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not added",
+    "text": "Not added",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:242",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not done",
+    "text": "Not done",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:551",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not for publication",
+    "text": "Not for publication",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:230",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not interested",
+    "text": "Not interested",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:228",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not loaded",
+    "text": "Not loaded",
+    "at": "apps/apple/InkAndWit/Parts.swift:12",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not now",
+    "text": "Not now",
+    "at": "apps/apple/InkAndWit/UpdateScreen.swift:46",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not published",
+    "text": "Not published",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:302",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not read",
+    "text": "Not read",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:412",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not saved: %@",
+    "text": "Not saved: {message}",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:223",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not subscribed any more",
+    "text": "Not subscribed any more",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:51",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not useful",
+    "text": "Not useful",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:454",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Not yet",
+    "text": "Not yet",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:158",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Noted",
+    "text": "Noted",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:453",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Notes",
+    "text": "Notes",
+    "at": "apps/apple/InkAndWit/SearchModel.swift:84",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Notes on margins",
+    "text": "Notes on margins",
+    "at": "apps/apple/Glance/GlanceViews.swift:239",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Notes to the Librarian",
+    "text": "Notes to the Librarian",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:313",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Notes to the Publicist",
+    "text": "Notes to the Publicist",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:336",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing archived",
+    "text": "Nothing archived",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:38",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing changed yet",
+    "text": "Nothing changed yet",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:212",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing deleted",
+    "text": "Nothing deleted",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:112",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing else in your library is shared, and you can stop sharing at any time.",
+    "text": "Nothing else in your library is shared, and you can stop sharing at any time.",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:24",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing found",
+    "text": "Nothing found",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:240",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing in it yet",
+    "text": "Nothing in it yet",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:225",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing kept as reference",
+    "text": "Nothing kept as reference",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:39",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing kept yet.",
+    "text": "Nothing kept yet.",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:481",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing now. Its models can take the place of one of the others, and then get the same.",
+    "text": "Nothing now. Its models can take the place of one of the others, and then get the same.",
+    "at": "apps/apple/Shared/Permission.swift:51",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Nothing of this kind",
+    "text": "Nothing of this kind",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:475",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing on the board",
+    "text": "Nothing on the board",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:86",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing read yet",
+    "text": "Nothing read yet",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:37",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing saved yet",
+    "text": "Nothing saved yet",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:40",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing to read",
+    "text": "Nothing to read",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:36",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing to subscribe to was found there",
+    "text": "Nothing to subscribe to was found there",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:380",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing waits to be read.",
+    "text": "Nothing waits to be read.",
+    "at": "apps/apple/Glance/GlanceViews.swift:216",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Nothing written yet",
+    "text": "Nothing written yet",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:201",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Nothing yet",
+    "text": "Nothing yet",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1021",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Notifications",
+    "text": "Notifications",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:15",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Notifications to the app are not set up yet.",
+    "text": "Notifications to the app are not set up yet.",
+    "at": "apps/apple/InkAndWit/Notifications.swift:363",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Notify me on this %@",
+    "text": "Notify me on this {device}",
+    "at": "apps/apple/InkAndWit/Notifications.swift:311",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "OK",
+    "text": "OK",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:73",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Oldest First",
+    "text": "Oldest First",
+    "at": "apps/apple/InkAndWit/Keys.swift:60",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Oldest first",
+    "text": "Oldest first",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:100",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "On 30 seconds",
+    "text": "On 30 seconds",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:160",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "On a day",
+    "text": "On a day",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:667",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "On a paragraph",
+    "text": "On a paragraph",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:200",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "On the whole page. Select a passage in the text to comment on it.",
+    "text": "On the whole page. Select a passage in the text to comment on it.",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:575",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "On this %@",
+    "text": "On this {device}",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:85",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Only %@",
+    "text": "Only {name}",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:451",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Only PDF and EPUB files can be saved.",
+    "text": "Only PDF and EPUB files can be saved.",
+    "at": "apps/apple/Shared/API.swift:80",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Only notes",
+    "text": "Only notes",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:124",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open",
+    "text": "Open",
+    "at": "apps/apple/InkAndWit/ReaderPage.swift:799",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open Ink & Wit and allow it to use AI first, then try again.",
+    "text": "Open Ink & Wit and allow it to use AI first, then try again.",
+    "at": "apps/apple/Shared/ShareModel.swift:80",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Open Ink & Wit and sign in first, then try again.",
+    "text": "Open Ink & Wit and sign in first, then try again.",
+    "at": "apps/apple/Shared/ShareModel.swift:75",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Open Up next",
+    "text": "Open Up next",
+    "at": "apps/apple/InkAndWit/Ways.swift:70",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open Up next in ${applicationName}",
+    "text": "Open Up next in {applicationName}",
+    "at": "apps/apple/InkAndWit/Ways.swift:151",
+    "in": ["InkAndWit/AppShortcuts"]
+  },
+  {
+    "key": "Open entries as",
+    "text": "Open entries as",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:105",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open in Safari",
+    "text": "Open in Safari",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:182",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open in the library",
+    "text": "Open in the library",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:316",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open its page",
+    "text": "Open its page",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:364",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open on the Web",
+    "text": "Open on the Web",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:143",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open on the web",
+    "text": "Open on the web",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:167",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open the Bulletin",
+    "text": "Open the Bulletin",
+    "at": "apps/apple/InkAndWit/Ways.swift:81",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open the Bulletin in ${applicationName}",
+    "text": "Open the Bulletin in {applicationName}",
+    "at": "apps/apple/InkAndWit/Ways.swift:155",
+    "in": ["InkAndWit/AppShortcuts"]
+  },
+  {
+    "key": "Open the Original",
+    "text": "Open the Original",
+    "at": "apps/apple/InkAndWit/Keys.swift:49",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open the PDF",
+    "text": "Open the PDF",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:490",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open the app to see your library here.",
+    "text": "Open the app to see your library here.",
+    "at": "apps/apple/Glance/GlanceViews.swift:215",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Open the item",
+    "text": "Open the item",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:167",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open the merged page",
+    "text": "Open the merged page",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:203",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open the original",
+    "text": "Open the original",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:239",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open the page",
+    "text": "Open the page",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:424",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open the site",
+    "text": "Open the site",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:163",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open the web app",
+    "text": "Open the web app",
+    "at": "apps/apple/InkAndWit/Sheets.swift:40",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Open until %@",
+    "text": "Open until {day}",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:99",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Opens Ink & Wit and saves the link you copied.",
+    "text": "Opens Ink & Wit and saves the link you copied.",
+    "at": "apps/apple/InkAndWitWidgets/Widgets.swift:78",
+    "in": ["InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Opens Reading, with what to read next on top.",
+    "text": "Opens Reading, with what to read next on top.",
+    "at": "apps/apple/InkAndWit/Ways.swift:71",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Opens its page",
+    "text": "Opens its page",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:114",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Opens the Librarian's board of cards.",
+    "text": "Opens the Librarian's board of cards.",
+    "at": "apps/apple/InkAndWit/Ways.swift:82",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Opens the app and saves the link you copied.",
+    "text": "Opens the app and saves the link you copied.",
+    "at": "apps/apple/Glance/SaveCopiedIntent.swift:9",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Opens the app where a link or a file is added.",
+    "text": "Opens the app where a link or a file is added.",
+    "at": "apps/apple/InkAndWit/Ways.swift:49",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Opens the app's search.",
+    "text": "Opens the app's search.",
+    "at": "apps/apple/InkAndWit/Ways.swift:60",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Optional",
+    "text": "Optional",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:29",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Order",
+    "text": "Order",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:261",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Overdue since %@",
+    "text": "Overdue since {memoryDay}",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:606",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "PDFs",
+    "text": "PDFs",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:46",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Page",
+    "text": "Page",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:306",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Page %lld of %lld",
+    "text": "Page {pageAtTop} of {pageCount}",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:348",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Pages",
+    "text": "Pages",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:316",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Pages tidied",
+    "text": "Pages tidied",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:35",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Pages written",
+    "text": "Pages written",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:35",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Part of",
+    "text": "Part of",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:218",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Part of a page",
+    "text": "Part of a page",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:953",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Parts",
+    "text": "Parts",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:218",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Paste a link",
+    "text": "Paste a link",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:17",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Paste a link, or choose a PDF or an EPUB.",
+    "text": "Paste a link, or choose a PDF or an EPUB.",
+    "at": "apps/apple/InkAndWit/WelcomeView.swift:23",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Pause",
+    "text": "Pause",
+    "at": "apps/apple/InkAndWit/Media/Listening.swift:57",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Picture",
+    "text": "Picture",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:952",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Pictures",
+    "text": "Pictures",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:47",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Pitch check",
+    "text": "Pitch check",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:41",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Pitches",
+    "text": "Pitches",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:95",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Pitches follow how much you read and highlight: none in a quiet week, up to this number in a busy one.",
+    "text": "Pitches follow how much you read and highlight: none in a quiet week, up to this number in a busy one.",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:332",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Play",
+    "text": "Play",
+    "at": "apps/apple/InkAndWit/Media/Listening.swift:57",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Play from %@",
+    "text": "Play from {formatTime}",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1016",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Play the video",
+    "text": "Play the video",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:56",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Post %lld is longer than %lld characters.",
+    "text": "Post {value} is longer than {postLimit} characters.",
+    "at": "apps/apple/InkAndWit/More/DraftText.swift:111",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Post by @%@",
+    "text": "Post by @{account}",
+    "at": "apps/apple/Shared/Words.swift:152",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Previous",
+    "text": "Previous",
+    "at": "apps/apple/InkAndWit/Keys.swift:29",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Previous Text",
+    "text": "Previous Text",
+    "at": "apps/apple/InkAndWit/Keys.swift:290",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Previous article",
+    "text": "Previous article",
+    "at": "apps/apple/InkAndWit/Steps.swift:177",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Privacy policy",
+    "text": "Privacy policy",
+    "at": "apps/apple/Shared/Permission.swift:63",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Publicist",
+    "text": "Publicist",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:293",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Published",
+    "text": "Published",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:262",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Published %@",
+    "text": "Published {at}",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:298",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Question",
+    "text": "Question",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:536",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Read",
+    "text": "Read",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:561",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Read ahead",
+    "text": "Read ahead",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:16",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Read what is on this %@",
+    "text": "Read what is on this {device}",
+    "at": "apps/apple/InkAndWit/UpdateScreen.swift:46",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Read widely.\nThink for yourself.",
+    "text": "Read widely.\nThink for yourself.",
+    "at": "apps/apple/InkAndWit/SignInView.swift:47",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Reading",
+    "text": "Reading",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:161",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Reading the full page…",
+    "text": "Reading the full page…",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:129",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Recall cards",
+    "text": "Recall cards",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:298",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Recent changes",
+    "text": "Recent changes",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:124",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Recent searches",
+    "text": "Recent searches",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:170",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Recordings take 2 GB of this %@ at most. Remove one to keep another.",
+    "text": "Recordings take 2 GB of this {device} at most. Remove one to keep another.",
+    "at": "apps/apple/InkAndWit/Media/Recordings.swift:174",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Recordings you kept",
+    "text": "Recordings you kept",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:137",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Reference",
+    "text": "Reference",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:162",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "References followed",
+    "text": "References followed",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:39",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Refresh",
+    "text": "Refresh",
+    "at": "apps/apple/InkAndWit/Keys.swift:54",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Related",
+    "text": "Related",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:367",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Reload",
+    "text": "Reload",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:180",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remembered",
+    "text": "Remembered",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:455",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove",
+    "text": "Remove",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:244",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove Collection",
+    "text": "Remove Collection",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:43",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove all recordings",
+    "text": "Remove all recordings",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:125",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove capture",
+    "text": "Remove capture",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1038",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove from This %@",
+    "text": "Remove from This {device}",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:47",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove from this %@",
+    "text": "Remove from this {device}",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:19",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove highlight",
+    "text": "Remove highlight",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1038",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove highlight and note",
+    "text": "Remove highlight and note",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1096",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove its mark from the text.",
+    "text": "Remove its mark from the text.",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:284",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove kept files",
+    "text": "Remove kept files",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:53",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove note",
+    "text": "Remove note",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:765",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove the recordings you kept?",
+    "text": "Remove the recordings you kept?",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:127",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove what is kept on this %@?",
+    "text": "Remove what is kept on this {device}?",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:57",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Remove “%@”?",
+    "text": "Remove “{name}”?",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:68",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Removed.",
+    "text": "Removed.",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:89",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Rename",
+    "text": "Rename",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:61",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Rename Collection",
+    "text": "Rename Collection",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:57",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Rename…",
+    "text": "Rename…",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:38",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Replaced",
+    "text": "Replaced",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:599",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Reply",
+    "text": "Reply",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:654",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Report a Problem…",
+    "text": "Report a Problem…",
+    "at": "apps/apple/InkAndWit/Keys.swift:53",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Report a problem",
+    "text": "Report a problem",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:44",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Report a problem…",
+    "text": "Report a problem…",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:440",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Repos, tools and pages you use rather than read go here.",
+    "text": "Repos, tools and pages you use rather than read go here.",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:29",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Repositories",
+    "text": "Repositories",
+    "at": "apps/apple/InkAndWit/SearchModel.swift:16",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Repository",
+    "text": "Repository",
+    "at": "apps/apple/Shared/Words.swift:12",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Restore",
+    "text": "Restore",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:81",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Restore %@",
+    "text": "Restore {name}",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:86",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Restored “%@” to %@.",
+    "text": "Restored “{name}” to {place}.",
+    "at": "apps/apple/InkAndWit/More/Deleted.swift:160",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Rests on unread sources",
+    "text": "Rests on unread sources",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:166",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Revision %lld",
+    "text": "Revision {revision}",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:482",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Revisions",
+    "text": "Revisions",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:383",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Runs",
+    "text": "Runs",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:112",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "SIGNATURE OF MEMBER",
+    "text": "SIGNATURE OF MEMBER",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:408",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Save",
+    "text": "Save",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:86",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Save %lld links",
+    "text": "Save {count} links",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:85",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Save a link",
+    "text": "Save a link",
+    "at": "apps/apple/InkAndWit/Ways.swift:113",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Save as a page",
+    "text": "Save as a page",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:337",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Save the copied link",
+    "text": "Save the copied link",
+    "at": "apps/apple/InkAndWitWidgets/Widgets.swift:74",
+    "in": ["InkAndWitWidgets/Localizable", "InkAndWit/Localizable"]
+  },
+  {
+    "key": "Save to Your Library",
+    "text": "Save to Your Library",
+    "at": "apps/apple/InkAndWit/Keys.swift:34",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Save to your library",
+    "text": "Save to your library",
+    "at": "apps/apple/InkAndWit/ReaderPage.swift:803",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Saved",
+    "text": "Saved",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:263",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Saved %lld files you shared offline.",
+    "text": "Saved {files} files you shared offline.",
+    "at": "apps/apple/Shared/Waiting.swift:36",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved %lld items to Reference.",
+    "text": "Saved {n} items to Reference.",
+    "at": "apps/apple/Shared/FoundLinks.swift:38",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved %lld items, %lld of them to Reference.",
+    "text": "Saved {n} items, {reference} of them to Reference.",
+    "at": "apps/apple/Shared/FoundLinks.swift:39",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved %lld items.",
+    "text": "Saved {n} items.",
+    "at": "apps/apple/Shared/FoundLinks.swift:36",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved %lld links and %lld files you shared offline.",
+    "text": "Saved {links} links and {files} files you shared offline.",
+    "at": "apps/apple/Shared/Waiting.swift:40",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved %lld links and a file you shared offline.",
+    "text": "Saved {links} links and a file you shared offline.",
+    "at": "apps/apple/Shared/Waiting.swift:39",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved %lld links you shared offline.",
+    "text": "Saved {links} links you shared offline.",
+    "at": "apps/apple/Shared/Waiting.swift:34",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved a file you shared offline.",
+    "text": "Saved a file you shared offline.",
+    "at": "apps/apple/Shared/Waiting.swift:35",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved a link and %lld files you shared offline.",
+    "text": "Saved a link and {files} files you shared offline.",
+    "at": "apps/apple/Shared/Waiting.swift:38",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved a link and a file you shared offline.",
+    "text": "Saved a link and a file you shared offline.",
+    "at": "apps/apple/Shared/Waiting.swift:37",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved a link you shared offline.",
+    "text": "Saved a link you shared offline.",
+    "at": "apps/apple/Shared/Waiting.swift:33",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved to %@.",
+    "text": "Saved to {place}.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:247",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved to Reading.",
+    "text": "Saved to Reading.",
+    "at": "apps/apple/Shared/ShareModel.swift:266",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saved “%@” to your library.",
+    "text": "Saved “{name}” to your library.",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:535",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Saved.",
+    "text": "Saved.",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:275",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Saves a page, a video or a post to your library.",
+    "text": "Saves a page, a video or a post to your library.",
+    "at": "apps/apple/InkAndWit/Ways.swift:114",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Saving %lld of %lld…",
+    "text": "Saving {at} of {count}…",
+    "at": "apps/apple/InkAndWit/AddModel.swift:193",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Saving %lld things…",
+    "text": "Saving {count} things…",
+    "at": "apps/apple/Shared/ShareScreen.swift:107",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Saving…",
+    "text": "Saving…",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:50",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Search",
+    "text": "Search",
+    "at": "apps/apple/InkAndWit/Keys.swift:225",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Search ${applicationName}",
+    "text": "Search {applicationName}",
+    "at": "apps/apple/InkAndWit/Ways.swift:143",
+    "in": ["InkAndWit/AppShortcuts"]
+  },
+  {
+    "key": "Search for “%@”",
+    "text": "Search for “{words}”",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:174",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Search highlights",
+    "text": "Search highlights",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:253",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Search in ${applicationName}",
+    "text": "Search in {applicationName}",
+    "at": "apps/apple/InkAndWit/Ways.swift:143",
+    "in": ["InkAndWit/AppShortcuts"]
+  },
+  {
+    "key": "Search items",
+    "text": "Search items",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:252",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Search notes",
+    "text": "Search notes",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:254",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Search pages",
+    "text": "Search pages",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:256",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Search the library",
+    "text": "Search the library",
+    "at": "apps/apple/InkAndWit/Ways.swift:59",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Search your library",
+    "text": "Search your library",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:226",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Searches for the Topic",
+    "text": "Searches for the Topic",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:114",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Searching…",
+    "text": "Searching…",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:231",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Second View",
+    "text": "Second View",
+    "at": "apps/apple/InkAndWit/Keys.swift:56",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Select",
+    "text": "Select",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:259",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Select Several",
+    "text": "Select Several",
+    "at": "apps/apple/InkAndWit/Keys.swift:59",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Select all",
+    "text": "Select all",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:314",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Select items",
+    "text": "Select items",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:234",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Select none",
+    "text": "Select none",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:314",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Select words in the text to highlight them.",
+    "text": "Select words in the text to highlight them.",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:199",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Send",
+    "text": "Send",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:178",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Send a test",
+    "text": "Send a test",
+    "at": "apps/apple/InkAndWit/Notifications.swift:314",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Send invitation",
+    "text": "Send invitation",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:155",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Send the reply",
+    "text": "Send the reply",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:663",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Send to the Librarian",
+    "text": "Send to the Librarian",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:583",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sending",
+    "text": "Sending",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:248",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sending an invitation needs a connection. Try again when you are online.",
+    "text": "Sending an invitation needs a connection. Try again when you are online.",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:52",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sending “%@” (%lld of %lld)…",
+    "text": "Sending “{name}” ({at} of {count})…",
+    "at": "apps/apple/InkAndWit/AddModel.swift:223",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sending “%@”…",
+    "text": "Sending “{name}”…",
+    "at": "apps/apple/InkAndWit/AddModel.swift:224",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sending…",
+    "text": "Sending…",
+    "at": "apps/apple/InkAndWit/Notifications.swift:314",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sent. It shows once the app is not in front.",
+    "text": "Sent. It shows once the app is not in front.",
+    "at": "apps/apple/InkAndWit/Notifications.swift:381",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sentences to check",
+    "text": "Sentences to check",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:116",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Separate posts with a line holding only ---.",
+    "text": "Separate posts with a line holding only ---.",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:246",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Settings",
+    "text": "Settings",
+    "at": "apps/apple/InkAndWit/Sheets.swift:34",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Settings of %@",
+    "text": "Settings of {name}",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:148",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Share from another app",
+    "text": "Share from another app",
+    "at": "apps/apple/InkAndWit/WelcomeView.swift:19",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Share with the admin",
+    "text": "Share with the admin",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:61",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Shared until %@",
+    "text": "Shared until {until}",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:110",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Shared with the admin for 30 days.",
+    "text": "Shared with the admin for 30 days.",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:81",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Share…",
+    "text": "Share…",
+    "at": "apps/apple/InkAndWit/Keys.swift:51",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Shelf",
+    "text": "Shelf",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:243",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show",
+    "text": "Show",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:515",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show Comments",
+    "text": "Show Comments",
+    "at": "apps/apple/InkAndWit/Keys.swift:48",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show Details",
+    "text": "Show Details",
+    "at": "apps/apple/InkAndWit/Keys.swift:37",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show What the Feed Sent",
+    "text": "Show What the Feed Sent",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:261",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show all entries",
+    "text": "Show all entries",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:384",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show less",
+    "text": "Show less",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:423",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show my ${applicationName} Bulletin",
+    "text": "Show my {applicationName} Bulletin",
+    "at": "apps/apple/InkAndWit/Ways.swift:155",
+    "in": ["InkAndWit/AppShortcuts"]
+  },
+  {
+    "key": "Show the Full Page",
+    "text": "Show the Full Page",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:261",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show the Other Version",
+    "text": "Show the Other Version",
+    "at": "apps/apple/InkAndWit/Keys.swift:43",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show the Pages",
+    "text": "Show the Pages",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:587",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show the Text Alone",
+    "text": "Show the Text Alone",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:587",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show the answer",
+    "text": "Show the answer",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:304",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Show the whole passage",
+    "text": "Show the whole passage",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:423",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sign in",
+    "text": "Sign in",
+    "at": "apps/apple/InkAndWit/SignInView.swift:73",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sign in or pass the check if the page asks for it. When you see the text, keep it.",
+    "text": "Sign in or pass the check if the page asks for it. When you see the text, keep it.",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:198",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sign in to open that link.",
+    "text": "Sign in to open that link.",
+    "at": "apps/apple/InkAndWit/SignInView.swift:65",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sign out",
+    "text": "Sign out",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:102",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sign out and delete",
+    "text": "Sign out and delete",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:131",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sign out on this %@?",
+    "text": "Sign out on this {device}?",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:146",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Signing in did not finish. Try again.",
+    "text": "Signing in did not finish. Try again.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:492",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Signing in…",
+    "text": "Signing in…",
+    "at": "apps/apple/InkAndWit/SignInView.swift:73",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Smaller Text",
+    "text": "Smaller Text",
+    "at": "apps/apple/InkAndWit/Keys.swift:41",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Something you did offline is not saved yet.",
+    "text": "Something you did offline is not saved yet.",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:147",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Source %lld",
+    "text": "Source {n}",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:333",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sources",
+    "text": "Sources",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:376",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sources: %@",
+    "text": "Sources: {name}",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:291",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Sources…",
+    "text": "Sources…",
+    "at": "apps/apple/InkAndWit/Keys.swift:61",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Speed, %@",
+    "text": "Speed, {speed}",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:227",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Start the draft",
+    "text": "Start the draft",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:312",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stay signed in",
+    "text": "Stay signed in",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:134",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Still being read…",
+    "text": "Still being read…",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:465",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stop Capturing",
+    "text": "Stop Capturing",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:581",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stop Listening",
+    "text": "Stop Listening",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:597",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stop Selecting",
+    "text": "Stop Selecting",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:201",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stop Sharing with the Admin",
+    "text": "Stop Sharing with the Admin",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:611",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stop listening",
+    "text": "Stop listening",
+    "at": "apps/apple/InkAndWit/Media/Listening.swift:59",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stop selecting",
+    "text": "Stop selecting",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:320",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stop sharing",
+    "text": "Stop sharing",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:117",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stop sharing with the admin",
+    "text": "Stop sharing with the admin",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:442",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stop the Download",
+    "text": "Stop the Download",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:46",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Stop the download",
+    "text": "Stop the download",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:14",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Subscribe",
+    "text": "Subscribe",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:163",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Subscribe anyway",
+    "text": "Subscribe anyway",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:368",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Subscribe in Feeds, and keep what you like of each new piece.",
+    "text": "Subscribe in Feeds, and keep what you like of each new piece.",
+    "at": "apps/apple/InkAndWit/WelcomeView.swift:26",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Subscribe to %@",
+    "text": "Subscribe to {size}",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:412",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Subscribe to a site or a feed",
+    "text": "Subscribe to a site or a feed",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:84",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Subscribe to feeds and sites, and read what they publish here. Entries leave after 30 days unless you save them.",
+    "text": "Subscribe to feeds and sites, and read what they publish here. Entries leave after 30 days unless you save them.",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:395",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Subscribed",
+    "text": "Subscribed",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:450",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Subscribed to %@.",
+    "text": "Subscribed to {subscribed}.",
+    "at": "apps/apple/InkAndWit/AddModel.swift:139",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Subscribing…",
+    "text": "Subscribing…",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:368",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Suggestion",
+    "text": "Suggestion",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:535",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Summary",
+    "text": "Summary",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:43",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Support",
+    "text": "Support",
+    "at": "apps/apple/Shared/Permission.swift:65",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Supported by",
+    "text": "Supported by",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:211",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Supported by its sources",
+    "text": "Supported by its sources",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:114",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Supports",
+    "text": "Supports",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:211",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Swipe an entry to the left to save it. It becomes an item in your library.",
+    "text": "Swipe an entry to the left to save it. It becomes an item in your library.",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:403",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Tags",
+    "text": "Tags",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:105",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Tags: %@",
+    "text": "Tags: {names}",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:119",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Take Out",
+    "text": "Take Out",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:270",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Take back and sign out",
+    "text": "Take back and sign out",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:60",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Take out",
+    "text": "Take out",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:207",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Taken out of the Collection.",
+    "text": "Taken out of the Collection.",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:270",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Task",
+    "text": "Task",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:578",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Tell the Librarian",
+    "text": "Tell the Librarian",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:503",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Terms of use",
+    "text": "Terms of use",
+    "at": "apps/apple/Shared/Permission.swift:64",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Text",
+    "text": "Text",
+    "at": "apps/apple/InkAndWit/Keys.swift:204",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Text size",
+    "text": "Text size",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:81",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Text size and typeface",
+    "text": "Text size and typeface",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:76",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Texts in the Library",
+    "text": "Texts in the Library",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:43",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "That change is no longer in the log.",
+    "text": "That change is no longer in the log.",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:187",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "That did not work",
+    "text": "That did not work",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:69",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "That is not a web address.",
+    "text": "That is not a web address.",
+    "at": "apps/apple/InkAndWit/AddModel.swift:184",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "That page is not drawn yet. Try again in a moment.",
+    "text": "That page is not drawn yet. Try again in a moment.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:646",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "That video is no longer in the text.",
+    "text": "That video is no longer in the text.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:862",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Bulletin",
+    "text": "The Bulletin",
+    "at": "apps/apple/InkAndWit/Ways.swift:156",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Collection “%@” was removed elsewhere, so it could not be renamed to “%@”.",
+    "text": "The Collection “{from}” was removed elsewhere, so it could not be renamed to “{name}”.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:205",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Collection “%@” was removed elsewhere.",
+    "text": "The Collection “{name}” was removed elsewhere.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:213",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Collection “%@” was removed elsewhere. What you put in it is still in the library.",
+    "text": "The Collection “{name}” was removed elsewhere. What you put in it is still in the library.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:210",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian",
+    "text": "The Librarian",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:12",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian answered your comment.",
+    "text": "The Librarian answered your comment.",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:71",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian answered.",
+    "text": "The Librarian answered.",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:41",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian could not answer.",
+    "text": "The Librarian could not answer.",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:40",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian could not finish this answer.",
+    "text": "The Librarian could not finish this answer.",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:288",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian has not written this page yet.",
+    "text": "The Librarian has not written this page yet.",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:256",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian posts a card for what it found and did. Untouched cards fade after 7 days.",
+    "text": "The Librarian posts a card for what it found and did. Untouched cards fade after 7 days.",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:92",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian reads these on every run, and follows a change from its next one.",
+    "text": "The Librarian reads these on every run, and follows a change from its next one.",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:303",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian writes here what your library knows, every sentence with its source. It grows as you save, highlight and finish what you read.",
+    "text": "The Librarian writes here what your library knows, every sentence with its source. It grows as you save, highlight and finish what you read.",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:205",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian's places",
+    "text": "The Librarian's places",
+    "at": "apps/apple/InkAndWit/Librarian/LibrarianScreen.swift:21",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Librarian’s newest card.",
+    "text": "The Librarian’s newest card.",
+    "at": "apps/apple/InkAndWitWidgets/Widgets.swift:55",
+    "in": ["InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "The Librarian’s runs",
+    "text": "The Librarian’s runs",
+    "at": "apps/apple/InkAndWit/More/MorePlaces.swift:16",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Publicist",
+    "text": "The Publicist",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:14",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The Publicist never uses it in a pitch or a draft.",
+    "text": "The Publicist never uses it in a pitch or a draft.",
+    "at": "apps/apple/InkAndWit/Kept/Edit.swift:238",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The address of a YouTube video you save, for its transcript. Its models can also sort what you save.",
+    "text": "The address of a YouTube video you save, for its transcript. Its models can also sort what you save.",
+    "at": "apps/apple/Shared/Permission.swift:38",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "The admin first opened it %@.",
+    "text": "The admin first opened it {when}.",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:112",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The admin has not opened it yet.",
+    "text": "The admin has not opened it yet.",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:113",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The browser’s agent (WebMCP)",
+    "text": "The browser’s agent (WebMCP)",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:282",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The button above shows everything again.",
+    "text": "The button above shows everything again.",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:209",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The capture and its note are deleted.",
+    "text": "The capture and its note are deleted.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1092",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The feed is no longer there.",
+    "text": "The feed is no longer there.",
+    "at": "apps/apple/Shared/Words.swift:136",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "The full page",
+    "text": "The full page",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:292",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The full page could not be read. %@",
+    "text": "The full page could not be read. {words}",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:133",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The item",
+    "text": "The item",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:365",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The last 30 days",
+    "text": "The last 30 days",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:111",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The library on this %@ was damaged and is read again. Something you did without a connection may be lost.",
+    "text": "The library on this {device} was damaged and is read again. Something you did without a connection may be lost.",
+    "at": "apps/apple/InkAndWit/Kept/Library.swift:279",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The newest %lld texts in Reading and the newest %lld unread entries of Feeds are read before you open them, so they are there without a connection. In Low Data Mode nothing is read ahead.",
+    "text": "The newest {textsAhead} texts in Reading and the newest {textsAhead2} unread entries of Feeds are read before you open them, so they are there without a connection. In Low Data Mode nothing is read ahead.",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:18",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The page is no longer there.",
+    "text": "The page is no longer there.",
+    "at": "apps/apple/Shared/Words.swift:135",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "The pages",
+    "text": "The pages",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:516",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The pages could not be loaded, so this is the text. %@",
+    "text": "The pages could not be loaded, so this is the text. {words}",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:79",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The pages of this PDF cannot be drawn. This is its text.",
+    "text": "The pages of this PDF cannot be drawn. This is its text.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:76",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The picture could not be loaded",
+    "text": "The picture could not be loaded",
+    "at": "apps/apple/InkAndWit/PictureScreen.swift:39",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The quiet life of city trees",
+    "text": "The quiet life of city trees",
+    "at": "apps/apple/Glance/GlanceViews.swift:238",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "The rest of this answer comes when you are online.",
+    "text": "The rest of this answer comes when you are online.",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:297",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The site did not give the feed.",
+    "text": "The site did not give the feed.",
+    "at": "apps/apple/Shared/Words.swift:141",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "The site did not give the page.",
+    "text": "The site did not give the page.",
+    "at": "apps/apple/Shared/Words.swift:140",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "The site did not let the library read it.",
+    "text": "The site did not let the library read it.",
+    "at": "apps/apple/Shared/Words.swift:132",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "The site had a fault of its own.",
+    "text": "The site had a fault of its own.",
+    "at": "apps/apple/Shared/Words.swift:137",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "The test did not get through.",
+    "text": "The test did not get through.",
+    "at": "apps/apple/InkAndWit/Notifications.swift:382",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The text alone",
+    "text": "The text alone",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:517",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "The words the Librarian searches the web with.",
+    "text": "The words the Librarian searches the web with.",
+    "at": "apps/apple/Shared/Permission.swift:46",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Their entries appear as each is read for the first time.",
+    "text": "Their entries appear as each is read for the first time.",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:239",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "There is no link to save. Copy one first.",
+    "text": "There is no link to save. Copy one first.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:265",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "There is no text here to listen to.",
+    "text": "There is no text here to listen to.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:798",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "There is nothing in this that Ink & Wit can save.",
+    "text": "There is nothing in this that Ink & Wit can save.",
+    "at": "apps/apple/Shared/ShareModel.swift:120",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "These open in your browser, where you may be asked to sign in.",
+    "text": "These open in your browser, where you may be asked to sign in.",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:98",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Thinking…",
+    "text": "Thinking…",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:277",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Third View",
+    "text": "Third View",
+    "at": "apps/apple/InkAndWit/Keys.swift:57",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This %@ cannot get notifications now. Try again.",
+    "text": "This {device} cannot get notifications now. Try again.",
+    "at": "apps/apple/InkAndWit/Notifications.swift:110",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This %@ could not keep that. It may be full.",
+    "text": "This {device} could not keep that. It may be full.",
+    "at": "apps/apple/InkAndWit/Kept/Library.swift:740",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This %@ could not open the library it keeps. It may be full. What you do now stays only once it is sent.",
+    "text": "This {device} could not open the library it keeps. It may be full. What you do now stays only once it is sent.",
+    "at": "apps/apple/InkAndWit/Kept/Library.swift:286",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This %@ did not keep the sign-in. Try again.",
+    "text": "This {device} did not keep the sign-in. Try again.",
+    "at": "apps/apple/InkAndWit/AppModel.swift:500",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This %@ does not let Ink & Wit notify you.",
+    "text": "This {device} does not let Ink & Wit notify you.",
+    "at": "apps/apple/InkAndWit/Notifications.swift:365",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This %@ has no room for it.",
+    "text": "This {device} has no room for it.",
+    "at": "apps/apple/InkAndWit/Media/Recordings.swift:86",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This %@ has no voice for the language of this text. Settings, Accessibility has more voices.",
+    "text": "This {device} has no voice for the language of this text. Settings, Accessibility has more voices.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:806",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This Collection is not in your library any more.",
+    "text": "This Collection is not in your library any more.",
+    "at": "apps/apple/InkAndWit/More/CollectionModels.swift:61",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This cannot be played now. It may need a connection.",
+    "text": "This cannot be played now. It may need a connection.",
+    "at": "apps/apple/InkAndWit/Media/Player.swift:116",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This draft cites nothing from your library.",
+    "text": "This draft cites nothing from your library.",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:262",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This draft is not here any more.",
+    "text": "This draft is not here any more.",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:90",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This entry is not in Feeds any more.",
+    "text": "This entry is not in Feeds any more.",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:43",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This file could not be read.",
+    "text": "This file could not be read.",
+    "at": "apps/apple/InkAndWit/AddSheet.swift:102",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "This file is too large. A file can be up to 95 MB.",
+    "text": "This file is too large. A file can be up to 95 MB.",
+    "at": "apps/apple/Shared/API.swift:149",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "This is longer than a draft can be, so the end is not saved yet.",
+    "text": "This is longer than a draft can be, so the end is not saved yet.",
+    "at": "apps/apple/InkAndWit/More/DraftText.swift:102",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This is not in your library.",
+    "text": "This is not in your library.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:45",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This page could not be read. Reload it and try again.",
+    "text": "This page could not be read. Reload it and try again.",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:71",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This page did not open. Check your connection, or open it in Safari.",
+    "text": "This page did not open. Check your connection, or open it in Safari.",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:133",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This page is on another site than the one you saved. It becomes the text of that one.",
+    "text": "This page is on another site than the one you saved. It becomes the text of that one.",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:214",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This page is retired: it was merged into another page.",
+    "text": "This page is retired: it was merged into another page.",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:196",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This page is retired: nothing in the library supports it any more.",
+    "text": "This page is retired: nothing in the library supports it any more.",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:195",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This page is too large to keep.",
+    "text": "This page is too large to keep.",
+    "at": "apps/apple/InkAndWit/BrowserSheet.swift:63",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This recording plays only where it came from.",
+    "text": "This recording plays only where it came from.",
+    "at": "apps/apple/InkAndWit/Media/Recordings.swift:265",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This shares this one page with the admin for 30 days, so that the problem can be looked at: its address, the copy that was saved, the text read from it and where reading it went wrong.",
+    "text": "This shares this one page with the admin for 30 days, so that the problem can be looked at: its address, the copy that was saved, the text read from it and where reading it went wrong.",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:21",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This source could not be read",
+    "text": "This source could not be read",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:413",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This source is no longer among yours.",
+    "text": "This source is no longer among yours.",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:52",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This source is no longer in your library.",
+    "text": "This source is no longer in your library.",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:345",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This version is too old to reach your library.\nThe new one is free.",
+    "text": "This version is too old to reach your library.\nThe new one is free.",
+    "at": "apps/apple/InkAndWit/UpdateScreen.swift:58",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "This version of Ink & Wit is too old. Update the app to go on.",
+    "text": "This version of Ink & Wit is too old. Update the app to go on.",
+    "at": "apps/apple/Shared/API.swift:83",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Those are read already.",
+    "text": "Those are read already.",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:515",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Thread",
+    "text": "Thread",
+    "at": "apps/apple/Shared/Words.swift:9",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Threads",
+    "text": "Threads",
+    "at": "apps/apple/InkAndWit/SearchModel.swift:13",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Title",
+    "text": "Title",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:225",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Title of a new draft",
+    "text": "Title of a new draft",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:294",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Titles and sources",
+    "text": "Titles and sources",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:179",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "To the newest message",
+    "text": "To the newest message",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:132",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Today",
+    "text": "Today",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:207",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Together",
+    "text": "Together",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:48",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Tool",
+    "text": "Tool",
+    "at": "apps/apple/Shared/Words.swift:13",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Tools",
+    "text": "Tools",
+    "at": "apps/apple/InkAndWit/SearchModel.swift:17",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Topic",
+    "text": "Topic",
+    "at": "apps/apple/InkAndWit/Librarian/Places.swift:85",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Topics",
+    "text": "Topics",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:105",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Try again",
+    "text": "Try again",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:426",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Turns the card over",
+    "text": "Turns the card over",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:38",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Type the words to look for.",
+    "text": "Type the words to look for.",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:223",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Typeface",
+    "text": "Typeface",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:86",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Understanding is not transferable.",
+    "text": "Understanding is not transferable.",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:347",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Undo",
+    "text": "Undo",
+    "at": "apps/apple/InkAndWit/AppModel.swift:15",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Undo needs a connection. Try again when you are online.",
+    "text": "Undo needs a connection. Try again when you are online.",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:166",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Undo the Last Change",
+    "text": "Undo the Last Change",
+    "at": "apps/apple/InkAndWit/Keys.swift:286",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Undo: %@",
+    "text": "Undo: {heard}",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:240",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Undone",
+    "text": "Undone",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:235",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Undone: %@",
+    "text": "Undone: {summary}",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesView.swift:175",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Unread",
+    "text": "Unread",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:9",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Unread %lld",
+    "text": "Unread {count}",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:321",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Unsubscribe",
+    "text": "Unsubscribe",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:114",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Unsubscribe from %@?",
+    "text": "Unsubscribe from {sourceName}?",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:59",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Untitled",
+    "text": "Untitled",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:143",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Up next",
+    "text": "Up next",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:414",
+    "in": ["InkAndWit/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Up to two questions a day on what you highlighted.",
+    "text": "Up to two questions a day on what you highlighted.",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:299",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Update",
+    "text": "Update",
+    "at": "apps/apple/InkAndWit/UpdateScreen.swift:40",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Update Ink & Wit",
+    "text": "Update Ink & Wit",
+    "at": "apps/apple/InkAndWit/UpdateScreen.swift:32",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Update Ink & Wit in the App Store, then try again.",
+    "text": "Update Ink & Wit in the App Store, then try again.",
+    "at": "apps/apple/Shared/ShareModel.swift:97",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Uploaded file",
+    "text": "Uploaded file",
+    "at": "apps/apple/Shared/Words.swift:67",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Usual",
+    "text": "Usual",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:26",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Version",
+    "text": "Version",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:283",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Version %@ (%@)",
+    "text": "Version {version} ({build})",
+    "at": "apps/apple/InkAndWit/Sheets.swift:91",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Video",
+    "text": "Video",
+    "at": "apps/apple/Shared/Words.swift:7",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Videos",
+    "text": "Videos",
+    "at": "apps/apple/InkAndWit/SearchModel.swift:11",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Waiting",
+    "text": "Waiting",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:69",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Waiting for the Librarian",
+    "text": "Waiting for the Librarian",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:191",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Waiting to download",
+    "text": "Waiting to download",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:80",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Watch on %@",
+    "text": "Watch on {place}",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:488",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Weekly",
+    "text": "Weekly",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:295",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Welcome to your library",
+    "text": "Welcome to your library",
+    "at": "apps/apple/InkAndWit/WelcomeView.swift:11",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What did I save this week?",
+    "text": "What did I save this week?",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:18",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What do you want to ask?",
+    "text": "What do you want to ask?",
+    "at": "apps/apple/InkAndWit/Ways.swift:100",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What do you want to know?",
+    "text": "What do you want to know?",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:527",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What does my library say about %@?",
+    "text": "What does my library say about {words}?",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:106",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What each run did, and how much of what it wrote is found in the sources it cites.",
+    "text": "What each run did, and how much of what it wrote is found in the sources it cites.",
+    "at": "apps/apple/InkAndWit/More/Runs.swift:94",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What have I highlighted lately?",
+    "text": "What have I highlighted lately?",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:19",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What have I saved about…",
+    "text": "What have I saved about…",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:168",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What is up next in ${applicationName}",
+    "text": "What is up next in {applicationName}",
+    "at": "apps/apple/InkAndWit/Ways.swift:151",
+    "in": ["InkAndWit/AppShortcuts"]
+  },
+  {
+    "key": "What is wrong?",
+    "text": "What is wrong?",
+    "at": "apps/apple/InkAndWit/ReportSheet.swift:29",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What it may pitch",
+    "text": "What it may pitch",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:325",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What makes it a key point?",
+    "text": "What makes it a key point?",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:528",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What makes you doubt it?",
+    "text": "What makes you doubt it?",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:529",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What should the Librarian know or change?",
+    "text": "What should the Librarian know or change?",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:530",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What the Librarian changed",
+    "text": "What the Librarian changed",
+    "at": "apps/apple/InkAndWit/Librarian/BulletinView.swift:74",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What the Librarian should know",
+    "text": "What the Librarian should know",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:664",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What the feed sends",
+    "text": "What the feed sends",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:8",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What the feed sent could not be read. %@",
+    "text": "What the feed sent could not be read. {words}",
+    "at": "apps/apple/InkAndWit/EntryScreen.swift:132",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What to read next, and how much waits.",
+    "text": "What to read next, and how much waits.",
+    "at": "apps/apple/InkAndWitWidgets/Widgets.swift:42",
+    "in": ["InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "What you archive, or leave untouched for 30 days, is kept here and stays searchable.",
+    "text": "What you archive, or leave untouched for 30 days, is kept here and stays searchable.",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:28",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What you mark as read is kept here.",
+    "text": "What you mark as read is kept here.",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:24",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What you mean to read, watch or listen to lands here.",
+    "text": "What you mean to read, watch or listen to lands here.",
+    "at": "apps/apple/InkAndWit/LibraryScreen.swift:23",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "What you save, highlight and write, pictures you capture, Chat, and what the Librarian knows about you: for summaries, links, answers and drafts.",
+    "text": "What you save, highlight and write, pictures you capture, Chat, and what the Librarian knows about you: for summaries, links, answers and drafts.",
+    "at": "apps/apple/Shared/Permission.swift:32",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "What you wrote is not kept.",
+    "text": "What you wrote is not kept.",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:296",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Where it is",
+    "text": "Where it is",
+    "at": "apps/apple/InkAndWit/Media/PlayerPanel.swift:131",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Which of my sources disagree?",
+    "text": "Which of my sources disagree?",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:18",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Whole posts open as the feed sends them; openings and links open as their page.",
+    "text": "Whole posts open as the feed sends them; openings and links open as their page.",
+    "at": "apps/apple/InkAndWit/SourceSettings.swift:20",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Why it matters to you",
+    "text": "Why it matters to you",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:51",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Why now: %@",
+    "text": "Why now: {whyNow}",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:208",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Wide (lines)",
+    "text": "Wide@lines",
+    "at": "apps/apple/InkAndWit/ReadingLook.swift:27",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "With the admin",
+    "text": "With the admin",
+    "at": "apps/apple/InkAndWit/DetailsSheet.swift:38",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Withdraw",
+    "text": "Withdraw",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:182",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Withdrawing an invitation needs a connection. Try again when you are online.",
+    "text": "Withdrawing an invitation needs a connection. Try again when you are online.",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:61",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Withdrawn, and back with you",
+    "text": "Withdrawn, and back with you",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:98",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Withdrawn, and back with you.",
+    "text": "Withdrawn, and back with you.",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:185",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Without a connection you cannot play them until you keep them again.",
+    "text": "Without a connection you cannot play them until you keep them again.",
+    "at": "apps/apple/InkAndWit/Media/KeptRecording.swift:134",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Without a connection you cannot read them until they were read again.",
+    "text": "Without a connection you cannot read them until they were read again.",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:62",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Without a connection, only titles, highlights, notes and the texts on this %@ are searched.",
+    "text": "Without a connection, only titles, highlights, notes and the texts on this {device} are searched.",
+    "at": "apps/apple/InkAndWit/SearchScreen.swift:213",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Write a starter draft",
+    "text": "Write a starter draft",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:221",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Write here",
+    "text": "Write here",
+    "at": "apps/apple/InkAndWit/More/DraftScreen.swift:231",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Writing Desk",
+    "text": "Writing Desk",
+    "at": "apps/apple/InkAndWit/Keys.swift:235",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Writing a starter draft…",
+    "text": "Writing a starter draft…",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:221",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Writing desk",
+    "text": "Writing desk",
+    "at": "apps/apple/InkAndWit/InkAndWitApp.swift:146",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Writing…",
+    "text": "Writing…",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:278",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "X post or thread",
+    "text": "X post or thread",
+    "at": "apps/apple/InkAndWit/More/DraftText.swift:8",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Yesterday",
+    "text": "Yesterday",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:207",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "You",
+    "text": "You",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:280",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "You allowed Ink & Wit to send parts of your library to these companies.",
+    "text": "You allowed Ink & Wit to send parts of your library to these companies.",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:58",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "You can make one in Ink & Wit.",
+    "text": "You can make one in Ink & Wit.",
+    "at": "apps/apple/Shared/ShareScreen.swift:143",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "You can take this back at any time, in your account.",
+    "text": "You can take this back at any time, in your account.",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:21",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "You do this in the web app. Your account closes at once, and everything in it is deleted 30 days later.",
+    "text": "You do this in the web app. Your account closes at once, and everything in it is deleted 30 days later.",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:105",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "You have %lld invitations left.",
+    "text": "You have {left} invitations left.",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:88",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "You have 1 invitation left.",
+    "text": "You have 1 invitation left.",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:87",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "You have no invitations left.",
+    "text": "You have no invitations left.",
+    "at": "apps/apple/InkAndWit/More/Invitations.swift:86",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "You have read everything",
+    "text": "You have read everything",
+    "at": "apps/apple/InkAndWit/PeriodicalsScreen.swift:422",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "You said “%@”",
+    "text": "You said “{quote}”",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:608",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "You said: %@",
+    "text": "You said: {text}",
+    "at": "apps/apple/InkAndWit/Librarian/ChatView.swift:247",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your data",
+    "text": "Your data",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:79",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your e-mail address and ways to sign in",
+    "text": "Your e-mail address and ways to sign in",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:78",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your interest profile",
+    "text": "Your interest profile",
+    "at": "apps/apple/InkAndWit/More/Membership.swift:492",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your library",
+    "text": "Your library",
+    "at": "apps/apple/InkAndWit/Sheets.swift:80",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your library leaves this %@ and stays in your account.",
+    "text": "Your library leaves this {device} and stays in your account.",
+    "at": "apps/apple/InkAndWit/PermissionScreen.swift:138",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your library, your highlights and notes, and changes that are not sent yet stay, and so do the recordings you kept. A text is read again when you open it, and the newest are read ahead again by themselves.",
+    "text": "Your library, your highlights and notes, and changes that are not sent yet stay, and so do the recordings you kept. A text is read again when you open it, and the newest are read ahead again by themselves.",
+    "at": "apps/apple/InkAndWit/More/Phone.swift:66",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your list",
+    "text": "Your list",
+    "at": "apps/apple/InkAndWit/SourcesSheet.swift:250",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your name",
+    "text": "Your name",
+    "at": "apps/apple/InkAndWit/More/HoloCard.swift:57",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your note",
+    "text": "Your note",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1020",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Your note goes with the highlight.",
+    "text": "Your note goes with the highlight.",
+    "at": "apps/apple/InkAndWit/ItemScreen.swift:1092",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your note was added.",
+    "text": "Your note was added.",
+    "at": "apps/apple/Shared/ShareModel.swift:228",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Your note: %@",
+    "text": "Your note: {note}",
+    "at": "apps/apple/InkAndWit/More/Desk.swift:271",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your notes",
+    "text": "Your notes",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:371",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your sign-in ended. Open Ink & Wit and sign in, then try again.",
+    "text": "Your sign-in ended. Open Ink & Wit and sign in, then try again.",
+    "at": "apps/apple/Shared/ShareModel.swift:100",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Your sign-in has ended. Sign in again to open your library.",
+    "text": "Your sign-in has ended. Sign in again to open your library.",
+    "at": "apps/apple/InkAndWit/SignInView.swift:67",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "Your whole library, which it stores. Its models sort what you save, make it searchable and write out what recordings say.",
+    "text": "Your whole library, which it stores. Its models sort what you save, make it searchable and write out what recordings say.",
+    "at": "apps/apple/Shared/Permission.swift:44",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "Yours alone: the Librarian never reads or changes them.",
+    "text": "Yours alone: the Librarian never reads or changes them.",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:373",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "a source was deleted",
+    "text": "a source was deleted",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:254",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "after a merge",
+    "text": "after a merge",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:257",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "after a split",
+    "text": "after a split",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:256",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "answered",
+    "text": "answered",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:688",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "by assistants",
+    "text": "by assistants",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:267",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "by the Librarian",
+    "text": "by the Librarian",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:265",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "by the Publicist",
+    "text": "by the Publicist",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:266",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "by you",
+    "text": "by you",
+    "at": "apps/apple/InkAndWit/Librarian/ChangesModel.swift:268",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "carried over",
+    "text": "carried over",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:248",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "from an outside assistant",
+    "text": "from an outside assistant",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:686",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "just now",
+    "text": "just now",
+    "at": "apps/apple/Shared/Words.swift:165",
+    "in": ["InkAndWit/Localizable", "InkAndWitShare/Localizable", "InkAndWitWidgets/Localizable"]
+  },
+  {
+    "key": "linked from",
+    "text": "linked from",
+    "at": "apps/apple/InkAndWit/DetailsModel.swift:100",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "links to",
+    "text": "links to",
+    "at": "apps/apple/InkAndWit/DetailsModel.swift:100",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "new material added",
+    "text": "new material added",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:250",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "put back as it was",
+    "text": "put back as it was",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:255",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "revised",
+    "text": "revised",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:258",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "revised after your comment",
+    "text": "revised after your comment",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:252",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "revised from Chat",
+    "text": "revised from Chat",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:253",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "revision %lld",
+    "text": "revision {revision}",
+    "at": "apps/apple/InkAndWit/Librarian/PageModel.swift:188",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "suggested",
+    "text": "suggested",
+    "at": "apps/apple/InkAndWit/More/Collections.swift:346",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "tidied up",
+    "text": "tidied up",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:251",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "waiting for the Librarian",
+    "text": "waiting for the Librarian",
+    "at": "apps/apple/InkAndWit/Librarian/PageScreen.swift:688",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "written from the item",
+    "text": "written from the item",
+    "at": "apps/apple/InkAndWit/Librarian/EncyclopediaView.swift:249",
+    "in": ["InkAndWit/Localizable"]
+  },
+  {
+    "key": "“%@” was changed elsewhere. What you wrote here is a draft of its own.",
+    "text": "“{title}” was changed elsewhere. What you wrote here is a draft of its own.",
+    "at": "apps/apple/InkAndWit/Kept/Library.swift:304",
+    "in": ["InkAndWit/Localizable"]
+  }
+]
