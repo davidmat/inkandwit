@@ -150,7 +150,6 @@ github-gist-latency github https://gist.github.com/GLMeece/b00c9c97a06a957af7426
 github-no-readme github https://github.com/octocat/octocat.github.io
 mathoverflow-memorable-titles discussion https://mathoverflow.net/questions/44326/most-memorable-titles
 mastodon-post-gargron discussion https://mastodon.social/@Gargron/1
-bluesky-post discussion https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l
 # pages above once more, as the app's server gets them: no script has run (#1092, decision 1879)
 brandur-idempotency-keys-server engineering-blog https://brandur.org/idempotency-keys server
 colah-lstm-server math https://colah.github.io/posts/2015-08-Understanding-LSTMs/ server
@@ -167,9 +166,11 @@ lwn-io-uring-server engineering-blog https://lwn.net/Articles/776703/ server
 postgres-indexes-server documentation https://www.postgresql.org/docs/current/indexes-types.html server
 stripe-idempotency-server engineering-blog https://stripe.com/blog/idempotency server
 # frames of slides, podcast players and videos of other platforms (#1101)
-akrabat-pragmatism engineering-blog https://akrabat.com/5951
-devto-speakerdeck-gatsby engineering-blog https://dev.to/bryanliu/embeded-speakerdeck-slide-in-gatsby-post-a4a
-spotify-iframe-api mixed-media https://developer.spotify.com/blog/2022-03-31-iframe-api
-ted-blog-translation mixed-media https://blog.ted.com/why-translation-matters/
-ted-blog-moneyball mixed-media https://blog.ted.com/the-moneyball-effect-how-smart-data-is-transforming-criminal-justice-healthcare-music-and-even-government-spending/
 discourse-simplecast discussion https://meta.discourse.org/t/onebox-regression-simplecast-com/187911
+marginalian-kohn-ted mixed-media https://www.themarginalian.org/2014/09/01/sally-kohn-clickbait-ted/
+marginalian-ferguson-ted mixed-media https://www.themarginalian.org/2012/08/14/kirby-ferguson-ted/
+gds-readable-talks long-form https://gds.blog.gov.uk/2016/05/10/doing-the-hard-work-to-make-talks-readable/
+timmastny-embed-slides engineering-blog https://timmastny.rbind.io/blog/embed-slides-knitr-blogdown/
+aaronparecki-slides engineering-blog https://aaronparecki.com/2022/01/14/16/slides
+wordpress-speaker-deck-embed documentation https://wordpress.org/documentation/article/speaker-deck-embed/
+dnsimple-slide-decks engineering-blog https://blog.dnsimple.com/2017/03/create-beautiful-slide-decks/
