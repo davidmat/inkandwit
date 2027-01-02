@@ -6,13 +6,42 @@
 /** Characters no text has, around a sentence that is marked: they pass through the page's parser. */
 const [OPEN, CLOSE] = ["\uE000", "\uE001"];
 
-/** A body with each of these sentences, as it stands there, between the marks. */
+/** What stands before a sentence: nothing but a list's or a quote's mark, or the end of another. */
+const BEFORE = /^\s*(?:>\s?)*(?:(?:[-*+]|\d+[.)])\s+)?$|[.!?…:;\])”"’'»*]\s+$/u;
+const AFTER = /^(?:\s|$)/;
+
+/**
+ * A body with each of these sentences, as it stands there, between the marks. Only where it is a
+ * sentence of its own: the same words in a longer one, in a heading or in a figure's line are not
+ * what was added.
+ */
 export function markSentences(body: string, sentences: string[]): string {
-  let out = body.replaceAll(OPEN, "").replaceAll(CLOSE, "");
-  // Longest first: a sentence that is a part of another is then marked inside it, not the reverse.
-  for (const sentence of [...new Set(sentences)].sort((a, b) => b.length - a.length))
-    if (sentence.trim()) out = out.replaceAll(sentence, () => `${OPEN}${sentence}${CLOSE}`);
-  return out;
+  // Longest first: of two that begin alike, the whole one is marked.
+  const sought = [...new Set(sentences)]
+    .filter((sentence) => sentence.trim())
+    .sort((a, b) => b.length - a.length);
+  return body
+    .replace(/[\uE000\uE001]/g, "")
+    .split("\n")
+    .map((line) => {
+      if (/^\s*(?:#{1,6}\s|\[figure:)/.test(line)) return line;
+      const found: [from: number, to: number][] = [];
+      for (const sentence of sought)
+        for (let at = line.indexOf(sentence); at >= 0; at = line.indexOf(sentence, at + 1)) {
+          const to = at + sentence.length;
+          if (!BEFORE.test(line.slice(0, at)) || !AFTER.test(line.slice(to))) continue;
+          if (!found.some(([a, b]) => at < b && to > a)) found.push([at, to]);
+        }
+      // From the end, so that a mark moves no place still to be marked.
+      return found
+        .sort(([a], [b]) => b - a)
+        .reduce(
+          (out, [from, to]) =>
+            out.slice(0, from) + OPEN + out.slice(from, to) + CLOSE + out.slice(to),
+          line,
+        );
+    })
+    .join("\n");
 }
 
 /** Reads marked words in the page's order, and says of each run whether it is in a mark. */

@@ -24,12 +24,25 @@ describe("the sentences a revision added", () => {
       { words: "It costs $& more.", marked: true },
       { words: " It costs $1.", marked: false },
     ]);
-    const both = markedRuns();
-    expect(both(markSentences("Yes, it does. And no.", ["it does.", "Yes, it does."]))).toEqual([
-      { words: "Yes, ", marked: true },
-      { words: "it does.", marked: true },
-      { words: " And no.", marked: false },
-    ]);
+  });
+
+  const marked = (body: string, sentences: string[]) =>
+    markSentences(body, sentences).replaceAll("\uE000", "<").replaceAll("\uE001", ">");
+
+  it("are not marked inside a longer sentence, a heading or a figure's line", () => {
+    expect(
+      marked("So they say it does. It does. [item:a]", ["it does.", "It does. [item:a]"]),
+    ).toBe("So they say it does. <It does. [item:a]>");
+    const body = "## Trees give shade\n\n[figure:h1]\n\n- Trees give shade\n> Trees give shade";
+    expect(marked(body, ["Trees give shade", "[figure:h1]"])).toBe(
+      "## Trees give shade\n\n[figure:h1]\n\n- <Trees give shade>\n> <Trees give shade>",
+    );
+  });
+
+  it("are marked with their bold words, and each time they were added", () => {
+    expect(marked("**Raft** is simple. Old. **Raft** is simple.", ["**Raft** is simple."])).toBe(
+      "<**Raft** is simple.> Old. <**Raft** is simple.>",
+    );
   });
 });
 
