@@ -11,6 +11,7 @@ final class ScreensTests: XCTestCase {
     {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.wakesInTheMorning()
         app.launchArguments =
             [
                 "-demo", "YES", "-night", dark ? "YES" : "NO", "-still", still ? "YES" : "NO",

@@ -21,6 +21,7 @@ final class StoreTests: XCTestCase {
             if isPad, name == "reading" { continue }
             let opens = name == "page" || isPad && name == "feeds"
             let app = XCUIApplication()
+            app.wakesInTheMorning()
             app.launchArguments = ["-demo", "YES", "-store", "YES", "-still", "YES"] + arguments
             // The sheet does not fill an iPad, and lies over a text there.
             if isPad, name == "card" { app.launchArguments += ["-item", "a1"] }

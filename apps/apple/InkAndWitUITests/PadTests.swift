@@ -28,6 +28,7 @@ final class PadTests: XCTestCase {
 
     private func open(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
+        app.wakesInTheMorning()
         app.launchArguments = ["-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
         app.launch()
         return app

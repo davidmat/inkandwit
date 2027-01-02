@@ -28,6 +28,7 @@ final class AccessTests: XCTestCase {
 
     private func open(_ arguments: [String], waitingFor words: String?) -> XCUIApplication {
         let app = XCUIApplication()
+        app.wakesInTheMorning()
         app.launchArguments = ["-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
         app.launch()
         // In large text the words may be further down than a list has drawn, so it is only given time.

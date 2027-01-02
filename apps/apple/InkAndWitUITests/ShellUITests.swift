@@ -8,6 +8,7 @@ final class ShellUITests: XCTestCase {
     private func open(_ arguments: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.wakesInTheMorning()
         app.launchArguments = ["-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
         app.launch()
         return app
