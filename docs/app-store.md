@@ -41,11 +41,11 @@ It is an ordinary member under the ceiling on members, with the same limits, nev
 
 The words follow the positioning of 02/01/2027 ([brand.md](brand.md#positioning), decisions 1955 and 1961): first what kind of place it is, a library with a Librarian, then what only the Librarian makes, and after that what every reading app has. They are true of the build that version 1.0 carries, the first one for iOS 27 ([#1267](https://github.com/davidmat/inkandwit/issues/1267)): it runs on an iPad and keeps Collections for reading without a connection. They say nothing of languages, since that build is in English alone.
 
-**Name** (30 characters at most): the owner's choice, which is open. App Store Connect holds "Ink & Wit - Sapere Aude". The recommendation is:
+**Name** (30 characters at most), which the owner chose on 02/01/2027:
 
 > Ink & Wit: My Brain's Library
 
-It is the owner's own phrase for the app, "your brain's library", in the form that fits: with "Your" the name is 31 characters. On 02/01/2027 no app in the store was found with it or near it; the nearest, "The Better Brain Library", holds summaries of books about the brain. The other candidates are "Ink & Wit: Your Mind's Library", and the plain name "Ink & Wit" with the phrase as its subtitle, "Your brain's library" or "Your brain's librarian"; the cited wiki then stands in the promotional text. The motto says nothing to who does not know the app yet.
+It is his own phrase for the app, "your brain's library", in the form that fits: with "Your" the name is 31 characters. On that day no app in the store was found with it or near it; the nearest, "The Better Brain Library", holds summaries of books about the brain. It goes into App Store Connect with the rest of this listing, in the place of "Ink & Wit - Sapere Aude": the motto says nothing to who does not know the app yet. Under the icon on a Home Screen the app is "Ink & Wit", as before.
 
 **Subtitle** (30 characters at most):
 
@@ -89,8 +89,6 @@ The part "On your Home Screen" is for a build that carries the widgets, which is
 **Keywords** (100 bytes at most), without the words of the name and the subtitle, which the store reads already. The words a reading app is searched by stand here, where nobody reads them, and not in the name:
 
 > later,rss,feeds,reader,highlights,articles,pdf,epub,offline,notes,encyclopedia,librarian,ai,llm,mcp
-
-With another name or subtitle, the words it no longer carries (`library`, `wiki`) take the place of `notes`, and a word it carries leaves the list.
 
 **Support URL:** `https://inkandwit.app/support`
 
