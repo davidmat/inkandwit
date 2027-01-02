@@ -3,7 +3,7 @@
  * article as its own item and links the thread to it (decision 14), as a `links_to` link decided
  * by the capture itself, not by a model.
  */
-import type { Block, Inline, Item } from "@library/schema";
+import { type Block, blueskyPost, type Inline, type Item, surelyServerPost } from "@library/schema";
 import { USER_AGENT } from "@library/schema/robot";
 import { retryIfFailed, startProcessing } from "./actions";
 import { changeRow } from "./changes";
@@ -42,6 +42,7 @@ function candidates(blocks: Block[], shared: SharedLink[] | undefined): SharedLi
     const url = new URL(written);
     if (url.protocol !== "https:" && url.protocol !== "http:") continue;
     if (X_HOSTS.test(url.hostname)) continue;
+    if (blueskyPost(url) || surelyServerPost(url)) continue;
     url.hash = "";
     if (!found.has(url.href)) found.set(url.href, text.trim());
   }

@@ -167,6 +167,33 @@ export function xPost(url: URL): { handle: string; id: string } | null {
   return mirror && !kind.startsWith("status") ? null : { handle, id };
 }
 
+/** The Bluesky post a URL shows, if any: its author (a handle or an account's id) and its key. */
+export function blueskyPost(url: URL): { author: string; key: string } | null {
+  if (!isWeb(url) || host(url) !== "bsky.app") return null;
+  const match = /^\/profile\/((?:did:[a-z]+:)?[\w.:-]{1,253})\/post\/(\w{1,64})\/?$/.exec(
+    url.pathname,
+  );
+  return match?.[1] && match[2] ? { author: match[1], key: match[2] } : null;
+}
+
+/**
+ * The number of the post a URL shows when its server is one of the many that share the address
+ * `/@name/123` (decision 1639). The server may be any host, so this is a guess until it is asked.
+ */
+export function serverPost(url: URL): string | null {
+  if (!isWeb(url)) return null;
+  return /^\/@[\w.-]{1,64}(?:@[\w.-]{1,253})?\/(\d{1,24})\/?$/.exec(url.pathname)?.[1] ?? null;
+}
+
+/**
+ * Whether an address is a server's post without asking it. Those servers number posts by
+ * the time in milliseconds and 16 bits more, which has been 17 digits or longer since 2016, and
+ * an article's address (`/@author/2024`) holds no such number.
+ */
+export function surelyServerPost(url: URL): boolean {
+  return (serverPost(url)?.length ?? 0) >= 17;
+}
+
 /** First parts of github.com's own addresses, which look like an owner's name and are none. */
 const GITHUB_PAGES = new Set(
   `about account apps codespaces collections contact customer-stories enterprise enterprises events

@@ -97,6 +97,8 @@ export interface XPostData {
 export type XPostAlone = Omit<XPostData, "quoted" | "answers" | "missing">;
 /** The capture document for an X thread: readable HTML with the posts as JSON. */
 export declare function renderXCapture(thread: XPostData[], url: string): string;
+/** A post's title: who, where, and how it begins. */
+export declare function postTitle(name: string, place: string, text: string): string;
 /** A picture's or a video's size as attributes of its element. */
 export declare function xSize(of: { width?: number; height?: number }): string;
 /** A video's file as the element the extractor turns into a `video` block. */

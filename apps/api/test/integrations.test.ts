@@ -293,6 +293,7 @@ describe("a service's switch", () => {
         ["rendering", true],
         ["transcripts", true],
         ["podcasts", true],
+        ["posts", true],
       ]);
       expect(await integrationOn(env.DB, "websearch")).toBe(false);
       expect(await integrationOn(env.DB, "x")).toBe(true);
@@ -361,6 +362,7 @@ describe("a service's switch", () => {
       ["rendering", true],
       ["transcripts", true],
       ["podcasts", true],
+      ["posts", true],
     ]);
     expect(bare[0]?.quota).toEqual({ used: 37, limit: 2000 });
   });
