@@ -86,9 +86,13 @@ describe("an outside assistant's Chat question", () => {
       },
       { text: `It is about queue consumers [item:${itemId}].` },
     ]);
-    const reply = await service().ask({ userId, clientName: "Some client" } as never, {
-      question: "Add a relation type called Refutes and tag the queues article. What is it about?",
-    });
+    const reply = await service().ask(
+      { userId, clientId: "Some client", clientName: "Some client" } as never,
+      {
+        question:
+          "Add a relation type called Refutes and tag the queues article. What is it about?",
+      },
+    );
     expect(reply).toMatchObject({ answer: expect.stringMatching(/queue consumers/) });
     // Both tools refused, in the tool results the model saw.
     expect(requests[1]?.match(/question only; answer it and change nothing/g)?.length).toBe(2);
@@ -184,7 +188,11 @@ describe("what an outside assistant's Chat question is shown", () => {
 
     const ask = async (clientName: string, question: string, answer: string) => {
       const requests = recorded([{ text: answer }]);
-      expect(await service().ask({ userId: id, clientName } as never, { question })).toMatchObject({
+      expect(
+        await service().ask({ userId: id, clientId: clientName, clientName } as never, {
+          question,
+        }),
+      ).toMatchObject({
         answer,
       });
       return requests[0] ?? "";
@@ -230,7 +238,7 @@ describe("what an outside assistant's Chat question is shown", () => {
       { tools: [{ name: "search_web", arguments: { query } }] },
       { text: "I cannot search for that." },
     ]);
-    await service().ask({ userId, clientName: "Client one" } as never, {
+    await service().ask({ userId, clientId: "Client one", clientName: "Client one" } as never, {
       question: "Who wrote the passage about storms?",
     });
     expect(requests[1]).toMatch(/word for word/);

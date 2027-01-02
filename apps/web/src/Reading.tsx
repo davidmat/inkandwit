@@ -27,10 +27,13 @@ export function storeAutoHighlight(on: boolean) {
 
 export type ReadingSize = "small" | "medium" | "large";
 export type ReadingWidth = "narrow" | "wide";
-export type ReadingText = { size: ReadingSize; width: ReadingWidth };
+/** How wide the pages of a PDF are: as a sheet of paper, or as wide as the window has room. */
+export type ReadingPages = "sheet" | "full";
+export type ReadingText = { size: ReadingSize; width: ReadingWidth; pages: ReadingPages };
 
 export const READING_SIZE_KEY = "library-reading-size";
 export const READING_WIDTH_KEY = "library-reading-width";
+export const READING_PAGES_KEY = "library-reading-pages";
 
 export const READING_SIZES: [ReadingSize, string][] = [
   ["small", "Small"],
@@ -41,6 +44,10 @@ export const READING_WIDTHS: [ReadingWidth, string][] = [
   ["narrow", "Narrow"],
   ["wide", "Wide"],
 ];
+export const READING_PAGES: [ReadingPages, string][] = [
+  ["sheet", "Sheet"],
+  ["full", "Full width"],
+];
 
 /** The text of an article as the owner set it: medium, in narrow lines, unless they chose. */
 export function readReadingText(): ReadingText {
@@ -50,9 +57,10 @@ export function readReadingText(): ReadingText {
     return {
       size: size === "small" || size === "large" ? size : "medium",
       width: width === "wide" ? "wide" : "narrow",
+      pages: localStorage.getItem(READING_PAGES_KEY) === "full" ? "full" : "sheet",
     };
   } catch {
-    return { size: "medium", width: "narrow" };
+    return { size: "medium", width: "narrow", pages: "sheet" };
   }
 }
 
@@ -66,12 +74,16 @@ export function applyReadingText(text: ReadingText, { store = true } = {}) {
   else root.dataset.readingSize = text.size;
   if (text.width === "narrow") delete root.dataset.readingWidth;
   else root.dataset.readingWidth = text.width;
+  if (text.pages === "sheet") delete root.dataset.readingPages;
+  else root.dataset.readingPages = text.pages;
   if (!store) return;
   try {
     if (text.size === "medium") localStorage.removeItem(READING_SIZE_KEY);
     else localStorage.setItem(READING_SIZE_KEY, text.size);
     if (text.width === "narrow") localStorage.removeItem(READING_WIDTH_KEY);
     else localStorage.setItem(READING_WIDTH_KEY, text.width);
+    if (text.pages === "sheet") localStorage.removeItem(READING_PAGES_KEY);
+    else localStorage.setItem(READING_PAGES_KEY, text.pages);
   } catch {
     // Storage can be off (private windows); the choice then lasts for this page only.
   }

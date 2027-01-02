@@ -5,10 +5,11 @@ import SwiftUI
 struct AccountSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var path = MorePlace.first
+    @State private var path: NavigationPath
     @State private var membership: MembershipModel
 
-    init(library: Library) {
+    init(library: Library, at place: MorePlace? = nil) {
+        _path = State(wrappedValue: place.map { NavigationPath([$0]) } ?? MorePlace.first)
         _membership = State(wrappedValue: MembershipModel(library: library))
     }
 
@@ -30,13 +31,13 @@ struct AccountSheet: View {
                     Section {
                         ForEach([MorePlace.collections, .desk, .deleted], id: \.self) { row($0) }
                     }
-                    Section(named: "Settings") {
+                    Section(named: String(localized: "Settings")) {
                         ForEach(membership.parts) { row(.part($0)) }
                         row(.phone)
                     }
                     Section {
                         row(.membership)
-                        WebRow("Open the web app", AppEnvironment.web)
+                        WebRow(String(localized: "Open the web app"), AppEnvironment.web)
                     }
                     Section {
                         SignOutButton()
@@ -52,13 +53,15 @@ struct AccountSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+                        .barSign().keyboardShortcut(.cancelAction)
                 }
             }
             .navigationDestination(for: MorePlace.self) { $0.screen }
             .libraryPlaces()
         }
         .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, 16) }
+        .tallSheet()
         .task { await app.loadMe() }
         .task { await membership.load() }
     }
@@ -74,8 +77,10 @@ struct AccountSheet: View {
             .aspectRatio(1.586, contentMode: .fit)
             .frame(maxWidth: 460)
             .overlay {
-                Text(app.me?.name ?? "Your library").font(.heading).foregroundStyle(Ink.ink)
-                    .padding(Theme.margin)
+                Text(app.me?.name ?? String(localized: "Your library")).font(.heading).foregroundStyle(
+                    Ink.ink
+                )
+                .padding(Theme.margin)
             }
     }
 
@@ -83,6 +88,6 @@ struct AccountSheet: View {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? ""
         let build = info?["CFBundleVersion"] as? String ?? ""
-        return "Version \(short) (\(build))"
+        return String(localized: "Version \(short) (\(build))")
     }
 }

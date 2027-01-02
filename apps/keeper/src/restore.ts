@@ -623,6 +623,7 @@ async function database(
         [...moved].map((id) => [id]),
       ),
     );
+  await numberEntries(steps, db);
   if (newer) await closeAccounts(env, steps, newer);
   await steps.do("set the counters", () => setSequences(db, manifest.schema));
   await steps.do("ask for the vectors", async () => {
@@ -1142,6 +1143,7 @@ async function member(
         set: { created_at: Date.now() },
       });
     });
+  await numberEntries(steps, library, id);
   await steps.do("ask for the vectors", () => askForVectors(db, id));
   return { ...total, files: await files(env, steps, id) };
 }
@@ -1168,6 +1170,46 @@ async function notIndexed(
     const row = JSON.parse(line) as string[];
     return !there.has(`${row[kind]}:${row[target]}`);
   });
+}
+
+/** Entries of the search index that one step looks at. */
+const ENTRIES_A_STEP = 5000;
+
+/**
+ * Each entry of the search index has a row in `search_entries` with its number (decision 1518),
+ * by which the API finds it. A backup holds none, since an entry that is put back may get
+ * another number: they are written again from the index, of everybody or of one member.
+ */
+async function numberEntries(steps: Steps, db: D1Database, member?: string): Promise<void> {
+  const whose = member === undefined ? "" : "AND user_id = ?2";
+  const binds = member === undefined ? [] : [member];
+  if (member !== undefined)
+    await steps.do("forget the old numbers", async () => {
+      await db.prepare("DELETE FROM search_entries WHERE user_id = ?").bind(member).run();
+    });
+  let after: number | null = 0;
+  for (let n = 1; after !== null; n++) {
+    const from: number = after;
+    after = await steps.do(`number the search entries ${n}`, async () => {
+      const last = await db
+        .prepare(
+          `SELECT MAX(r) AS r, COUNT(*) AS n FROM (SELECT rowid AS r FROM search_index
+           WHERE rowid > ?1 ${whose} ORDER BY rowid LIMIT ${ENTRIES_A_STEP})`,
+        )
+        .bind(from, ...binds)
+        .first<{ r: number | null; n: number }>();
+      if (!last?.r) return null;
+      await db
+        .prepare(
+          `INSERT OR REPLACE INTO search_entries (entry, user_id, kind, target_id, item_id)
+           SELECT rowid, user_id, kind, target_id, COALESCE(item_id, '') FROM search_index
+           WHERE rowid > ?1 ${whose} AND rowid <= ${Number(last.r)} ORDER BY rowid`,
+        )
+        .bind(from, ...binds)
+        .run();
+      return last.n < ENTRIES_A_STEP ? null : last.r;
+    });
+  }
 }
 
 /**

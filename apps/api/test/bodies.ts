@@ -40,6 +40,8 @@ export const BODIES: Record<
   makeSource: () => ({
     body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
   }),
+  // Empties Bob's own Deleted: what Alice deleted is not named, and stays (deletion.test.ts).
+  emptyDeleted: () => ({ body: { upTo: Date.now() + 86_400_000 } }),
   upload: () => ({ body: null }),
   updateItem: () => ({ body: { doNotProcess: true } }),
   moveToShelf: () => ({ body: { shelf: "reference" } }),

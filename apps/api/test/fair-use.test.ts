@@ -74,9 +74,11 @@ const enrichmentOf = async (cookie: string, item: string) =>
 
 const PAGE_A = article("Link rot", [
   "Archiving a snapshot of every saved page matters, because half of all cited links stop working.",
+  "What was read once should still be there when it is looked for again years later.",
 ]);
 const PAGE_B = article("Archives", [
   "Archiving a snapshot of every saved page is the defence against link rot in a library.",
+  "An archive keeps what its reader cared about, whatever happens to the site it came from.",
 ]);
 
 describe("fair use", () => {
@@ -295,7 +297,11 @@ describe("fair use", () => {
     expect(await exempt.admit("embed", "standard")).toBe(true);
     expect(await new Ledger(env.DB, id).admit("embed", "essential")).toBe(false);
     const before = await everyone();
-    await exempt.record("embed", "standard", { input: 10, output: 0 }, 1234);
+    await exempt.record("embed", "standard", { input: 10, output: 0 }, 1234, {
+      model: "a-model",
+      ms: 12,
+      fallback: false,
+    });
     expect((await everyone()) - before).toBe(1234);
   });
 

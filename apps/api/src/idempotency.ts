@@ -34,6 +34,12 @@ const ROUTES: [method: string, path: RegExp][] = [
   // Sent again, an edit would find its own first try and take it for somebody else's.
   ["PATCH", /^\/drafts\/[^/]+$/],
   ["POST", /^\/drafts$/],
+  // Sent again after the Collection was changed or removed elsewhere, each would undo that.
+  ["POST", /^\/collections$/],
+  ["PATCH", /^\/collections\/[^/]+$/],
+  ["DELETE", /^\/collections\/[^/]+$/],
+  ["POST", /^\/collections\/[^/]+\/items$/],
+  ["DELETE", /^\/collections\/[^/]+\/items\/[^/]+$/],
 ];
 
 export const KEEP_MS = 7 * 24 * 3600_000;

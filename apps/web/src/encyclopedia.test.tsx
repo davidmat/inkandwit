@@ -704,7 +704,7 @@ describe("a page", () => {
     await flush();
     const topic = screen.getByRole("region", { name: "Items in this Topic" });
     expect(within(topic).getAllByRole("listitem")).toHaveLength(7);
-    expect(within(topic).queryByRole("button")).toBeNull();
+    expect(within(topic).queryByRole("button", { name: /^Show/ })).toBeNull();
   });
 
   it('reads a relation from each end, never as its name with "(from)" (#384)', () => {

@@ -7,7 +7,7 @@ import { tracing } from "cloudflare:workers";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { Provider } from "@earendil-works/pi-ai/models";
 import type { ModelRef } from "@earendil-works/pi-durable";
-import { chatModel, costMicroEur, type Priority } from "@library/ai";
+import { chatModel, costMicroEur, type Effort, type Priority, takesEffort } from "@library/ai";
 import { effectiveConfig } from "../ai";
 import { Ledger } from "../ledger";
 import { agentHost, type RunKind } from "./host";
@@ -26,6 +26,10 @@ async function agentGateway(env: Env): Promise<{
     binding: env.AI,
     id: env.AI_GATEWAY_ID,
     collectLog: false,
+    // A fault that passes is tried once more before a run fails of it, and a provider that is
+    // silent is given up (decision 1802). The timeout is for its first byte, not for the answer.
+    retries: { maxAttempts: 2, retryDelayMs: 500, backoff: "constant" },
+    requestTimeoutMs: 120_000,
   });
   return { provider: ai.provider, model: (name: string) => ai(name) };
 }
@@ -44,6 +48,8 @@ export async function agentKnows(env: Env, name: string): Promise<boolean> {
   }
 }
 
+type Level = Effort | undefined;
+
 /**
  * The model provider and the `agent` workload's model: AI Gateway through the `AI` binding,
  * naming the model the admin portal (or the Worker's configuration) sets for `agent`, read again
@@ -52,20 +58,25 @@ export async function agentKnows(env: Env, name: string): Promise<boolean> {
  */
 export function agentModels(
   env: () => Env,
-): () => Promise<{ provider: Provider; model: ModelRef }> {
+): () => Promise<{ provider: Provider; model: ModelRef; effort: (kind: RunKind) => Level }> {
   let gateway: ReturnType<typeof agentGateway> | null = null;
   return async () => {
+    const { model: name, effort, chatEffort } = chatModel(await effectiveConfig(env()), "agent");
+    // A Chat answer is waited for, so it has a level of its own (decision 1801). A model that
+    // takes none is left as the harness has it: not thinking.
+    const level = (kind: RunKind): Level =>
+      takesEffort(name) ? ((kind === "chat" ? chatEffort : undefined) ?? effort) : undefined;
     const test = agentHost.provider;
     if (test)
       return {
+        effort: level,
         provider: test.provider,
         model: { provider: test.model.provider, modelId: test.model.id },
       };
     gateway ??= agentGateway(env());
     const { provider, model: named } = await gateway;
-    const { model: name } = chatModel(await effectiveConfig(env()), "agent");
     const model = named(name);
-    return { provider, model: { provider: model.provider, modelId: model.id } };
+    return { provider, effort: level, model: { provider: model.provider, modelId: model.id } };
   };
 }
 
@@ -86,7 +97,15 @@ export async function meter(
   };
   const config = await effectiveConfig(env);
   const cost = costMicroEur(config, "agent", usage);
-  await new Ledger(env.DB, host.userId()).record("agent", run?.priority ?? "standard", usage, cost);
+  // Pi dates a message when its request begins.
+  const call = { model: message.model, ms: Date.now() - message.timestamp, fallback: false };
+  await new Ledger(env.DB, host.userId()).record(
+    "agent",
+    run?.priority ?? "standard",
+    usage,
+    cost,
+    call,
+  );
   // The run's own total, for its scores (decision 322), and a span for the trace.
   if (run)
     host.sql.exec(

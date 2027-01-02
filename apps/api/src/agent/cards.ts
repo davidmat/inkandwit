@@ -16,10 +16,12 @@ import type { CardRef } from "@library/schema";
 import { connectorList } from "@library/sources";
 import {
   CARD_FADE_MS,
+  CARDS_PER_INSIGHTS_RUN,
   type CardDraft,
   Cards,
   NOTABILITY_THRESHOLD,
   OPTIONAL_KINDS,
+  PAIR_KINDS,
   RECOMMENDATIONS_PER_DAY,
   recommendationsOn,
 } from "../cards";
@@ -27,7 +29,8 @@ import { Comments } from "../encyclopedia/comments";
 import { InstructedActions, type Instruction } from "../encyclopedia/items";
 import { Ledger } from "../ledger";
 import type { ActionResult } from "../librarian";
-import { postRecall } from "../recall";
+import { sourceAddress } from "../periodicals";
+import { QUOTE_MAX, quoteProblem } from "../quotes";
 import { specificity, topicNames } from "../specific";
 import { now } from "../util";
 import type { ToolHost } from "./tools";
@@ -98,6 +101,13 @@ const refsField = opt(
         "collection",
       ] as const),
       id: str(),
+      quote: opt(
+        str({
+          maxLength: QUOTE_MAX,
+          description:
+            "What it says, word for word, in its own language. Required on your own for both sides of a contradiction or a connection, and checked: read an item before you quote it",
+        }),
+      ),
     }),
     { maxItems: 20 },
   ),
@@ -151,14 +161,29 @@ export function cardTools(host: ToolHost): ToolRegistration[] {
         });
         if (refused) return text(`Not posted: ${refused}.`, true);
       }
-      const repeated = await new Cards(db(), host.userId()).repeats(draft.kind, draft.refs ?? []);
+      const cards = new Cards(db(), host.userId());
+      const repeated =
+        draft.kind === "recommendation"
+          ? await cards.recommendedBefore(draft.subject?.id ?? "")
+          : await cards.repeats(draft.kind, draft.refs ?? []);
       if (repeated) return text(`Not posted: ${repeated}.`, true);
     }
+    // A quote is checked whoever asked; on its own the Librarian quotes both sides of a pair.
+    const misquoted = await quoteProblem(
+      db(),
+      host.userId(),
+      draft.refs ?? [],
+      !inChat && PAIR_KINDS.has(draft.kind) ? 2 : 0,
+    );
+    if (misquoted) return text(`Not posted: ${misquoted}.`, true);
     if (
       OPTIONAL_KINDS.has(draft.kind) &&
       !(await new Ledger(db(), host.userId()).admit("agent", "optional"))
     )
       return text("Not posted: discovery and insight cards wait for now.", true);
+    // Counted last, so a card that was refused takes no place.
+    if (run?.kind === "insights" && !host.notes.take(run.id, "card", CARDS_PER_INSIGHTS_RUN))
+      return text(`Not posted: at most ${CARDS_PER_INSIGHTS_RUN} cards in one run.`, true);
     const id = await new Cards(db(), host.userId()).post({
       ...draft,
       origin: inChat ? "chat" : "automatic",
@@ -195,7 +220,7 @@ export function cardTools(host: ToolHost): ToolRegistration[] {
   const postCard: ToolRegistration<typeof CardArgs> = {
     name: "post_card",
     description:
-      "Post a card to the owner's Bulletin: an insight, a connection between things in the library, a contradiction between sources, a notable Encyclopedia update, a question, or a recommendation. On your own, post only what is notable, cite in refs what it is about (two things for a connection or contradiction) and say in the body what in them you mean; cards that name nothing in particular are refused; a contradiction or connection that an earlier card already raised (the same highlight, or two of the same items or pages) is refused, and at most two of each wait on the board; in Chat, post a card only when the owner asks for one. A recommendation names one item already in the Library or the Archive that recent reading made more relevant, with what made it so in refs; never a list of what to read next (that is Up next).",
+      "Post a card to the owner's Bulletin: an insight, a connection between things in the library, a contradiction between sources, a notable Encyclopedia update, a question, or a recommendation. On your own, post only what is notable, cite in refs what it is about (two things for a connection or contradiction) and say in the body what in them you mean; cards that name nothing in particular are refused; a contradiction or connection quotes both sides (a quote with two of the refs, word for word, which is checked); what an earlier card already raised (the same highlight, the same things) is refused, and at most two contradictions and two connections wait on the board; in Chat, post a card only when the owner asks for one. A recommendation names one item already in the Library or the Archive that recent reading made more relevant, with what made it so in refs; never a list of what to read next (that is Up next).",
     parameters: CardArgs,
     async execute({ kind, body, refs, notability, itemId }, api) {
       const run = runOf(api.conversationId);
@@ -238,7 +263,8 @@ export function cardTools(host: ToolHost): ToolRegistration[] {
       const missing = connector.fields.filter((f) => f.required && !values[f.name]?.trim());
       if (missing.length)
         return text(`Not posted: give ${missing.map((f) => f.name).join(", ")}.`, true);
-      const address = Object.values(values).join(" ").trim();
+      const address = sourceAddress(kind, values);
+      if (!address) return text("Not posted: those fields make no source.", true);
       const subscribed = await db()
         .prepare(
           "SELECT id FROM sources WHERE user_id = ? AND kind = ? AND deleted_at IS NULL AND address = ?",
@@ -246,8 +272,17 @@ export function cardTools(host: ToolHost): ToolRegistration[] {
         .bind(host.userId(), kind, address)
         .first();
       if (subscribed) return text("Not posted: the owner already subscribes to it.", true);
+      const run = runOf(api.conversationId);
+      // Asked for in Chat, a source may be suggested again whatever became of it before.
+      if (run?.kind !== "chat") {
+        const before = await new Cards(db(), host.userId()).sourceSuggested(kind, address);
+        if (before === "dismissed")
+          return text("Not posted: the owner dismissed that source before.", true);
+        if (before === "new" || before === "seen")
+          return text("Not posted: that source is suggested on the board already.", true);
+      }
       return post(
-        runOf(api.conversationId),
+        run,
         {
           kind: "source_suggestion",
           body: reason,
@@ -417,30 +452,8 @@ export function cardTools(host: ToolHost): ToolRegistration[] {
     },
   };
 
-  const RecallArgs = obj({
-    highlightId: str({ description: "A highlight listed under Recall in your task" }),
-    question: str({
-      description: "One short question its words answer, without giving the answer away",
-      minLength: 8,
-      maxLength: 300,
-    }),
-  });
-  const postRecallCard: ToolRegistration<typeof RecallArgs> = {
-    name: "post_recall",
-    description:
-      "Post a recall card: a question on one of the owner's highlights that is due today. The answer shown to the owner is the highlight itself.",
-    parameters: RecallArgs,
-    async execute({ highlightId, question }, api) {
-      const run = runOf(api.conversationId);
-      const result = await postRecall(db(), host.userId(), highlightId, question, run?.id ?? null);
-      if ("error" in result) return text(`Not posted: ${result.error}.`, true);
-      return text(`Posted recall card ${result.cardId}.`);
-    },
-  };
-
   return [
     postCard,
-    postRecallCard,
     suggestSource,
     suggestCollection,
     changeCollection,

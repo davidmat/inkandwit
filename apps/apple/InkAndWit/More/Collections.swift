@@ -1,55 +1,11 @@
 import SwiftUI
 
 /// "4 items", as a Collection says what it holds.
-private func holds(_ count: Int) -> String { count == 1 ? "1 item" : "\(count) items" }
+private func holds(_ count: Int) -> String { itemsWords(count) }
 
 private func line(_ count: Int, _ isKept: Bool) -> String {
-    [holds(count), isKept ? "Not for publication" : nil].compactMap { $0 }.joined(separator: " · ")
-}
-
-/// Every Collection, by name.
-@Observable
-final class CollectionsModel {
-    private let library: Library
-    private(set) var collections: [ListedCollection]?
-    private(set) var failure: Failure?
-
-    init(library: Library) {
-        self.library = library
-        collections = library.kept.last("collections", as: CollectionList.self)?.collections
-    }
-
-    func load() async {
-        do {
-            collections = try await library.read("collections") {
-                try await library.api.collections()
-            }.collections
-            failure = nil
-        } catch let failure as Failure {
-            self.failure = failure
-        } catch {}
-    }
-
-    func make(_ name: String) async throws {
-        _ = try await library.api.makeCollection(name)
-        await load()
-    }
-
-    func rename(_ id: String, to name: String) async throws {
-        _ = try await library.api.rename(collection: id, to: name)
-        await load()
-    }
-
-    func keep(_ id: String, fromPublication kept: Bool) async throws {
-        _ = try await library.api.keep(collection: id, fromPublication: kept)
-        await load()
-    }
-
-    func remove(_ id: String) async throws {
-        try await library.api.removeCollection(id)
-        library.kept.forget("collection:\(id)")
-        await load()
-    }
+    [holds(count), isKept ? String(localized: "Not for publication") : nil].compactMap { $0 }.joined(
+        separator: " · ")
 }
 
 /// What the member is asked about a Collection, in the list of them and on its own page.
@@ -121,7 +77,7 @@ private struct CollectionQuestions: ViewModifier {
 }
 
 /// Said once a Collection is gone.
-private let removedWords = "Collection removed. Its items are still in the library."
+private let removedWords = String(localized: "Collection removed. Its items are still in the library.")
 
 struct CollectionsScreen: View {
     @Environment(AppModel.self) private var app
@@ -156,25 +112,28 @@ private struct CollectionsPage: View {
                 }
                 .contextMenu {
                     CollectionMenu(collection: collection.plain, question: question) { kept in
-                        act { try await model.keep(collection.id, fromPublication: kept) }
+                        act { try app.library.keep(collection.plain, fromPublication: kept) }
                     }
                 }
                 .raisedRows()
             }
+            .readableRows()
             .onPaper()
-            .refreshable { await model.load() }
+            .refreshable { await app.library.refresh() }
             .overlay {
                 if collections.isEmpty {
                     NothingHere(
-                        title: "No Collections yet", symbol: "square.stack",
+                        title: String(localized: "No Collections yet"), symbol: "square.stack",
                         words:
-                            "Collections are groupings you make, like playlists, and an item can be in as many as you like."
+                            String(
+                                localized:
+                                    "Collections are groupings you make, like playlists, and an item can be in as many as you like."
+                            )
                     )
                 }
             }
         }
-        .navigationTitle("Collections")
-        .navigationBarTitleDisplayMode(.inline)
+        .placeTitle(String(localized: "Collections"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New Collection", systemImage: "plus") {
@@ -193,96 +152,27 @@ private struct CollectionsPage: View {
             CollectionQuestions(
                 question: question,
                 rename: { collection, name in
-                    act { try await model.rename(collection.id, to: name) }
+                    act { try app.library.rename(collection, to: name) }
                 },
                 remove: { collection in
                     act {
-                        try await model.remove(collection.id)
+                        try app.library.remove(collection)
                         app.notice = Notice(words: removedWords)
                     }
-                }))
-        // Each time it is come back to: one may have been renamed or removed meanwhile.
-        .onAppear { Task { await model.load() } }
+                })
+        )
+        .onChange(of: app.changes) { model.read() }
+        .task { await model.load() }
     }
 
     private func make() {
         let name = String(self.name.trimmed.prefix(100))
         guard !name.isEmpty else { return }
-        act { try await model.make(name) }
+        act { try app.library.makeCollection(name) }
     }
 
-    private func act(_ change: @escaping () async throws -> Void) {
-        Task {
-            do { try await change() } catch { app.say(error) }
-        }
-    }
-}
-
-/// One Collection and what it holds.
-@Observable
-final class CollectionModel {
-    let id: String
-    private let library: Library
-    private(set) var detail: CollectionDetail?
-    private(set) var failure: Failure?
-
-    init(id: String, library: Library) {
-        self.id = id
-        self.library = library
-        detail = library.kept.last("collection:\(id)", as: CollectionDetail.self)
-        read()
-    }
-
-    /// As the phone has them now, which knows a move or a deletion the API was not told of yet.
-    private(set) var items: [Item] = []
-    /// Those the phone has held since this was opened: one it holds no more was deleted.
-    private var held: Set<String> = []
-
-    func read() {
-        items = (detail?.items ?? []).compactMap { item in
-            if let now = library.kept.item(item.id) {
-                held.insert(item.id)
-                return now
-            }
-            return held.contains(item.id) ? nil : item
-        }
-    }
-
-    func load() async {
-        do {
-            detail = try await library.read("collection:\(id)") {
-                try await library.api.collection(id)
-            }
-            read()
-            failure = nil
-        } catch let failure as Failure {
-            self.failure = failure
-            if failure.status == 404 {
-                detail = nil
-                read()
-                library.kept.forget("collection:\(id)")
-            }
-        } catch {}
-    }
-
-    func rename(to name: String) async throws {
-        _ = try await library.api.rename(collection: id, to: name)
-        await load()
-    }
-
-    func keep(fromPublication kept: Bool) async throws {
-        _ = try await library.api.keep(collection: id, fromPublication: kept)
-        await load()
-    }
-
-    func remove(_ item: Item) async throws {
-        try await library.api.remove(item.id, fromCollection: id)
-        await load()
-    }
-
-    func remove() async throws {
-        try await library.api.removeCollection(id)
-        library.kept.forget("collection:\(id)")
+    private func act(_ change: () throws -> Void) {
+        do { try change() } catch { app.say(error) }
     }
 }
 
@@ -306,7 +196,7 @@ private struct CollectionPage: View {
     }
 
     var body: some View {
-        Loaded(thing: model.detail, failure: model.failure, load: model.load) { detail in
+        Loaded(thing: model.collection, failure: model.failure, load: model.load) { collection in
             List {
                 Section {
                     ForEach(model.items) { item in
@@ -315,47 +205,50 @@ private struct CollectionPage: View {
                         }
                         .swipeActions(edge: .trailing) {
                             Button("Take out", systemImage: "minus.circle") {
-                                act { try await model.remove(item) }
+                                takeOut(item)
                             }
                             .tint(Ink.inkMuted.color)
                         }
                         .modifier(ItemMenu(item: item) { filed = $0 })
                     }
                 } header: {
-                    GroupName(line(model.items.count, detail.collection.notForPublication))
+                    GroupName(line(model.items.count, collection.notForPublication))
                 }
                 .raisedRows()
             }
+            .readableRows()
             .onPaper()
-            .refreshable { await model.load() }
+            .refreshable { await app.library.refresh() }
             .overlay {
                 if model.items.isEmpty {
                     NothingHere(
-                        title: "Nothing in it yet", symbol: "square.stack",
-                        words: "Hold an item in a list, or open its More menu, and choose Collections.")
+                        title: String(localized: "Nothing in it yet"), symbol: "square.stack",
+                        words: String(
+                            localized:
+                                "Hold an item in a list, or open its More menu, and choose Collections."))
                 }
             }
         }
-        .navigationTitle(model.detail?.collection.name ?? "")
+        .navigationTitle(model.collection?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let collection = model.detail?.collection {
+            if let collection = model.collection {
                 ToolbarItem(placement: .topBarTrailing) { menu(collection).barSign() }
             }
         }
         .modifier(
             CollectionQuestions(
                 question: question,
-                rename: { _, name in act { try await model.rename(to: name) } },
+                rename: { collection, name in act { try app.library.rename(collection, to: name) } },
                 remove: { _ in
                     act {
-                        try await model.remove()
+                        try model.remove()
                         app.notice = Notice(words: removedWords)
                         dismiss()
                     }
-                }))
-        // It can have been taken out of this one there.
-        .sheet(item: $filed, onDismiss: { Task { await model.load() } }) {
+                })
+        )
+        .sheet(item: $filed) {
             CollectionsSheet(item: $0.id, library: app.library)
         }
         .onChange(of: app.changes) { model.read() }
@@ -365,109 +258,29 @@ private struct CollectionPage: View {
     private func menu(_ collection: LibraryCollection) -> some View {
         Menu("More", systemImage: "ellipsis") {
             CollectionMenu(collection: collection, question: question) { kept in
-                act { try await model.keep(fromPublication: kept) }
+                act { try app.library.keep(collection, fromPublication: kept) }
             }
         }
     }
 
-    private func act(_ change: @escaping () async throws -> Void) {
-        Task {
-            do { try await change() } catch { app.say(error) }
+    private func takeOut(_ item: Item) {
+        act {
+            let undo = try model.takeOut(item)
+            app.notice = Notice(
+                words: String(localized: "Taken out of the Collection."), act: String(localized: "Take Out"),
+                undo: undo)
         }
     }
-}
 
-/// Which Collections an item is in, changed one press at a time.
-@Observable
-final class ItemCollectionsModel {
-    private let item: String
-    private let library: Library
-    private(set) var collections: [LibraryCollection]?
-    private(set) var suggested: Set<String> = []
-    /// As the member wants it, and as the API last said it.
-    private(set) var chosen: Set<String> = []
-    private var said: Set<String> = []
-    private var isSending = false
-    private(set) var failure: Failure?
-
-    init(item: String, library: Library) {
-        self.item = library.kept.real(item)
-        self.library = library
-    }
-
-    func load() async {
-        do {
-            async let asked = library.api.collections(for: item)
-            let now = try await library.api.collections(of: item)
-            let list = try await asked
-            said = Set(now.collectionIds)
-            chosen = said
-            suggested = Set(list.suggested)
-            let all = list.collections.map(\.plain)
-            // The suggested ones first, in the Librarian's order.
-            collections =
-                list.suggested.compactMap { id in all.first { $0.id == id } }
-                + all.filter { !suggested.contains($0.id) }
-            failure = nil
-        } catch let failure as Failure {
-            self.failure = failure
-        } catch {}
-    }
-
-    func toggle(_ id: String) async {
-        if chosen.remove(id) == nil { chosen.insert(id) }
-        await send()
-    }
-
-    /// Puts the item in the Collection of this name, which is made when there is none.
-    func add(_ name: String) async -> Bool {
-        failure = nil
-        do {
-            let made = try await library.api.makeCollection(name)
-            if collections?.contains(where: { $0.id == made.id }) != true {
-                collections = [made] + (collections ?? [])
-            }
-            chosen.insert(made.id)
-            await send()
-            return failure == nil
-        } catch let failure as Failure {
-            self.failure = failure
-        } catch {}
-        return false
-    }
-
-    /// One after the other, each with all of what is wanted by then.
-    private func send() async {
-        guard !isSending else { return }
-        isSending = true
-        defer { isSending = false }
-        failure = nil
-        while chosen != said {
-            let asked = chosen
-            do {
-                said = Set(try await library.api.put(item, in: asked.sorted()).collectionIds)
-                if chosen == asked { chosen = said }
-            } catch let failure as Failure {
-                chosen = said
-                self.failure = failure
-            } catch {
-                chosen = said
-            }
-        }
-    }
-}
-
-extension ListedCollection {
-    fileprivate var plain: LibraryCollection {
-        LibraryCollection(
-            id: id, name: name, notForPublication: notForPublication, createdAt: createdAt,
-            updatedAt: updatedAt)
+    private func act(_ change: () throws -> Void) {
+        do { try change() } catch { app.say(error) }
     }
 }
 
 /// The Collections of an item: a press puts it in one or takes it out, and the field finds one by
 /// its name or makes it.
 struct CollectionsSheet: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var model: ItemCollectionsModel
     @State private var words = ""
@@ -483,9 +296,9 @@ struct CollectionsSheet: View {
                     if let failure = model.failure {
                         Text(failure.words).foregroundStyle(Ink.danger).raisedRows()
                     }
-                    if !name.isEmpty, !all.contains(where: { isNamed($0) }) {
+                    if !name.isEmpty, !all.contains(where: { $0.isNamed(name) }) {
                         Button("New Collection “\(name)”", systemImage: "plus") {
-                            Task { if await model.add(name) { words = "" } }
+                            if model.add(name) { words = "" }
                         }
                         .raisedRows()
                     }
@@ -497,36 +310,35 @@ struct CollectionsSheet: View {
                 .overlay {
                     if all.isEmpty, name.isEmpty {
                         NothingHere(
-                            title: "No Collections yet", symbol: "square.stack",
-                            words: "Name one above to put this in it.")
+                            title: String(localized: "No Collections yet"), symbol: "square.stack",
+                            words: String(localized: "Name one above to put this in it."))
                     }
                 }
             }
             .searchable(
                 text: $words, placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Find or name a Collection")
+                prompt: "Find or name a Collection"
+            )
             .navigationTitle("Collections")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+                        .barSign().keyboardShortcut(.cancelAction)
                 }
             }
         }
         .partSheet()
+        .onChange(of: app.changes) { model.read() }
         .task { await model.load() }
     }
 
     private var name: String { String(words.trimmed.prefix(100)) }
 
-    private func isNamed(_ collection: LibraryCollection) -> Bool {
-        collection.name.compare(name, options: .caseInsensitive) == .orderedSame
-    }
-
     private func row(_ collection: LibraryCollection) -> some View {
         let isIn = model.chosen.contains(collection.id)
         return Button {
-            Task { await model.toggle(collection.id) }
+            model.toggle(collection)
         } label: {
             HStack(spacing: 10) {
                 Text(collection.name).font(.rowTitle).foregroundStyle(Ink.ink)

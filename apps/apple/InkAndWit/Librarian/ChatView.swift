@@ -15,7 +15,8 @@ struct ChatView: View {
 
     /// Ways to begin, for who has not asked anything yet.
     private static let starters = [
-        "What did I save this week?", "Which of my sources disagree?", "What have I highlighted lately?",
+        String(localized: "What did I save this week?"), String(localized: "Which of my sources disagree?"),
+        String(localized: "What have I highlighted lately?"),
     ]
 
     /// A question asked after it, or an answer still being written, takes nothing away from it.
@@ -36,7 +37,8 @@ struct ChatView: View {
                 guard let answer else { return }
                 let words: String =
                     answer.status == .failed
-                    ? "The Librarian could not answer." : "The Librarian answered."
+                    ? String(localized: "The Librarian could not answer.")
+                    : String(localized: "The Librarian answered.")
                 AccessibilityNotification.Announcement(words).post()
             }
             .onChange(of: chat.subject?.id, initial: true) {
@@ -63,6 +65,7 @@ struct ChatView: View {
             .padding(.horizontal, Theme.margin)
             .padding(.vertical, 12)
         }
+        .readableRows()
         .defaultScrollAnchor(.bottom)
         .scrollPosition($position)
         .onScrollGeometryChange(for: Bool.self) { place in
@@ -176,6 +179,7 @@ struct ChatView: View {
                             .foregroundStyle(Ink.onAction)
                     }
                     .labelStyle(.iconOnly)
+                    .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.circle)
                     .tint(Ink.action.color)
@@ -190,6 +194,7 @@ struct ChatView: View {
         .padding(.trailing, isBlank ? 18 : 4)
         .padding(.vertical, 2)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
+        .frame(maxWidth: ThisDevice.isPad ? 720 : nil)
         .padding(.horizontal, Theme.margin)
         .padding(.vertical, 8)
     }
@@ -202,8 +207,8 @@ struct ChatView: View {
 /// "Today", "Yesterday", then the day.
 func dayWords(_ time: Double) -> String {
     let date = Date(timeIntervalSince1970: time / 1000)
-    if Calendar.current.isDateInToday(date) { return "Today" }
-    if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
+    if Calendar.current.isDateInToday(date) { return String(localized: "Today") }
+    if Calendar.current.isDateInYesterday(date) { return String(localized: "Yesterday") }
     return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
 }
 
@@ -267,10 +272,14 @@ private struct MessageView: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     // What it did last, in one place: a long search is not a growing list.
-                    Text(message.body.isEmpty ? message.steps.last ?? "Thinking…" : "Writing…")
-                        .font(.meta)
-                        .foregroundStyle(Ink.inkMuted)
-                        .contentTransition(.opacity)
+                    Text(
+                        message.body.isEmpty
+                            ? message.steps.last ?? String(localized: "Thinking…")
+                            : String(localized: "Writing…")
+                    )
+                    .font(.meta)
+                    .foregroundStyle(Ink.inkMuted)
+                    .contentTransition(.opacity)
                 }
                 .animation(.default, value: message.steps.count)
             } else if message.status == .failed {
@@ -293,7 +302,8 @@ private struct MessageView: View {
                     ForEach(shownSources) { source in
                         NavigationLink(value: source.target) {
                             SourceLabel(
-                                title: source.title, kind: source.isPage ? "Page" : "Item",
+                                title: source.title,
+                                kind: source.isPage ? String(localized: "Page") : String(localized: "Item"),
                                 symbol: source.isPage ? "book.closed" : "doc.text",
                                 note: source.note)
                         }
@@ -362,8 +372,10 @@ private struct MessageView: View {
 
     private var author: String {
         switch message.author {
-        case .librarian: "Librarian"
-        default: "\(message.authorName ?? "An assistant") (connected assistant)"
+        case .librarian: String(localized: "Librarian")
+        default:
+            String(
+                localized: "\(message.authorName ?? String(localized: "An assistant")) (connected assistant)")
         }
     }
 
@@ -408,7 +420,11 @@ struct ChatSource: Identifiable, Equatable {
 
     var isPage: Bool { if case .page = place { true } else { false } }
     var note: String? {
-        highlights == 0 ? nil : "\(highlights) \(highlights == 1 ? "highlight" : "highlights")"
+        switch highlights {
+        case 0: nil
+        case 1: String(localized: "1 highlight")
+        default: String(localized: "\(highlights) highlights")
+        }
     }
 
     static func of(_ citations: [Citation]) -> [ChatSource] {
@@ -425,7 +441,8 @@ struct ChatSource: Identifiable, Equatable {
             } else {
                 found.append(
                     ChatSource(
-                        place: place, title: citation.title ?? "Untitled", highlights: count,
+                        place: place, title: citation.title ?? String(localized: "Untitled"),
+                        highlights: count,
                         highlight: count == 1 ? citation.id : nil))
             }
         }

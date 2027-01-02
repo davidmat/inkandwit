@@ -18,6 +18,7 @@
  */
 import { librarianOf, storeFlag } from "./agent/runtime";
 import { A_MEMBER, countGone } from "./groups";
+import { removeAllPassages } from "./passages";
 import { countRemoval, rollUp } from "./statistics";
 import { storeOf } from "./store/door";
 import { now } from "./util";
@@ -78,6 +79,7 @@ export const MEMBER_TABLES = [
   "reports",
   "run_scores",
   "search_index",
+  "search_entries",
   "sessions",
   "sign_in_flows",
   "snapshots",
@@ -132,6 +134,9 @@ class Budget {
   constructor(private left: number) {}
   spend(calls = 1): void {
     this.left -= calls;
+  }
+  get room(): number {
+    return Math.max(this.left, 0);
   }
   get spent(): boolean {
     return this.left <= 0;
@@ -240,6 +245,11 @@ async function removeAccount(
       counts.files += listed.objects.length;
     }
   }
+
+  // The passages of its texts, before the items that tell how many there are.
+  const passages = await removeAllPassages(env.DB, env.VECTORS, userId, budget.room);
+  budget.spend(passages.calls);
+  if (!passages.done) return false;
 
   for (const table of MEMBER_TABLES) {
     const kinds = VECTORS_OF[table];

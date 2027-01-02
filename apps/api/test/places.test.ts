@@ -56,11 +56,13 @@ function across(): string[] {
 const ACROSS: Record<string, keyof typeof SPLITS> = {
   "store/moves.ts: INSERT OR REPLACE INTO report_marks (id, user_id, expires_at) SELECT id, user_id, expires_ #cf271a06":
     "mover",
-  'agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store = \'shar #f0d81216':
+  'agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store = \'shar #d7b8d72f':
     "alarm",
   "agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_activity_at #4b274011":
     "alarm",
   "agent/schedule.ts: SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_upkeep_at,  #13295afd":
+    "alarm",
+  "agent/schedule.ts: SELECT DISTINCT u.id FROM page_comments c INDEXED BY page_comments_waiting CROSS JOIN user #4bc2e39e":
     "alarm",
   "reports.ts: SELECT COUNT(*) AS n FROM reports r JOIN users u ON u.id = r.user_id AND u.removal_at IS N #8fca0bf2":
     "portal",

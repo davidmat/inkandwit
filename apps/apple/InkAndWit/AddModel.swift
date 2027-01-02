@@ -135,14 +135,29 @@ final class AddModel {
             var words: [String] = []
             if !saved.isEmpty { words.append(savedWords(saved)) }
             if !subscribed.isEmpty {
-                words.append("Subscribed to \(subscribed.map { "“\($0)”" }.joined(separator: ", ")).")
+                let names = subscribed.map { "“\($0)”" }.joined(separator: ", ")
+                words.append(String(localized: "Subscribed to \(names)."))
             }
             if waiting + waitingFiles == 1 {
-                words.append("Kept on this iPhone. It is saved when you are online.")
-            } else if waiting + waitingFiles > 1 {
-                let what = waitingFiles == 0 ? "links" : waiting == 0 ? "files" : "things"
                 words.append(
-                    "\(waiting + waitingFiles) \(what) are kept on this iPhone. They are saved when you are online.")
+                    String(localized: "Kept on this \(ThisDevice.name). It is saved when you are online."))
+            } else if waiting + waitingFiles > 1 {
+                let device = ThisDevice.name
+                words.append(
+                    waitingFiles == 0
+                        ? String(
+                            localized:
+                                "\(waiting) links are kept on this \(device). They are saved when you are online."
+                        )
+                        : waiting == 0
+                            ? String(
+                                localized:
+                                    "\(waitingFiles) files are kept on this \(device). They are saved when you are online."
+                            )
+                            : String(
+                                localized:
+                                    "\(waiting + waitingFiles) things are kept on this \(device). They are saved when you are online."
+                            ))
             }
             return words.joined(separator: " ")
         }
@@ -150,11 +165,14 @@ final class AddModel {
         /// What is left, with the API's reason.
         var trouble: String? {
             guard let first = failed.first else { return nil }
-            if failed.count == 1, saved.isEmpty, subscribed.isEmpty, waiting + waitingFiles == 0 { return first.words }
+            if failed.count == 1, saved.isEmpty, subscribed.isEmpty, waiting + waitingFiles == 0 {
+                return first.words
+            }
             let reasons = failed.prefix(3).map { "\($0.name): \($0.words)" }
-            let more = failed.count > 3 ? ["And \(failed.count - 3) more."] : []
-            return ([words, "\(failed.count) could not be saved."] + reasons + more).filter { !$0.isEmpty }
-                .joined(separator: " ")
+            let more = failed.count > 3 ? [String(localized: "And \(failed.count - 3) more.")] : []
+            return ([words, String(localized: "\(failed.count) could not be saved.")] + reasons + more).filter
+            { !$0.isEmpty }
+            .joined(separator: " ")
         }
     }
 
@@ -163,7 +181,7 @@ final class AddModel {
     func save(with library: Library, keep: (String, Shelf?) -> Bool) async -> String? {
         guard !isSaving else { return nil }
         guard !links.isEmpty else {
-            if !text.trimmed.isEmpty { error = "That is not a web address." }
+            if !text.trimmed.isEmpty { error = String(localized: "That is not a web address.") }
             return nil
         }
         let links = links
@@ -172,7 +190,7 @@ final class AddModel {
             await ask(
                 links.filter { picked[$0] == nil && (found[$0] == nil || guessed.contains($0)) }, library.api)
             for (at, link) in links.enumerated() {
-                if links.count > 1 { doing = "Saving \(at + 1) of \(links.count)…" }
+                if links.count > 1 { doing = String(localized: "Saving \(at + 1) of \(links.count)…") }
                 do {
                     if choice(for: link) == .subscribe, let source = source(of: link) {
                         let made = try await library.subscribe(source.kind, source.settings)
@@ -200,8 +218,10 @@ final class AddModel {
         let words = await work { outcome in
             for (at, file) in files.enumerated() {
                 let name = file.lastPathComponent
-                let count = files.count > 1 ? " (\(at + 1) of \(files.count))" : ""
-                doing = "Sending “\(name)”\(count)…"
+                doing =
+                    files.count > 1
+                    ? String(localized: "Sending “\(name)” (\(at + 1) of \(files.count))…")
+                    : String(localized: "Sending “\(name)”…")
                 // A file of another app's is lent for as long as it is asked for.
                 let isLent = file.startAccessingSecurityScopedResource()
                 defer { if isLent { file.stopAccessingSecurityScopedResource() } }

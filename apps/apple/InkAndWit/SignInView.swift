@@ -87,7 +87,7 @@ struct SignInView: View {
                     Text("New accounts are closed at the moment.")
                         .font(.meta)
                         .foregroundStyle(Ink.inkMuted)
-                    link("Ask for an invitation", to: SitePage.requestSlip)
+                    link(String(localized: "Ask for an invitation"), to: SitePage.requestSlip)
                 }
             }
             // Under each other where the words are set large.

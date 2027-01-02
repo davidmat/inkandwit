@@ -105,23 +105,32 @@ describe("time-aware claims", () => {
           shelf: "done",
           progress: "finished",
           asOf: { day: "2021-05-04", basis: "published" },
+          reason: "saved",
           topics: [],
           sourcePageId: null,
           evidence: [
-            { ref: "item:i1", weight: 1, label: "the item", text: "Raft elects a leader." },
+            {
+              ref: "item:i1",
+              weight: 1,
+              label: "the item",
+              text: "Raft elects a leader.",
+              pages: [],
+            },
           ],
         },
       ],
     };
     const prompt = compilePrompt(plan);
-    expect(prompt).toContain("[item:i1] “Raft in 2021” (read: full weight; published 2021-05-04)");
+    expect(prompt).toContain(
+      "[item:i1] “Raft in 2021” (saved; read: full weight; published 2021-05-04)",
+    );
     expect(prompt).toContain('"As of March 2025, ...".');
     // A saved day is only when the owner kept the source, so compile runs are not shown it.
     const [first] = plan.items;
     if (!first) throw new Error("no item");
     const saved = { ...first, asOf: { day: "2026-01-02", basis: "saved" as const } };
     expect(compilePrompt({ ...plan, items: [saved] })).toContain(
-      "[item:i1] “Raft in 2021” (read: full weight)",
+      "[item:i1] “Raft in 2021” (saved; read: full weight)",
     );
   });
 

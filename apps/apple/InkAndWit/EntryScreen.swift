@@ -32,9 +32,15 @@ final class EntryModel {
     func load() async {
         failure = nil
         read()
+        if entry == nil {
+            // Opened before the phone knew of it, as an item is.
+            await library.sync()
+            read()
+        }
         guard let entry else {
-            failure = Failure(
-                words: "This entry is not in Feeds any more.", status: 404)
+            failure =
+                library.failure
+                ?? Failure(words: String(localized: "This entry is not in Feeds any more."), status: 404)
             return
         }
         let first = source?.content ?? .auto
@@ -120,13 +126,14 @@ final class EntryModel {
 
     /// What stands between the title and the text, when there is something to say.
     var note: String? {
-        if isReadingPage { return "Reading the full page…" }
+        if isReadingPage { return String(localized: "Reading the full page…") }
         if let failure {
-            let missing = said?.origin == .page ? "What the feed sent" : "The full page"
-            return "\(missing) could not be read. \(failure.words)"
+            return said?.origin == .page
+                ? String(localized: "What the feed sent could not be read. \(failure.words)")
+                : String(localized: "The full page could not be read. \(failure.words)")
         }
         if let why = said?.pageError, said?.origin == .feed {
-            return "The full page could not be read. \(pageWords(why))"
+            return String(localized: "The full page could not be read. \(pageWords(why))")
         }
         return nil
     }
@@ -179,7 +186,8 @@ private struct EntryReader: View {
         .navigationTitle(isTitleAway ? model.entry?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .putsTabBarAway()
+        .keys(keys, follows: [steps.before?.id, steps.after?.id])
         .toolbarVisibility(isReadingOn ? .hidden : .automatic, for: .bottomBar)
         .fullScreenCover(item: $picture) { PictureScreen(picture: $0, page: page) }
         .task {
@@ -189,6 +197,7 @@ private struct EntryReader: View {
             page.onStep = steps.go
             page.onTitle = { isTitleAway = $0 }
             page.onLink = { openURL($0, prefersInApp: true) }
+            page.onMoved = { [weak page = page, app] in app.offerWayBack($0, in: page) }
             page.on.playing = {
                 player?.pause()
                 app.endListening(another: true)
@@ -198,7 +207,8 @@ private struct EntryReader: View {
                 player?.stop()
                 player = Player(
                     .youtube(id), src: src, title: model.entry?.name ?? "", artist: "",
-                    from: second, starts: true, onStart: {
+                    from: second, starts: true,
+                    onStart: {
                         page?.pause()
                         app.endListening(another: true)
                     })
@@ -225,11 +235,34 @@ private struct EntryReader: View {
         } else if let failure = model.failure {
             VStack(spacing: 0) {
                 FailureView(failure: failure) { await model.load() }
-                if let url { Button("Open the original") { openURL(url, prefersInApp: true) }.padding(.bottom, 24) }
+                if let url {
+                    Button("Open the original") { openURL(url, prefersInApp: true) }.padding(.bottom, 24)
+                }
             }
         } else {
             ProgressView("Loading…")
         }
+    }
+
+    private var keys: [Key: Keys.Act] {
+        var keys = steps.keys
+        if model.text != nil { keys.merge(page.keys(finds: true)) { $1 } }
+        keys.merge(page.keys(of: url, openURL)) { $1 }
+        if let entry = model.entry {
+            keys[.read] = .init(words: entry.isRead ? String(localized: "Mark as Unread") : nil) {
+                app.mark(entry, read: !entry.isRead)
+            }
+            keys[.save] = .init(isOn: !entry.isSaved) { app.save(entry) }
+        }
+        if let said = model.said {
+            let isPage = said.origin == .page
+            keys[.other] = .init(
+                words: isPage
+                    ? String(localized: "Show What the Feed Sent") : String(localized: "Show the Full Page"),
+                isOn: isPage ? said.feed : said.page != "failed"
+            ) { Task { await model.change(to: isPage ? .feed : .page) } }
+        }
+        return keys
     }
 
     private func close() {

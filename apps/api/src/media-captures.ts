@@ -22,13 +22,14 @@ import {
   type TimeRange,
 } from "@library/schema";
 import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
+import { USER_AGENT } from "@library/schema/robot";
 import { platformVideo } from "@library/schema/urls";
 import { mediaOf } from "./body-media";
 import { pageLayout } from "./documents";
 import { Highlights } from "./highlights";
 import type { Library } from "./library";
 import { youtubeUrl } from "./media";
-import { addStored, holdRoom, NO_ROOM } from "./storage";
+import { addStored, deleteStored, holdRoom, NO_ROOM } from "./storage";
 import { newId } from "./util";
 
 /** Seconds of transcript kept on each side of a video moment. */
@@ -134,7 +135,7 @@ export async function fetchImage(
     if (url.protocol !== "https:" && url.protocol !== "http:")
       throw new CaptureError("only images on the web can be fetched; send the image itself", 422);
     fetched = await publicFetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)", Accept: "image/*" },
+      headers: { "User-Agent": USER_AGENT, Accept: "image/*" },
       timeoutMs: IMAGE_TIMEOUT_MS,
       fetch: fetchImpl,
     });
@@ -327,12 +328,22 @@ export async function createCapture(
     // An item marked "do not process" sends nothing to a model provider (decision 33).
     descriptionStatus: item.doNotProcess ? "skipped" : "pending",
   };
-  const created = await new Highlights(env.DB, library.userId).createCapture(
-    id,
-    itemId,
-    { kind: request.kind, quote, time, rects, capture, mediaKey },
-    request.note,
-  );
+  const highlights = new Highlights(env.DB, library.userId);
+  const created = await highlights
+    .createCapture(
+      id,
+      itemId,
+      { kind: request.kind, quote, time, rects, capture, mediaKey },
+      request.note,
+    )
+    .catch(async (error) => {
+      // A capture that was not kept leaves no picture and holds no room (#828). One whose answer
+      // was lost was kept after all, and where nobody can say, its picture stays.
+      const kept = await highlights.get(id).catch(() => undefined);
+      if (mediaKey && kept === null)
+        await deleteStored(env, library.userId, mediaKey).catch(() => {});
+      throw error;
+    });
   if (capture.descriptionStatus === "pending")
     await env.INGEST.send({
       stage: "connect",

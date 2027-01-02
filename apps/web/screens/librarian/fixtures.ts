@@ -46,10 +46,23 @@ export const CARDS: Card[] = [
     kind: "contradiction",
     body: "Two of your sources disagree on whether agent scaffolding lasts. Sutton's revisit calls it temporary; the undo thread says the log is the part that stays.",
     refs: [
-      { type: "item", id: "a1", label: "The bitter lesson, revisited" },
-      { type: "item", id: "t1", label: "Thread: why every agent needs an undo button" },
+      {
+        type: "item",
+        id: "a1",
+        label: "The bitter lesson, revisited",
+        quote: "The scaffolding we build around agents is temporary",
+      },
+      {
+        type: "item",
+        id: "t1",
+        label: "Thread: why every agent needs an undo button",
+        quote: "the log is the part of an agent that stays",
+      },
     ],
-    actions: [{ key: "noted", label: "Noted" }],
+    actions: [
+      { key: "noted", label: "Noted" },
+      { key: "not_useful", label: "Not useful" },
+    ],
     state: "seen",
   }),
   card({
@@ -123,15 +136,23 @@ export const QUOTED_CARD: Card = card({
       type: "highlight",
       id: "h1",
       label: "Building in how we think we think does not work in the long run",
+      quote: "Building in how we think we think does not work in the long run",
+      from: { itemId: "a1", title: "The bitter lesson, revisited" },
     },
     {
       type: "highlight",
       id: "h9",
       label:
         "To get there, some people like to call this a software factory, but I like to keep it simple: it is all about trust. Not blind trust, but investing in your agent's environment so you can trust that your agents are going to do the right thing. It took quite a lot of effort to get there, and it took six months to get to a point where I could ship thousands of pull requests.",
+      quote:
+        "it is all about trust. Not blind trust, but investing in your agent's environment so you can trust that your agents are going to do the right thing",
+      from: { itemId: "v1", title: "Building durable agents on Workers" },
     },
   ],
-  actions: [{ key: "noted", label: "Noted" }],
+  actions: [
+    { key: "noted", label: "Noted" },
+    { key: "not_useful", label: "Not useful" },
+  ],
   createdAt: NOW - 2 * HOUR,
 });
 

@@ -16,7 +16,7 @@ enum LibraryPlace: Hashable, Codable {
 extension View {
     /// Says what a stack opens for each place.
     func libraryPlaces() -> some View {
-        navigationDestination(for: LibraryPlace.self) { $0.screen }
+        navigationDestination(for: LibraryPlace.self) { $0.screen.environment(\.closes, nil) }
     }
 }
 
@@ -80,12 +80,12 @@ extension CardRef {
 
     var kind: String {
         switch type {
-        case "item": "Item"
-        case "page": "Page"
-        case "topic": "Topic"
-        case "collection": "Collection"
-        case "entry": "Feeds"
-        case "activity": "Change"
+        case "item": String(localized: "Item")
+        case "page": String(localized: "Page")
+        case "topic": String(localized: "Topic")
+        case "collection": String(localized: "Collection")
+        case "entry": String(localized: "Feeds")
+        case "activity": String(localized: "Change")
         default: ""
         }
     }
@@ -106,5 +106,5 @@ extension CardRef {
 /// A kind of page as a word, where the catalogue's name for it is not at hand.
 func kindWords(_ key: String) -> String {
     let words = key.replacingOccurrences(of: "_", with: " ")
-    return words.prefix(1).uppercased() + words.dropFirst()
+    return heard(words.firstLarge)
 }

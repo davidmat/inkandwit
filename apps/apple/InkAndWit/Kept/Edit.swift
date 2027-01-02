@@ -31,6 +31,14 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// A draft's words as they stand. `base` is the version they were written on, by the API's
     /// clock: one that was changed elsewhere since is not written over (decision 1115).
     case draft(id: String, title: String, body: String, format: PitchFormat, base: Double)
+    /// A Collection, by its name as well, for what is said when it turns out to be gone (decision 1580).
+    case makeCollection(id: String, name: String)
+    case renameCollection(id: String, name: String, from: String)
+    /// Whether the Publicist may use what is in it.
+    case keepCollection(id: String, name: String, isOn: Bool)
+    case removeCollection(id: String, name: String)
+    /// Puts an item into a Collection, or takes it out.
+    case file(item: String, collection: String, name: String, isIn: Bool)
 
     static func newID() -> String { "phone-\(UUID().uuidString)" }
 
@@ -56,17 +64,24 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
         case .saveEntry: .saveEntry
         case .draft: .draft
         case .hold: .hold
+        case .makeCollection: .makeCollection
+        case .renameCollection: .renameCollection
+        case .keepCollection: .keepCollection
+        case .removeCollection: .removeCollection
+        case .file: .file
         }
     }
 
-    /// The item, the entry or the draft it is about; none for a change to many.
+    /// The item, the entry, the draft or the Collection it is about; none for a change to many.
     var item: String {
         switch self {
         case .move(let item, _), .hold(let item, _, _), .delete(let item), .restore(let item), .opened(let item),
             .place(let item, _, _, _), .playing(let item, _, _), .heard(let item, _, _, _),
             .highlight(_, let item, _), .capture(_, let item, _), .removeHighlight(_, let item),
             .addNote(_, _, let item, _), .editNote(_, let item, _), .removeNote(_, let item),
-            .readEntry(let item, _), .saveEntry(let item, _), .draft(let item, _, _, _, _):
+            .readEntry(let item, _), .saveEntry(let item, _), .draft(let item, _, _, _, _),
+            .makeCollection(let item, _), .renameCollection(let item, _, _),
+            .keepCollection(let item, _, _), .removeCollection(let item, _), .file(let item, _, _, _):
             item
         case .readEntries, .readThese: ""
         }
@@ -75,7 +90,9 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// The id of what it creates.
     var made: String? {
         switch self {
-        case .highlight(let id, _, _), .capture(let id, _, _), .addNote(let id, _, _, _): id
+        case .highlight(let id, _, _), .capture(let id, _, _), .addNote(let id, _, _, _),
+            .makeCollection(let id, _):
+            id
         default: nil
         }
     }
@@ -83,7 +100,7 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// Reading by itself: the member would miss nothing of it, so signing out does not ask about it.
     var isReading: Bool {
         switch self {
-        case .draft, .hold: false
+        case .draft, .hold, .renameCollection, .keepCollection, .file: false
         default: replaces != nil
         }
     }
@@ -91,7 +108,8 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
     /// Whether Up next can be another after it.
     var isOnLibrary: Bool {
         switch self {
-        case .opened, .place, .playing, .heard, .readEntry, .readEntries, .readThese, .draft, .hold:
+        case .opened, .place, .playing, .heard, .readEntry, .readEntries, .readThese, .draft, .hold,
+            .makeCollection, .renameCollection, .keepCollection, .removeCollection, .file:
             false
         default: true
         }
@@ -106,6 +124,9 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
         case .heard(_, let src, _, _): "heard \(src)"
         case .readEntry: "readEntry"
         case .draft: "draft"
+        case .renameCollection: "named"
+        case .keepCollection: "kept"
+        case .file(_, let collection, _, _): "filed \(collection)"
         default: nil
         }
     }
@@ -119,6 +140,14 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
             .addNote(id: id, highlight: name(highlight), item: item, body: body)
         case .editNote(let id, let item, let body): .editNote(id: name(id), item: item, body: body)
         case .removeNote(let id, let item): .removeNote(id: name(id), item: item)
+        case .makeCollection(let id, let words): .makeCollection(id: name(id), name: words)
+        case .renameCollection(let id, let words, let from):
+            .renameCollection(id: name(id), name: words, from: from)
+        case .keepCollection(let id, let words, let isOn):
+            .keepCollection(id: name(id), name: words, isOn: isOn)
+        case .removeCollection(let id, let words): .removeCollection(id: name(id), name: words)
+        case .file(let item, let collection, let words, let isIn):
+            .file(item: item, collection: name(collection), name: words, isIn: isIn)
         default: self
         }
     }
@@ -131,20 +160,58 @@ nonisolated enum Edit: Codable, Equatable, Sendable {
         func start(_ words: String) -> String { words.count > 80 ? "\(words.prefix(80))…" : words }
         return switch self {
         case .addNote(_, _, _, let body), .editNote(_, _, let body):
-            "Could not save your note “\(start(body))”."
+            String(localized: "Could not save your note “\(start(body))”.")
         case .highlight(_, _, let selection):
-            "Could not save your highlight “\(start(selection.quote))”."
-        case .capture: "Could not save your capture."
-        case .removeHighlight: "Could not remove a highlight."
-        case .removeNote: "Could not remove a note."
-        case .delete: "Could not delete an item."
-        case .restore: "Could not bring back an item."
-        case .move: "Could not move an item."
-        case .hold(_, let held, _): "Could not change “\(held.words)” of an item."
-        case .opened, .place, .playing, .heard: "Could not save where you were."
-        case .readEntry, .readEntries, .readThese: "Could not save what you read."
-        case .saveEntry(_, let title): "Could not save “\(start(title))” to your library."
-        case .draft(_, let title, _, _, _): "Could not save your draft “\(start(title))”."
+            String(localized: "Could not save your highlight “\(start(selection.quote))”.")
+        case .capture: String(localized: "Could not save your capture.")
+        case .removeHighlight: String(localized: "Could not remove a highlight.")
+        case .removeNote: String(localized: "Could not remove a note.")
+        case .delete: String(localized: "Could not delete an item.")
+        case .restore: String(localized: "Could not bring back an item.")
+        case .move: String(localized: "Could not move an item.")
+        case .hold(_, let held, _): String(localized: "Could not change “\(held.words)” of an item.")
+        case .opened, .place, .playing, .heard: String(localized: "Could not save where you were.")
+        case .readEntry, .readEntries, .readThese: String(localized: "Could not save what you read.")
+        case .saveEntry(_, let title): String(localized: "Could not save “\(start(title))” to your library.")
+        case .draft(_, let title, _, _, _): String(localized: "Could not save your draft “\(start(title))”.")
+        case .makeCollection(_, let name): String(localized: "Could not make the Collection “\(name)”.")
+        case .renameCollection(_, let name, let from):
+            String(localized: "Could not rename “\(from)” to “\(name)”.")
+        case .keepCollection(_, let name, _): String(localized: "Could not change the Collection “\(name)”.")
+        case .removeCollection(_, let name): String(localized: "Could not remove the Collection “\(name)”.")
+        case .file(_, _, let name, let isIn):
+            isIn
+                ? String(localized: "Could not put an item in “\(name)”.")
+                : String(localized: "Could not take an item out of “\(name)”.")
+        }
+    }
+
+    /// The Collection it changes, of those that were there before it.
+    var collection: String? {
+        switch self {
+        case .renameCollection(let id, _, _), .keepCollection(let id, _, _),
+            .file(_, let id, _, true):
+            id
+        default: nil
+        }
+    }
+
+    /// What the member is told when that Collection was removed elsewhere meanwhile.
+    var goneWords: String {
+        switch self {
+        case .renameCollection(_, let name, let from):
+            String(
+                localized:
+                    "The Collection “\(from)” was removed elsewhere, so it could not be renamed to “\(name)”."
+            )
+        case .file(_, _, let name, _):
+            String(
+                localized:
+                    "The Collection “\(name)” was removed elsewhere. What you put in it is still in the library."
+            )
+        case .keepCollection(_, let name, _):
+            String(localized: "The Collection “\(name)” was removed elsewhere.")
+        default: refusal
         }
     }
 }
@@ -160,17 +227,20 @@ nonisolated enum Held: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var words: String {
         switch self {
-        case .publication: "Not for publication"
-        case .processing: "Do not process"
+        case .publication: String(localized: "Not for publication")
+        case .processing: String(localized: "Do not process")
         }
     }
 
     /// What it does, which the words alone do not say.
     var meaning: String {
         switch self {
-        case .publication: "The Publicist never uses it in a pitch or a draft."
+        case .publication: String(localized: "The Publicist never uses it in a pitch or a draft.")
         case .processing:
-            "From now on no AI model reads it: it gets no summary, Topics or links, and the Publicist leaves it out too."
+            String(
+                localized:
+                    "From now on no AI model reads it: it gets no summary, Topics or links, and the Publicist leaves it out too."
+            )
         }
     }
 
@@ -214,7 +284,13 @@ nonisolated enum Settled {
     /// The words became a draft of their own, because the one they were written in was changed
     /// elsewhere meanwhile, or is gone.
     case apart(Draft, theirs: Draft?)
+    case collection(LibraryCollection)
     case nothing
+}
+
+extension Failure {
+    /// A name is one Collection's alone, in whatever letter case.
+    static let nameTaken = Failure(words: String(localized: "Another Collection has that name."), status: 422)
 }
 
 extension API {
@@ -364,6 +440,35 @@ extension API {
             headers["Idempotency-Key"] = "\(waiting.key)-apart"
             return .apart(
                 try await send("POST", ["drafts"], body: words, headers: headers), theirs: theirs)
+        case .makeCollection(_, let name):
+            return .collection(
+                try await send("POST", ["collections"], body: ["name": name], headers: headers))
+        case .renameCollection(let id, let name, _):
+            do {
+                return .collection(
+                    try await send("PATCH", ["collections", id], body: ["name": name], headers: headers))
+            } catch let failure as Failure where failure.status == 409 {
+                // Or the same change is being made right now.
+                let all = try await collections().collections
+                let isTaken = all.contains { $0.id != id && $0.isNamed(name) }
+                throw isTaken ? Failure.nameTaken : failure
+            }
+        case .keepCollection(let id, _, let isOn):
+            return .collection(
+                try await send(
+                    "PATCH", ["collections", id], body: ["notForPublication": isOn], headers: headers))
+        case .removeCollection(let id, _): return try await remove(["collections", id], headers)
+        case .file(let item, let collection, _, false):
+            return try await remove(["collections", collection, "items", item], headers)
+        case .file(let item, let collection, _, true):
+            do {
+                try await run(
+                    "POST", ["collections", collection, "items"], body: ["itemId": item], headers: headers)
+            } catch let failure as Failure where failure.status == 404 {
+                // When it is the item that is gone, reading what changed says so.
+                _ = try await self.collection(collection)
+            }
+            return .nothing
         }
     }
 
@@ -388,6 +493,26 @@ extension API {
         }
         return .nothing
     }
+}
+
+extension LibraryCollection {
+    nonisolated func isNamed(_ name: String) -> Bool { isSame(self.name, name) }
+}
+
+extension ListedCollection {
+    nonisolated func isNamed(_ name: String) -> Bool { isSame(self.name, name) }
+
+    /// Without how many it holds.
+    nonisolated var plain: LibraryCollection {
+        LibraryCollection(
+            id: id, name: name, notForPublication: notForPublication, createdAt: createdAt,
+            updatedAt: updatedAt)
+    }
+}
+
+/// Whether the API takes the two for one name.
+private nonisolated func isSame(_ one: String, _ other: String) -> Bool {
+    one.compare(other, options: .caseInsensitive) == .orderedSame
 }
 
 /// Now, as the API writes a time.

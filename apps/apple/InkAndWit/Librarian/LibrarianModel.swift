@@ -8,7 +8,13 @@ final class LibrarianModel {
     enum Place: String, CaseIterable, Identifiable {
         case bulletin, chat, encyclopedia
         var id: Self { self }
-        var words: String { rawValue.capitalized }
+        var words: String {
+            switch self {
+            case .bulletin: String(localized: "Bulletin")
+            case .chat: String(localized: "Chat")
+            case .encyclopedia: String(localized: "Encyclopedia")
+            }
+        }
     }
 
     var place = Place.bulletin
@@ -156,6 +162,13 @@ final class BulletinModel {
     func saw(_ card: Card) {
         guard card.state == .new, seen.insert(card.id).inserted else { return }
         untold.insert(card.id)
+        // What is kept says so as well: the widgets count from it.
+        if var list = library.kept.last(name, as: CardList.self),
+            let at = list.cards.firstIndex(where: { $0.id == card.id && $0.state == .new })
+        {
+            list.cards[at].state = .seen
+            try? library.kept.keep(list, as: name)
+        }
         tell()
     }
 
@@ -266,7 +279,7 @@ final class ChatModel {
     }
 
     private static let tooLong = Failure(
-        words: "A message can be up to \(longest) characters.", status: 0)
+        words: String(localized: "A message can be up to \(longest) characters."), status: 0)
 
     /// The question of an answer that failed, asked once more.
     func askAgain(_ answer: ChatMessage) async {

@@ -27,17 +27,29 @@ struct Company: Identifiable {
     static let all = [
         Company(
             name: "Anthropic",
-            gets: "What you save, highlight and write, pictures you capture, Chat, and what the Librarian knows about you: for summaries, links, answers and drafts."),
+            gets: String(
+                localized:
+                    "What you save, highlight and write, pictures you capture, Chat, and what the Librarian knows about you: for summaries, links, answers and drafts."
+            )),
         Company(
             name: "Google",
-            gets: "The address of a YouTube video you save, for its transcript. Its models can also sort what you save."),
+            gets: String(
+                localized:
+                    "The address of a YouTube video you save, for its transcript. Its models can also sort what you save."
+            )),
         Company(
             name: "Cloudflare",
-            gets: "Your whole library, which it stores. Its models sort what you save, make it searchable and write out what recordings say."),
-        Company(name: "Ceramic", gets: "The words the Librarian searches the web with."),
+            gets: String(
+                localized:
+                    "Your whole library, which it stores. Its models sort what you save, make it searchable and write out what recordings say."
+            )),
+        Company(name: "Ceramic", gets: String(localized: "The words the Librarian searches the web with.")),
         Company(
             name: "OpenAI",
-            gets: "Nothing now. Its models can take the place of one of the others, and then get the same."),
+            gets: String(
+                localized:
+                    "Nothing now. Its models can take the place of one of the others, and then get the same.")
+        ),
     ]
 }
 
@@ -48,9 +60,9 @@ enum SitePage: String, CaseIterable, Identifiable {
     var id: Self { self }
     var words: String {
         switch self {
-        case .privacy: "Privacy policy"
-        case .terms: "Terms of use"
-        case .support: "Support"
+        case .privacy: String(localized: "Privacy policy")
+        case .terms: String(localized: "Terms of use")
+        case .support: String(localized: "Support")
         }
     }
     var address: URL { URL(string: "https://inkandwit.app/\(rawValue)")! }

@@ -23,6 +23,7 @@ import type { SyncedEntity } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { CONNECTION_KEPT_DAYS } from "./assistant-connections";
 import { erased, wordsAbout } from "./forget";
+import { unindexSql } from "./search-entries";
 import { addStored } from "./storage";
 import { registerOf } from "./store/database";
 import { PLACE } from "./store/places";
@@ -132,6 +133,7 @@ export const KEPT: Record<string, Kept> = {
   links: { how: WITH_LIBRARY, what: "Links between highlights, items and pages" },
   relation_types: { how: WITH_ACCOUNT, what: "The kinds of link" },
   search_index: { how: "As long as what it finds", what: "Search by keyword" },
+  search_entries: { how: "As long as what it finds", what: "Where each entry of that search is" },
   data_requests: {
     how: "Until a year after its answer; at most as long as the account",
     what: "What a member asked about the data kept about them, and the answer",
@@ -167,8 +169,8 @@ export const KEPT: Record<string, Kept> = {
   // Feeds.
   sources: { how: WITH_LIBRARY, what: "Subscriptions" },
   entries: {
-    how: `Content 30 days unless saved; title and address as long as the subscription, then ${DELETED_DAYS} days`,
-    what: "What a subscription brought. The title and address stay so that the feed does not bring it again",
+    how: `Content 30 days unless saved; title, address and short description until the feed has not listed it for a month or the subscription ends, then ${DELETED_DAYS} days`,
+    what: "What a subscription brought. Its title, address and short description stay while the feed may bring it again",
   },
   entry_contents: { how: "30 days", what: "The text of an entry" },
 
@@ -262,7 +264,7 @@ export const STORES: Record<string, Kept> = {
   },
   "Search by meaning (Vectorize)": {
     how: "As long as what it finds",
-    what: "Numbers made from the text of items, highlights, notes and pages",
+    what: "Numbers made from the text of items and their passages, highlights, notes and pages",
   },
   "The Librarian's own memory (Durable Object)": {
     how: "Notes on a run 90 days; its conversations as long as the account",
@@ -309,7 +311,7 @@ export const STORES: Record<string, Kept> = {
     what: "Runs on the project's own test pages. Nothing of a library",
   },
   "The database of the feeds made from pages": {
-    how: "Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries",
+    how: "Until the owner deletes the feed, two days when nobody ever read it, or a year after it was last read; each feed's newest 100 entries",
     what: "Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it",
   },
   "The shared work Worker's database and bucket": {
@@ -318,7 +320,7 @@ export const STORES: Record<string, Kept> = {
   },
   "The member's own devices": {
     how: "Until signing out, or removing the offline copies; in the browser the oldest also go at the ceilings in [Web standards](web-standards.md), and what was deleted goes once the app finds it gone; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does",
-    what: "Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read",
+    what: "Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, the titles its widgets show, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read",
   },
 };
 
@@ -384,7 +386,11 @@ interface Erasable {
   /** Days before now that `?1` lies. */
   days: number;
   count: "erased" | "history";
-  /** SQL deleting or changing what points at the rows; `DUE` stands for the ids being deleted. */
+  /**
+   * SQL deleting or changing what points at the rows; `DUE` stands for the ids being deleted. A
+   * `+` before `user_id` has SQLite look these ids up, where the index it would take by itself
+   * holds all the member has (#831): only where an index begins with the other column.
+   */
   first?: string[];
   vectors?: VectorKind;
   /** The column that names the row's file in R2. */
@@ -438,7 +444,7 @@ export const ERASABLE: Erasable[] = [
     due: DELETED,
     days: DELETED_DAYS,
     count: "erased",
-    first: ["DELETE FROM page_comment_messages WHERE user_id = ?1 AND comment_id IN (DUE)"],
+    first: ["DELETE FROM page_comment_messages WHERE +user_id = ?1 AND comment_id IN (DUE)"],
   },
   {
     table: "pitches",
@@ -453,7 +459,7 @@ export const ERASABLE: Erasable[] = [
     due: NOT_WITH_ITEM,
     days: DELETED_DAYS,
     count: "erased",
-    first: ["DELETE FROM search_index WHERE user_id = ?1 AND kind = 'note' AND target_id IN (DUE)"],
+    first: [...unindexSql("user_id = ?1 AND kind = 'note' AND target_id IN (DUE)")],
     vectors: "note",
   },
   {
@@ -463,8 +469,8 @@ export const ERASABLE: Erasable[] = [
     days: DELETED_DAYS,
     count: "erased",
     first: [
-      "DELETE FROM search_index WHERE user_id = ?1 AND kind = 'highlight' AND target_id IN (DUE)",
-      "DELETE FROM recall WHERE user_id = ?1 AND highlight_id IN (DUE)",
+      ...unindexSql("user_id = ?1 AND kind = 'highlight' AND target_id IN (DUE)"),
+      "DELETE FROM recall WHERE +user_id = ?1 AND highlight_id IN (DUE)",
       "DELETE FROM concept_page_highlights WHERE user_id = ?1 AND highlight_id IN (DUE)",
       `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
          SELECT ?1, 'acquisition', id, 'upsert', json_object('highlightId', NULL), ?4
@@ -482,7 +488,7 @@ export const ERASABLE: Erasable[] = [
       AND EXISTS (SELECT 1 FROM sources s WHERE s.id = t.source_id AND s.deleted_at IS NOT NULL)`,
     days: DELETED_DAYS,
     count: "erased",
-    first: ["DELETE FROM entry_contents WHERE user_id = ?1 AND entry_id IN (DUE)"],
+    first: ["DELETE FROM entry_contents WHERE +user_id = ?1 AND entry_id IN (DUE)"],
   },
   {
     table: "sources",
@@ -502,9 +508,9 @@ export const ERASABLE: Erasable[] = [
     days: DELETED_DAYS,
     count: "erased",
     first: [
-      "DELETE FROM search_index WHERE user_id = ?1 AND kind = 'page' AND target_id IN (DUE)",
-      "DELETE FROM page_citations WHERE user_id = ?1 AND page_id IN (DUE)",
-      "DELETE FROM page_revisions WHERE user_id = ?1 AND page_id IN (DUE)",
+      ...unindexSql("user_id = ?1 AND kind = 'page' AND target_id IN (DUE)"),
+      "DELETE FROM page_citations WHERE +user_id = ?1 AND page_id IN (DUE)",
+      "DELETE FROM page_revisions WHERE +user_id = ?1 AND page_id IN (DUE)",
       "DELETE FROM encyclopedia_pending WHERE user_id = ?1 AND target_type = 'page' AND target_id IN (DUE)",
     ],
     vectors: "page",
@@ -703,7 +709,7 @@ async function erase(
   for (const [userId, found] of byMember) {
     // Asked again by each statement below, and here, just before anything outside the database is
     // touched: a thing brought back since it was found is left alone, with its file and vector.
-    const due = `SELECT t.id FROM ${table} t WHERE t.user_id = ?1
+    const due = `SELECT t.id FROM ${table} t WHERE +t.user_id = ?1
       AND t.id IN (SELECT value FROM json_each(?2)) AND ${kind.due.replaceAll("?1", "?3")}`;
     let rows = found;
     if (kind.vectors || kind.file) {
@@ -744,7 +750,7 @@ async function erase(
     // History goes by its own age, with its rows in the change log and without a new one: a line
     // for each old line would grow for ever. The web app keeps no synced
     // copy; a client that will has to drop it by the same age (docs/data-model.md).
-    const remove = `DELETE FROM ${table} WHERE user_id = ?1 AND id IN (DUE)`;
+    const remove = `DELETE FROM ${table} WHERE +user_id = ?1 AND id IN (DUE)`;
     const last = !entity
       ? [remove]
       : kind.count === "history"

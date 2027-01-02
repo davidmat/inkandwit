@@ -42,6 +42,7 @@ import { Highlights } from "./highlights";
 import { plainReason, shown, stageFault } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { registerOf } from "./store/database";
+import { fitBlocks, MAX_CONTENT_BYTES, storedBytes, whatIsMissing } from "./stored-content";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
 
@@ -187,6 +188,10 @@ export function nextTry(times: number, at: number): number | null {
   return wait === undefined ? null : at + wait;
 }
 
+/** A content's trace, with the line that its end was left out. */
+const cutTrace = (trace: string | null) =>
+  JSON.stringify({ ...(JSON.parse(trace ?? "null") as object | null), cut: true });
+
 export class Library {
   constructor(
     private readonly db: D1Database,
@@ -247,15 +252,19 @@ export class Library {
    * How many items each Library view holds, and how many wait in Deleted. Those are in no view,
    * but a library whose items are all there is not one that holds nothing (decision 848). One
    * statement, answered from the index `items_shelf_counts` in its own order: grouped by anything
-   * the index does not sort by, every row is read a second time to be sorted (issue #505).
+   * the index does not sort by, every row is read a second time to be sorted (issue #505). What is being deleted for
+   * good is in Deleted no more (decision 1516): those few are counted through their own index.
    */
   async shelfCounts(): Promise<ShelfCounts> {
     const { results } = await this.db
       .prepare(
-        "SELECT shelf, COUNT(*) AS n, COUNT(deleted_at) AS gone FROM items WHERE user_id = ? GROUP BY shelf",
+        `SELECT shelf, COUNT(*) AS n, COUNT(deleted_at) AS gone,
+           (SELECT COUNT(*) FROM items INDEXED BY items_purging
+            WHERE user_id = ?1 AND purging_at IS NOT NULL) AS going
+         FROM items WHERE user_id = ?1 GROUP BY shelf`,
       )
       .bind(this.userId)
-      .all<{ shelf: Shelf; n: number; gone: number }>();
+      .all<{ shelf: Shelf; n: number; gone: number; going: number }>();
     const counts: ShelfCounts = {
       reading: 0,
       reference: 0,
@@ -269,6 +278,7 @@ export class Library {
       counts[row.shelf] = row.n - row.gone;
       counts.all += row.n - row.gone;
     }
+    counts.deleted -= results[0]?.going ?? 0;
     return counts;
   }
 
@@ -582,6 +592,24 @@ export class Library {
     ]);
   }
 
+  /**
+   * The item the member keeps of the file with this hash, the newest first; not one in Deleted. A
+   * link whose file could not be read is none: its address is read again, so the file the member
+   * brings would be lost.
+   */
+  async itemOfFile(hash: string): Promise<Item | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT s.item_id AS id FROM snapshots s JOIN items i ON i.id = s.item_id AND i.user_id = s.user_id
+         WHERE s.user_id = ? AND s.content_hash = ? AND s.deleted_at IS NULL AND i.deleted_at IS NULL
+           AND (i.status <> 'failed' OR i.url LIKE 'upload:%')
+         ORDER BY s.created_at DESC LIMIT 1`,
+      )
+      .bind(this.userId, hash)
+      .first<{ id: string }>();
+    return row && this.getItem(row.id);
+  }
+
   async getSnapshot(itemId: string): Promise<SnapshotRecord | null> {
     const row = await this.db
       .prepare(
@@ -771,9 +799,12 @@ export class Library {
         await this.jobDone(itemId, "transcribe", at, src).run();
         return;
       }
-      const blocks = withTranscript(stored.blocks, src, transcript);
+      // A transcript gets the room the item's own words leave (decision 1882).
+      const room = MAX_CONTENT_BYTES - storedBytes(withTranscript(stored.blocks, src, []));
+      const said = fitBlocks(transcript, room);
+      const blocks = withTranscript(stored.blocks, src, said.blocks);
       const text = contentText(blocks);
-      const enrich = item.do_not_process !== 1 && item.enrichment !== "skipped";
+      const enrich = item.do_not_process !== 1;
       const place = item.reading_offset
         ? movedOffset(contentText(stored.blocks), text, item.reading_offset)
         : item.reading_offset;
@@ -784,9 +815,13 @@ export class Library {
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
         // Added to what is indexed, which holds the item's summary and tags too.
-        appendToItemIndex(this.db, this.userId, itemId, contentText(transcript)),
+        appendToItemIndex(this.db, this.userId, itemId, contentText(said.blocks)),
         ...(enrich ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
-        ...this.contentWrite(itemId, { ...stored, blocks }, at),
+        ...this.contentWrite(
+          itemId,
+          { ...stored, blocks, ...(said.cut ? { trace: cutTrace(stored.trace) } : {}) },
+          at,
+        ),
         ...(Object.keys(fields).length ? this.itemUpdate(itemId, fields, at) : []),
         this.jobDone(itemId, "transcribe", at, src),
         ...(await new Highlights(this.db, this.userId).reanchorStatements(
@@ -818,7 +853,13 @@ export class Library {
         await this.jobDone(itemId, "visual", at, target).run();
         return;
       }
-      const enrich = !item.doNotProcess && item.enrichment !== "skipped";
+      const described = withDescription(stored.blocks, src, description);
+      // No room for it beside the text: the picture stays without (decision 1882).
+      if (storedBytes(described) > MAX_CONTENT_BYTES) {
+        await this.jobDone(itemId, "visual", at, target).run();
+        return;
+      }
+      const enrich = !item.doNotProcess;
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
         appendToItemIndex(this.db, this.userId, itemId, description),
@@ -828,11 +869,7 @@ export class Library {
               ...this.itemUpdate(itemId, { enrichment: "pending" }, at),
             ]
           : []),
-        ...this.contentWrite(
-          itemId,
-          { ...stored, blocks: withDescription(stored.blocks, src, description) },
-          at,
-        ),
+        ...this.contentWrite(itemId, { ...stored, blocks: described }, at),
         this.jobDone(itemId, "visual", at, target),
       ]);
     });
@@ -846,7 +883,9 @@ export class Library {
   async wordsUnderWay(itemId: string): Promise<boolean> {
     const row = await this.db
       .prepare(
-        "SELECT 1 FROM jobs WHERE user_id = ? AND item_id = ? AND (stage = 'transcribe' OR (stage = 'visual' AND target_id <> '')) AND status IN ('queued', 'running') LIMIT 1",
+        // `+` keeps SQLite from the index by member, which reads every job there ever was; the
+        // item's own are a handful (#831).
+        "SELECT 1 FROM jobs WHERE +user_id = ? AND item_id = ? AND (stage = 'transcribe' OR (stage = 'visual' AND target_id <> '')) AND status IN ('queued', 'running') LIMIT 1",
       )
       .bind(this.userId, itemId)
       .first();
@@ -926,8 +965,11 @@ export class Library {
   ): Promise<{ enrich: boolean }> {
     return this.fromStored(itemId, (stored) => {
       const before = stored?.blocks ?? [];
-      const blocks = keepDescriptions(keepTranscripts(content.blocks, before), before);
-      return this.replaceContent(itemId, { ...content, blocks }, stored);
+      const { blocks, cut } = fitBlocks(
+        keepDescriptions(keepTranscripts(content.blocks, before), before),
+      );
+      const trace = cut ? { ...(content.trace as object | null), cut } : content.trace;
+      return this.replaceContent(itemId, { ...content, blocks, trace }, stored);
     });
   }
 
@@ -954,11 +996,12 @@ export class Library {
     const places = JSON.parse(state?.media_places ?? "[]") as MediaPlace[];
     const addresses = new Set(mediaOf(content.blocks).map((block) => block.src));
     const held = places.filter((place) => addresses.has(place.src));
-    // Enrichment runs once per item; an item marked "do not process" is never sent to a model.
+    // Enrichment runs once per item; an item marked "do not process" is never sent to a model. One
+    // that was passed over for want of words, or while it was marked, has its turn now.
     const enrichment: EnrichmentStatus | null =
       state?.do_not_process === 1
         ? "skipped"
-        : state?.enrichment === "pending" || state?.enrichment === "failed"
+        : state && state.enrichment !== "done"
           ? "pending"
           : null;
     const settled = content.type
@@ -1053,6 +1096,14 @@ export class Library {
     });
     if (statements.length > 0) await this.db.batch(statements);
     return this.getItem(itemId);
+  }
+
+  /** Statements that have the item enriched (again); the caller sends the message. */
+  enrichAgain(itemId: string, at = now()): D1PreparedStatement[] {
+    return [
+      ...this.itemUpdate(itemId, { enrichment: "pending" }, at),
+      this.jobRow(itemId, "enrich", "queued", at),
+    ];
   }
 
   /**
@@ -1238,7 +1289,7 @@ export class Library {
     const row = await this.db
       .prepare(
         // A deleted item's content stays in place for restore, but is not read (#255).
-        `SELECT c.blocks, c.extractor_name, c.extractor_version, c.quality FROM contents c
+        `SELECT c.blocks, c.extractor_name, c.extractor_version, c.quality, c.trace, i.type FROM contents c
          JOIN items i ON i.id = c.item_id AND i.user_id = c.user_id AND i.deleted_at IS NULL
          WHERE c.user_id = ? AND c.item_id = ? AND c.deleted_at IS NULL`,
       )
@@ -1248,13 +1299,18 @@ export class Library {
         extractor_name: string;
         extractor_version: string;
         quality: number;
+        trace: string | null;
+        type: ItemType;
       }>();
     if (!row) return null;
+    const blocks = JSON.parse(row.blocks) as Block[];
+    const missing = whatIsMissing(row.type, blocks, JSON.parse(row.trace ?? "null"));
     return {
       itemId,
-      blocks: JSON.parse(row.blocks) as Block[],
+      blocks,
       extractor: { name: row.extractor_name, version: row.extractor_version },
       quality: row.quality,
+      ...(missing ? { missing } : {}),
     };
   }
 
@@ -1262,7 +1318,8 @@ export class Library {
    * Marks a stage as failed for good. The item stays usable with what earlier stages produced: a
    * failed snapshot or extraction fails the item, a failed enrichment only its enrichment, and a
    * failed transcript, visual pass or connect stage only its job. One that failed for a `passing`
-   * reason is tried again later (`again.ts`).
+   * reason is tried again later (`again.ts`). An item in Deleted stays as it is: the answer is then
+   * false, and the caller tells no fault and starts nothing that follows a failure.
    */
   async recordFailure(
     itemId: string,
@@ -1270,9 +1327,20 @@ export class Library {
     error: string,
     target = "",
     passing = false,
-  ): Promise<void> {
+  ): Promise<boolean> {
     // A stage that finished is not failed by an error that came after it (issue #260).
-    if ((await this.jobStatus(itemId, stage, target)) === "done") return;
+    if ((await this.jobStatus(itemId, stage, target)) === "done") return true;
+    // Nor is one whose item was moved to Deleted meanwhile (decision 1513): it waits, to run from
+    // the start should the item be restored.
+    const waits = await this.db
+      .prepare(
+        `UPDATE jobs SET status = 'queued', attempts = 0, updated_at = ?1
+         WHERE user_id = ?2 AND item_id = ?3 AND stage = ?4 AND target_id = ?5
+           AND EXISTS (SELECT 1 FROM items WHERE id = ?3 AND user_id = ?2 AND deleted_at IS NOT NULL)`,
+      )
+      .bind(now(), this.userId, itemId, stage, target)
+      .run();
+    if (waits.meta.changes) return false;
     // Every caller's failure is kept as a sentence of the app's (decision 1167). The error's own
     // words are logged here, once, since this is a stage's last try.
     const words = error;
@@ -1305,6 +1373,7 @@ export class Library {
       );
     }
     await this.db.batch(statements);
+    return true;
   }
 
   /**
@@ -1536,7 +1605,7 @@ export class Library {
   }
 }
 
-function parseCursor(cursor: string | undefined): [number, string] {
+export function parseCursor(cursor: string | undefined): [number, string] {
   if (!cursor) return [Number.MAX_SAFE_INTEGER, ""];
   const dot = cursor.indexOf(".");
   const at = Number(cursor.slice(0, dot));

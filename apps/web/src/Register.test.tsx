@@ -4,6 +4,7 @@
  * for the account the link names, as a recovery link does (milestone 19, criterion 10). The API's
  * side is tested in apps/api/test/auth.test.ts and recovery.test.ts.
  */
+import { ACCOUNT_NAME_MAX } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
@@ -98,5 +99,14 @@ describe("Register", () => {
     render(<Register api={api} hash="" onDone={() => {}} />);
     expect(screen.getByRole("alert").textContent).toContain("needs the link from an invitation");
     expect(api.inviteLink).not.toHaveBeenCalled();
+    // And it leads back to the card (#941).
+    expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/");
+  });
+
+  it("holds a name to what an account can have (#948)", async () => {
+    const api = { ...emptyApi(), inviteLink: vi.fn(async () => ({ account: null })) };
+    render(<Register api={api} hash="#invite=abc" onDone={() => {}} />);
+    const name = await screen.findByLabelText<HTMLInputElement>("Your name");
+    expect(name.maxLength).toBe(ACCOUNT_NAME_MAX);
   });
 });

@@ -155,7 +155,7 @@ describe("the compile run", () => {
     await settleAll(id);
 
     // The prompt names the new item and its highlight, strongest first, and not the untouched page.
-    expect(requests[0]).toMatch(/\[highlight:[^\]]+\] the owner's highlight, weight 1/);
+    expect(requests[0]).toMatch(/\[highlight:[^\]]+\] NEW; the owner's highlight, weight 1/);
     expect(requests[0]).toContain("Link rot and archiving");
     expect(requests[0]).not.toContain("Backpressure");
     // The prompt carries the house style (decision 560).

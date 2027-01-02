@@ -45,7 +45,7 @@ struct PictureScreen: View {
         }
     }
 
-    private var name: String { picture.alt.isEmpty ? "Picture" : picture.alt }
+    private var name: String { picture.alt.isEmpty ? String(localized: "Picture") : picture.alt }
 
     private func load() async {
         isMissing = false
@@ -55,7 +55,8 @@ struct PictureScreen: View {
 
     @ToolbarContentBuilder private var bars: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+            Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+                .barSign().keyboardShortcut(.cancelAction)
         }
         if let image {
             ToolbarItem(placement: .topBarTrailing) {

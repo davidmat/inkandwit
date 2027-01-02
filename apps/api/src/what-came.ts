@@ -138,7 +138,7 @@ const unread = (what: string): Came => ({
 });
 
 /** Bytes no text has: a null (but for UTF-16's, which a mark at its start tells), or many controls. */
-function isBinary(head: Uint8Array): boolean {
+export function isBinary(head: Uint8Array): boolean {
   if ((head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff))
     return false;
   let controls = 0;

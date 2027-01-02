@@ -29,18 +29,21 @@ export function rowTitle(item: Pick<Item, "title" | "url" | "status">): string {
  *
  * `link` false shows the title without a link (an item in Deleted has no reader). `showShelf`
  * false leaves the shelf out, where the list is one shelf. `progress` false leaves out how far
- * along it is, where nothing can be read on (Deleted, #390).
+ * along it is, where nothing can be read on (Deleted, #390). `onFinish` makes "Finished?" the
+ * button that marks the item as read (#879). An item in Deleted says when it was deleted (#875).
  */
 export function ItemRow({
   item,
   link = true,
   showShelf = true,
   progress = true,
+  onFinish,
 }: {
   item: Item;
   link?: boolean;
   showShelf?: boolean;
   progress?: boolean;
+  onFinish?: () => void;
 }) {
   const failed = item.status === "failed";
   const upload = item.url.startsWith("upload:");
@@ -90,13 +93,20 @@ export function ItemRow({
         ) : (
           <>
             {" "}
-            · <Time at={item.createdAt} />
+            ·{" "}
+            {item.deletedAt ? (
+              <>
+                deleted <Time at={item.deletedAt} />
+              </>
+            ) : (
+              <Time at={item.createdAt} />
+            )}
           </>
         )}
         {progress ? (
           <>
             {" "}
-            <ProgressBar item={item} />
+            <ProgressBar item={item} {...(onFinish ? { onFinish } : {})} />
           </>
         ) : null}
       </small>

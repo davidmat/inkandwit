@@ -28,7 +28,7 @@ import { CHANGED_ROW, changeRow } from "./changes";
 import { Collections } from "./collections";
 import { Library } from "./library";
 import { accountOpenIn } from "./members";
-import { Periodicals } from "./periodicals";
+import { Periodicals, sourceAddress } from "./periodicals";
 import { dayFull, savingRefused } from "./rate-limits";
 import { recordRecall } from "./recall";
 import { newId, now } from "./util";
@@ -57,7 +57,16 @@ export const OPTIONAL_KINDS = new Set<CardKind>([
 export const PAIRS_ON_BOARD = 2;
 /** A contradiction or connection raised this recently is not raised again (decision 513). */
 export const RAISED_WINDOW_MS = 180 * DAY;
-const PAIR_KINDS = new Set<CardKind>(["contradiction", "connection"]);
+export const PAIR_KINDS: ReadonlySet<CardKind> = new Set<CardKind>(["contradiction", "connection"]);
+/** Kinds raised once about the same set of things (decision 1822). */
+const SAID_ONCE = new Set<CardKind>(["insight", "question", "encyclopedia_update"]);
+/** An item that was recommended is not recommended again this soon. */
+const RECOMMENDED_WINDOW_MS = 30 * DAY;
+/** Most cards an insights run posts, recall questions aside. */
+export const CARDS_PER_INSIGHTS_RUN = 2;
+/** How far back an insights run is told what the Librarian said, and how many cards of it. */
+const SAID_WINDOW_MS = 30 * DAY;
+const SAID_SHOWN = 30;
 /** The refs that say what a contradiction or connection is about. */
 const ANCHOR_TYPES = new Set<CardRef["type"]>(["item", "page", "highlight"]);
 
@@ -88,6 +97,37 @@ export const HOUSEKEEPING = new Set([
 const ON_BOARD: CardState[] = ["new", "seen"];
 const ALREADY_ANSWERED = "This card was already answered.";
 const BEING_ACCEPTED = "That suggestion is being accepted just now.";
+
+/** An earlier card, as a repeat is measured against it. */
+type EarlierCard = Pick<CardRow, "id" | "state" | "body" | "refs" | "created_at">;
+
+/** The things a card is about, each once: a card may list the same one twice. */
+const anchorKeys = (refs: readonly { type: CardRef["type"]; id: string }[]) =>
+  new Set(refs.filter((r) => ANCHOR_TYPES.has(r.type)).map((r) => `${r.type}:${r.id}`));
+
+/** "from 2027-01-01, was dismissed: “…”", for a refusal that names the earlier card. */
+function whenAndHow(row: EarlierCard): string {
+  const where = ON_BOARD.includes(row.state) ? "is on the board" : `was ${row.state}`;
+  return `from ${dayOf(row.created_at)}, ${where}: “${row.body.slice(0, 160)}”`;
+}
+
+/** How a card ended, in the words an insights run reads. */
+function endOf(state: CardState, actedWith: string | null): string {
+  if (ON_BOARD.includes(state)) return "still on the board";
+  if (state === "dismissed") return "dismissed";
+  if (state === "faded") return "faded unread";
+  if (actedWith === "not_useful") return "not useful";
+  return actedWith === "noted" ? "noted" : "acted on";
+}
+
+const kindAndDay = (card: { kind: CardKind; created_at: number }) =>
+  `${card.kind}, ${dayOf(card.created_at)}`;
+
+/** The first line of a card, cut to what a prompt needs of it. */
+const clipLine = (body: string) => {
+  const line = body.split("\n")[0]?.trim() ?? "";
+  return line.length > 160 ? `${line.slice(0, 159)}…` : line;
+};
 
 /** What a card's actions need, by kind. */
 export interface CardData {
@@ -186,7 +226,10 @@ function actionsOf(kind: CardKind, lines: CardLine[], there: ReadonlySet<string>
         { key: "forgot", label: "I forgot" },
       ];
     default:
-      return [{ key: "noted", label: "Noted" }];
+      return [
+        { key: "noted", label: "Noted" },
+        { key: "not_useful", label: "Not useful" },
+      ];
   }
 }
 
@@ -203,7 +246,11 @@ export class Cards {
   /** Statements that post a card, with its change row. */
   postStatements(draft: CardDraft, at = now()): { id: string; statements: D1PreparedStatement[] } {
     const id = newId();
-    const refs = (draft.refs ?? []).map(({ type, id: refId }) => ({ type, id: refId }));
+    const refs = (draft.refs ?? []).map(({ type, id: refId, quote }) => ({
+      type,
+      id: refId,
+      ...(quote?.trim() ? { quote: quote.trim() } : {}),
+    }));
     const data = draft.data ?? {};
     const origin = draft.origin ?? "automatic";
     return {
@@ -253,12 +300,18 @@ export class Cards {
   }
 
   /**
-   * Why a contradiction or connection would repeat the board, or null (decision 513). One is the
-   * same as one raised in the last 180 days, in any state, when the two share a highlight or two
-   * of the items and pages they cite; and the board holds at most two of each kind at once.
+   * Why a card would repeat an earlier one of its kind, or null. A contradiction or connection is
+   * the same as one raised in the last 180 days, in any state, when the two share a highlight or
+   * two of the items and pages they cite; and the board holds at most two of each kind at once
+   * (decision 513). An insight, a question or an Encyclopedia update is the same when the two
+   * share a highlight or cite the very same things (decision 1822).
    */
-  async repeats(kind: CardKind, refs: { type: CardRef["type"]; id: string }[]) {
-    if (!PAIR_KINDS.has(kind)) return null;
+  async repeats(
+    kind: CardKind,
+    refs: readonly { type: CardRef["type"]; id: string }[],
+  ): Promise<string | null> {
+    const pair = PAIR_KINDS.has(kind);
+    if (!pair && !SAID_ONCE.has(kind)) return null;
     const { results } = await this.db
       .prepare(
         `SELECT id, state, body, refs, created_at FROM cards
@@ -266,26 +319,110 @@ export class Cards {
          ORDER BY created_at DESC LIMIT 500`,
       )
       .bind(this.userId, kind, now() - RAISED_WINDOW_MS)
-      .all<{ id: string; state: CardState; body: string; refs: string; created_at: number }>();
-    const anchors = new Set(
-      refs.filter((r) => ANCHOR_TYPES.has(r.type)).map((r) => `${r.type}:${r.id}`),
-    );
+      .all<EarlierCard>();
+    const anchors = anchorKeys(refs);
     for (const row of results) {
-      const shared = (JSON.parse(row.refs) as { type: CardRef["type"]; id: string }[]).filter((r) =>
-        anchors.has(`${r.type}:${r.id}`),
-      );
-      // Distinct anchors: a card may list the same thing twice.
-      const distinct = new Set(shared.map((r) => `${r.type}:${r.id}`)).size;
-      if (shared.some((r) => r.type === "highlight") || distinct >= 2) {
-        const when = new Date(row.created_at).toISOString().slice(0, 10);
-        const where = ON_BOARD.includes(row.state) ? "is on the board" : `was ${row.state}`;
-        return `a ${kind} card about the same things, from ${when}, ${where}: “${row.body.slice(0, 160)}”. Raise a ${kind} only about something no earlier card covers`;
-      }
+      const earlier = anchorKeys(JSON.parse(row.refs) as CardRef[]);
+      const shared = [...earlier].filter((key) => anchors.has(key));
+      const same = pair
+        ? shared.length >= 2
+        : shared.length > 0 && shared.length === anchors.size && shared.length === earlier.size;
+      if (same || shared.some((key) => key.startsWith("highlight:")))
+        return `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} card about the same things, ${whenAndHow(row)}. Raise ${pair ? `a ${kind}` : "one"} only about something no earlier card covers`;
     }
     const waiting = results.filter((row) => ON_BOARD.includes(row.state)).length;
-    if (waiting >= PAIRS_ON_BOARD)
+    if (pair && waiting >= PAIRS_ON_BOARD)
       return `${waiting} ${kind} cards already wait on the board; post another once the owner has dealt with them`;
     return null;
+  }
+
+  /** Why an item is not recommended again: one is on the board, or ended in the last 30 days. */
+  async recommendedBefore(itemId: string): Promise<string | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT id, state, body, refs, created_at FROM cards
+         WHERE user_id = ? AND subject_type = 'item' AND subject_id = ? AND kind = 'recommendation'
+           AND deleted_at IS NULL AND (state IN ('new', 'seen') OR updated_at > ?)
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(this.userId, itemId, now() - RECOMMENDED_WINDOW_MS)
+      .first<EarlierCard>();
+    return row ? `a recommendation of the same item, ${whenAndHow(row)}` : null;
+  }
+
+  /**
+   * How the last suggestion of this source ended, or null when there was none: a source that was
+   * dismissed is not suggested again (decision 1822). `address` is the address it is subscribed to
+   * under, as `sourceAddress` prepares it.
+   */
+  async sourceSuggested(kind: string, address: string): Promise<CardState | null> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT state, data FROM cards WHERE user_id = ? AND kind = 'source_suggestion'
+           AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 200`,
+      )
+      .bind(this.userId)
+      .all<{ state: CardState; data: string }>();
+    for (const row of results) {
+      const source = (JSON.parse(row.data) as CardData).source;
+      if (source?.kind === kind && sourceAddress(kind, source.settings) === address)
+        return row.state;
+    }
+    return null;
+  }
+
+  /**
+   * What the Librarian said on the board in the last 30 days and how each card ended, as prompt
+   * lines: with it a run knows what it has said, and what the owner made of it (decisions 1822 and
+   * 1823, issue #413). Nothing of an item marked "do not process" since is in it.
+   */
+  async recentlySaid(at = now()): Promise<string> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT kind, state, body, refs, acted_with, created_at FROM cards
+         WHERE user_id = ? AND created_at > ? AND deleted_at IS NULL
+           AND kind IN (${[...SAID_ONCE, ...PAIR_KINDS, "recommendation"].map((k) => `'${k}'`).join(", ")})
+         ORDER BY created_at DESC LIMIT ?`,
+      )
+      .bind(this.userId, at - SAID_WINDOW_MS, SAID_SHOWN)
+      .all<Pick<CardRow, "kind" | "state" | "body" | "refs" | "acted_with" | "created_at">>();
+    if (!results.length) return "";
+    const cards = results.map((row) => ({ ...row, about: JSON.parse(row.refs) as CardRef[] }));
+    const withheld = await this.withheld(cards.flatMap((card) => card.about.map((r) => r.id)));
+    const shown = cards.filter((card) => !card.about.some((r) => withheld.has(r.id)));
+    if (!shown.length) return "";
+    const ends = new Map<string, Map<string, number>>();
+    for (const card of shown) {
+      const kind = ends.get(card.kind) ?? new Map<string, number>();
+      const end = endOf(card.state, card.acted_with);
+      ends.set(card.kind, kind.set(end, (kind.get(end) ?? 0) + 1));
+    }
+    return [
+      "On the board and recently said (your cards of the last 30 days; never say the same again, and post less of a kind the owner finds not useful, dismisses or lets fade):",
+      ...[...ends].map(
+        ([kind, counts]) => `${kind}: ${[...counts].map(([end, n]) => `${n} ${end}`).join(", ")}`,
+      ),
+      ...shown.map(
+        (card) =>
+          `- ${kindAndDay(card)}, ${endOf(card.state, card.acted_with)}: “${clipLine(card.body)}”${
+            card.about.length ? ` (${card.about.map((r) => `[${r.type}:${r.id}]`).join(" ")})` : ""
+          }`,
+      ),
+    ].join("\n");
+  }
+
+  /** Of these ids, the items marked "do not process" and the highlights in such items. */
+  private async withheld(ids: string[]): Promise<Set<string>> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT i.id FROM json_each(?2) j CROSS JOIN items i ON i.id = j.value
+         WHERE i.user_id = ?1 AND i.do_not_process = 1
+         UNION SELECT h.id FROM json_each(?2) j CROSS JOIN highlights h ON h.id = j.value
+           JOIN items i ON i.id = h.item_id WHERE h.user_id = ?1 AND i.do_not_process = 1`,
+      )
+      .bind(this.userId, JSON.stringify([...new Set(ids)]))
+      .all<{ id: string }>();
+    return new Set(results.map((row) => row.id));
   }
 
   /** The board (new and seen cards), or the history (acted on, dismissed, faded), newest first. */
@@ -412,7 +549,15 @@ export class Cards {
       origin: row.origin,
       state: row.state,
       body: row.body,
-      refs: await Promise.all(refs.map(async (ref) => ({ ...ref, label: await this.label(ref) }))),
+      refs: await Promise.all(
+        refs.map(async (ref) => ({
+          ...ref,
+          label: await this.label(ref),
+          ...(ref.quote && ref.type === "highlight"
+            ? { from: (await this.itemOf(ref.id)) ?? undefined }
+            : {}),
+        })),
+      ),
       actions: ON_BOARD.includes(row.state) ? actionsOf(row.kind, lines, there) : [],
       lines,
       acquisition,
@@ -433,6 +578,18 @@ export class Cards {
       .bind(this.userId, ref.id)
       .first<{ label: string | null }>();
     return row?.label ?? null;
+  }
+
+  /** The item a highlight is in. */
+  private itemOf(highlightId: string): Promise<{ itemId: string; title: string } | null> {
+    return this.db
+      .prepare(
+        `SELECT i.id AS itemId, COALESCE(NULLIF(TRIM(i.title), ''), i.url) AS title
+         FROM highlights h JOIN items i ON i.id = h.item_id AND i.deleted_at IS NULL
+         WHERE h.user_id = ? AND h.id = ? AND h.deleted_at IS NULL`,
+      )
+      .bind(this.userId, highlightId)
+      .first<{ itemId: string; title: string }>();
   }
 
   /** Statements that move a card to a state, with its change row. */
@@ -621,7 +778,8 @@ export class Cards {
         return done();
       }
       default:
-        if (action !== "noted") return unknown;
+        // "Not useful" is read by the next insights run (decision 1823).
+        if (action !== "noted" && action !== "not_useful") return unknown;
         return done();
     }
   }

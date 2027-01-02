@@ -36,6 +36,7 @@ export const LISTED = [
   "/",
   "/support",
   "/privacy",
+  "/bot",
   "/terms",
   ...LANGUAGES.flatMap(({ code }) => [`${sitePath(code)}/`, `${sitePath(code)}/support`]),
 ];

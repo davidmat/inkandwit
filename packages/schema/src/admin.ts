@@ -47,11 +47,21 @@ export type AiPrice = z.infer<typeof AiPrice>;
 const modelName = z.string().trim().min(1).max(200);
 
 /** One workload's model setting. Which fields apply depends on `kind`. */
+/** The levels, least first. They are `EFFORTS` in `@library/ai`, which a test holds them to. */
+export const AI_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type AiEffort = (typeof AI_EFFORTS)[number];
+/** Whether a model takes one. */
+export const aiTakesEffort = (model: string): boolean => model.startsWith("anthropic/");
+
 export const AiSetting = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("chat"),
     model: modelName,
     fallback: modelName.optional(),
+    /** How hard the model thinks, for the models that take a level (decision 1801). */
+    effort: z.enum(AI_EFFORTS).optional(),
+    /** The Librarian's level for a Chat answer, when it is another. */
+    chatEffort: z.enum(AI_EFFORTS).optional(),
     price: AiPrice,
   }),
   z.object({
@@ -66,6 +76,7 @@ export const AiSetting = z.discriminatedUnion("kind", [
     protocol: z.enum(["workers-ai", "openai"]),
     dimensions: z.number().int().positive(),
     minSimilarity: z.number().min(-1).max(1),
+    queryInstruction: z.string().min(1).max(500).optional(),
     price: AiPrice,
   }),
   z.object({
@@ -90,6 +101,27 @@ export const AiSetting = z.discriminatedUnion("kind", [
 ]);
 export type AiSetting = z.infer<typeof AiSetting>;
 
+/** A model's score on a workload, with the run it was measured in (#990). */
+export const AiScore = z
+  .object({
+    /** From 0 to 1. */
+    score: z.number().min(0).max(1),
+    cases: z.number().int().positive(),
+    /** Cases without an answer that could be used; absent for runs from before the bench. */
+    failed: z.number().int().nonnegative().optional(),
+    run: z.string().min(6),
+    date: z.iso.date(),
+    /**
+     * What it was measured with, `<dataset>+<prompt>` as the bench writes it; `unrecorded` for a
+     * run from before prompts had a fingerprint.
+     */
+    version: z.string().min(1),
+    /** Set by the API: the app asks something else today than this score was measured with. */
+    older: z.boolean().optional(),
+  })
+  .strict();
+export type AiScore = z.infer<typeof AiScore>;
+
 /** A model the admin portal offers, from the catalogue in the API's configuration. */
 export const AiCatalogueModel = z.object({
   model: z.string(),
@@ -98,15 +130,16 @@ export const AiCatalogueModel = z.object({
   kind: AiModelKind,
   price: AiPrice,
   /**
-   * Measured quality per workload, from 0 to 1: the model test bench's latest run where there is
-   * one, else the older evaluations (decision 400). The portal ranks a workload's models by it.
+   * Measured quality per workload: the model test bench's latest run where there is one, else the
+   * older evaluations (decision 400). The portal ranks a workload's models by it.
    */
-  scores: z.partialRecord(z.enum(AI_WORKLOADS), z.number().min(0).max(1)).optional(),
+  scores: z.partialRecord(z.enum(AI_WORKLOADS), AiScore).optional(),
   note: z.string().optional(),
   caseField: z.enum(["input", "state"]).optional(),
   protocol: z.enum(["workers-ai", "openai", "gemini"]).optional(),
   dimensions: z.number().int().positive().optional(),
   minSimilarity: z.number().optional(),
+  queryInstruction: z.string().min(1).max(500).optional(),
   chunkBytes: z.number().int().positive().optional(),
   limit: z.number().int().min(1).max(10).optional(),
 });

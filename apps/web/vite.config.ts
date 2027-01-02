@@ -8,6 +8,7 @@ import { appLinksPlugin } from "./app-links";
 import { headersPlugin } from "./headers";
 import { manifestPlugin } from "./manifest";
 import { originTrialPlugin } from "./origin-trial";
+import { pdfPlugin } from "./pdf-plugin";
 import { serviceWorkerPlugin } from "./sw-plugin";
 
 // The deploy pipeline sets VITE_COMMIT to the Git SHA; index.html and the app both read it.
@@ -53,6 +54,7 @@ export default defineConfig(({ mode }) => ({
     originTrialPlugin(),
     headersPlugin(),
     appLinksPlugin(),
+    pdfPlugin(),
     serviceWorkerPlugin(),
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),

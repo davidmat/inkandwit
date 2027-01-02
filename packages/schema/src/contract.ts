@@ -49,6 +49,7 @@ import {
   PageKindList,
   PageList,
   PageListQuery,
+  PageVersion,
 } from "./encyclopedia";
 import { APP_FAULTS, type AppFault, AppFaults, ClientError, Health } from "./health";
 import {
@@ -110,6 +111,8 @@ import {
   CreateNote,
   DataRequest,
   DataRequestList,
+  EmptiedDeleted,
+  EmptyDeleted,
   ExportPlan,
   ExportQuery,
   ExtensionConnections,
@@ -125,6 +128,7 @@ import {
   ItemQuery,
   ItemReportState,
   ItemUpdate,
+  LinkChecks,
   Me,
   Note,
   PdfLayout,
@@ -154,7 +158,6 @@ import {
   FolderUpdate,
   FolderUpdated,
   LinkCheckRequest,
-  LinkChecks,
   MarkedRead,
   MarkRead,
   Source,
@@ -540,6 +543,14 @@ export const CONTRACT: Operation[] = [
     response: Item,
   }),
   op({
+    id: "emptyDeleted",
+    method: "post",
+    path: "/deleted/empty",
+    summary: "Deletes for good what waits in Deleted, a part at a time, and says how many are left",
+    body: EmptyDeleted,
+    response: EmptiedDeleted,
+  }),
+  op({
     id: "getItemReport",
     method: "get",
     path: "/items/{id}/report",
@@ -777,6 +788,13 @@ export const CONTRACT: Operation[] = [
     response: null,
   }),
   op({
+    id: "restoreCollection",
+    method: "post",
+    path: "/collections/{id}/restore",
+    summary: "Brings back a Collection that was removed, with the items it held",
+    response: Collection,
+  }),
+  op({
     id: "addToCollection",
     method: "post",
     path: "/collections/{id}/items",
@@ -873,6 +891,20 @@ export const CONTRACT: Operation[] = [
     method: "get",
     path: "/pages/{id}",
     summary: "One page, with its citations, links, revisions, comments and the owner's notes",
+    response: Page,
+  }),
+  op({
+    id: "pageVersion",
+    method: "get",
+    path: "/pages/{id}/revisions/{revision}",
+    summary: "One kept version of a page: what it said, and what it changed",
+    response: PageVersion,
+  }),
+  op({
+    id: "restorePageVersion",
+    method: "post",
+    path: "/pages/{id}/revisions/{revision}/restore",
+    summary: "Makes a page say again what one of its versions said, as a version of its own",
     response: Page,
   }),
   op({

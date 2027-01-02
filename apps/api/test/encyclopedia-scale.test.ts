@@ -21,7 +21,11 @@ import { call, createUser } from "./helpers";
 
 const N = 10_000;
 
-/** Fills an account with N items, their source pages, N written pages citing them, and marks. */
+/**
+ * Fills an account with N items, their source pages, N written pages citing them, and marks.
+ * Its source pages are written: the test files share one database, and ten thousand that wait to
+ * be would keep `backfillSourcePages` from every other file's.
+ */
 async function fill(userId: string) {
   const at = Date.now() - 3600_000;
   const seq = `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < ${N})`;
@@ -31,8 +35,9 @@ async function fill(userId: string) {
        SELECT ?1 || '-i' || n, ?1, 'article', 'https://scale.example/' || n, 'Article ' || n || ' about subject ' || (n % 500), 'ready', 'reading', ?2, ?2, ?2 + n, ?2 + n FROM seq`,
     ).bind(userId, at),
     env.DB.prepare(
-      `${seq} INSERT INTO pages (id, user_id, kind, title, item_id, created_at, updated_at)
-       SELECT ?1 || '-s' || n, ?1, 'source', 'Article ' || n, ?1 || '-i' || n, ?2, ?2 FROM seq`,
+      `${seq} INSERT INTO pages (id, user_id, kind, title, body, revision, item_id, created_at, updated_at)
+       SELECT ?1 || '-s' || n, ?1, 'source', 'Article ' || n,
+         'Article ' || n || ' explains a subject [item:' || ?1 || '-i' || n || '].', 1, ?1 || '-i' || n, ?2, ?2 FROM seq`,
     ).bind(userId, at),
     env.DB.prepare(
       `${seq} INSERT INTO pages (id, user_id, kind, title, summary, body, revision, created_at, updated_at)
@@ -51,6 +56,10 @@ async function fill(userId: string) {
     env.DB.prepare(
       `${seq} INSERT INTO search_index (title, body, user_id, kind, target_id, item_id)
        SELECT 'Article ' || n || ' about subject ' || (n % 500), 'https://scale.example/' || n, ?1, 'item', ?1 || '-i' || n, ?1 || '-i' || n FROM seq`,
+    ).bind(userId),
+    env.DB.prepare(
+      `INSERT INTO search_entries (entry, user_id, kind, target_id, item_id)
+       SELECT rowid, user_id, kind, target_id, COALESCE(item_id, '') FROM search_index WHERE user_id = ?1`,
     ).bind(userId),
     env.DB.prepare(
       `${seq} INSERT INTO renditions (id, user_id, item_id, kind, generator, status, data, created_at, updated_at)

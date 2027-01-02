@@ -16,7 +16,7 @@ extension Fault {
     }
 
     nonisolated enum Change: String, CaseIterable, Sendable {
-        case move, delete, restore, opened, place, playing, heard, highlight, capture, removeHighlight, addNote, editNote, removeNote, readEntry, readEntries, readThese, saveEntry, draft, hold
+        case move, delete, restore, opened, place, playing, heard, highlight, capture, removeHighlight, addNote, editNote, removeNote, readEntry, readEntries, readThese, saveEntry, draft, hold, makeCollection, renameCollection, keepCollection, removeCollection, file
     }
 
     nonisolated enum Share: String, CaseIterable, Sendable {
@@ -98,6 +98,7 @@ extension Fault {
         "GET /page-kinds",
         "GET /pages",
         "GET /pages/{id}",
+        "GET /pages/{id}/revisions/{revision}",
         "GET /pitches",
         "GET /pitches/{id}",
         "GET /push/devices",
@@ -147,7 +148,9 @@ extension Fault {
         "POST /client-errors",
         "POST /collections",
         "POST /collections/{id}/items",
+        "POST /collections/{id}/restore",
         "POST /comments/{id}/replies",
+        "POST /deleted/empty",
         "POST /drafts",
         "POST /drafts/{id}/publish",
         "POST /entries/read",
@@ -176,6 +179,7 @@ extension Fault {
         "POST /notes",
         "POST /pages/{id}/comments",
         "POST /pages/{id}/opened",
+        "POST /pages/{id}/revisions/{revision}/restore",
         "POST /pitches/{id}/dismiss",
         "POST /pitches/{id}/draft",
         "POST /push/apps",

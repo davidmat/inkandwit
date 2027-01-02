@@ -9,18 +9,21 @@ export const ENRICHMENT_POLL_MS = 3000;
 /**
  * What the system and the owner add to an item: summary, key points, "why this matters to you",
  * tags and Topics; the publication and processing switches; Collections; typed links. In the
- * reader's rail they come in a quiet order: summary, then the owner's own `marks` (highlights and
+ * reader's rail they come in a quiet order: the text's contents, its summary, then the owner's own `marks` (highlights and
  * notes), Collections, Links, and the settings last (milestone 15).
  */
 export function ItemDetails({
   api,
   item,
   onItem,
+  contents,
   marks,
 }: {
   api: Api;
   item: Item;
   onItem: (item: Item) => void;
+  /** What the text holds, in order: its headings, above everything else. */
+  contents?: ReactNode;
   /** The owner's highlights and notes, shown after the summary. */
   marks?: ReactNode;
 }) {
@@ -50,6 +53,16 @@ export function ItemDetails({
     }
   }
 
+  /** Tries a summary that could not be made once more. */
+  async function summarise() {
+    try {
+      await api.enrich(item.id);
+      onItem(await api.getItem(item.id));
+    } catch (e) {
+      fail(e);
+    }
+  }
+
   async function dismiss(link: Link) {
     try {
       await api.dismissLink(link.id);
@@ -61,6 +74,7 @@ export function ItemDetails({
 
   return (
     <section aria-label="About this item" className="item-details">
+      {contents}
       {error && <p role="alert">{error}</p>}
       {pending && <p className="muted">Summarising and organising…</p>}
       {enrichment?.summary && (
@@ -80,6 +94,9 @@ export function ItemDetails({
             </p>
           )}
         </section>
+      )}
+      {enrichment && !enrichment.summary && !pending && item.status === "ready" && (
+        <NoSummary item={item} onSummarise={summarise} />
       )}
       {enrichment && (enrichment.topics.length > 0 || enrichment.tags.length > 0) && (
         <p className="rail-topics">
@@ -159,5 +176,31 @@ export function ItemDetails({
         </label>
       </fieldset>
     </section>
+  );
+}
+
+/** Why an item has no summary, and the button where another try can help (#1034). */
+function NoSummary({ item, onSummarise }: { item: Item; onSummarise: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  if (item.doNotProcess)
+    return <p className="muted">No summary: this is marked “Do not process”.</p>;
+  if (item.enrichment === "skipped")
+    return <p className="muted">There is too little text here to summarise.</p>;
+  if (item.enrichment !== "failed") return null;
+  return (
+    <div className="rail-section">
+      <p className="muted">The summary could not be made.</p>
+      <button
+        type="button"
+        className="small"
+        disabled={asking}
+        onClick={() => {
+          setAsking(true);
+          void onSummarise().finally(() => setAsking(false));
+        }}
+      >
+        Summarise
+      </button>
+    </div>
   );
 }

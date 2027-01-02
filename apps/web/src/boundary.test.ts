@@ -53,6 +53,21 @@ describe("the web app's boundary", () => {
     );
   });
 
+  it("loads the painters of code and formulas on demand, and the Encyclopedia no renderer (#896)", () => {
+    const named = files.flatMap((file) =>
+      imports(readFileSync(file, "utf8")).map((spec) => ({ file: relative(root, file), spec })),
+    );
+    // `@library/reader/lazy` brings the two libraries once a text needs them; `painted` holds them.
+    expect(
+      named.filter(({ spec }) => /^(katex|highlight\.js)|^@library\/reader\/painted$/.test(spec)),
+    ).toEqual([]);
+    expect(
+      named
+        .filter(({ file, spec }) => /^Encyclopedia/.test(file) && /^@library\/reader/.test(spec))
+        .filter(({ spec }) => !/\/(page|text)$/.test(spec)),
+    ).toEqual([]);
+  });
+
   it("has no admin page and asks the API for nothing of an admin's (decision 871)", () => {
     // The admin's work is the portal's, a site of its own (decision 762). What the app keeps is
     // the step before the portal's sign-in (`/admin-sign-in`) and, for an admin, a link there.
@@ -87,7 +102,7 @@ describe("every date in the app (decision 831)", () => {
   const FORMATS =
     /\.toLocale(?:Date|Time)?String\(|Intl\s*\.\s*(?:DateTimeFormat|RelativeTimeFormat)|\.to(?:Date|UTC|GMT)String\(/;
   const NOT_DATES: [file: string, line: string, what: string][] = [
-    ["MembershipCard.tsx", "const number = (n: number) => n.toLocaleString(locale());", "a number"],
+    ["numbers.ts", "export const number = (n: number) => n.toLocaleString(locale());", "a number"],
     [
       "Membership.tsx",
       'n === null ? "–" : n.toLocaleString(locale(), { style: "percent", maximumFractionDigits: 0 });',
@@ -132,7 +147,26 @@ describe("every date in the app (decision 831)", () => {
       expect(formatted("Page.tsx", code), code).toHaveLength(1);
     // A call on the list is let through only in its own file.
     const [, number] = NOT_DATES[0] as [string, string, string];
-    expect(formatted("MembershipCard.tsx", number)).toEqual([]);
+    expect(formatted("numbers.ts", number)).toEqual([]);
     expect(formatted("Page.tsx", number)).toHaveLength(1);
+  });
+});
+
+describe("a list of items", () => {
+  it("draws the rows of the Library, a Collection and a Topic with one component (#878)", () => {
+    const files = sources(root);
+    for (const page of ["Library.tsx", "Collections.tsx", "Encyclopedia.tsx"]) {
+      const code = readFileSync(join(root, page), "utf8");
+      expect(code, page).toContain("<ActionRow");
+    }
+    // By itself the row is drawn in Deleted, whose rows have no moves, and for a source's one item.
+    const bare = files.flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(/<ItemRow\b/g)].map(() => relative(root, file)),
+    );
+    expect([...new Set(bare)].sort()).toEqual([
+      "Deleted.tsx",
+      "Encyclopedia.tsx",
+      "ItemActions.tsx",
+    ]);
   });
 });

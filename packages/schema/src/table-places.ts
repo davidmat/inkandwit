@@ -23,7 +23,7 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
   ...store("items", "snapshots", "contents", "renditions", "jobs"),
   ...store("highlights", "notes", "recall"),
   ...store("tags", "item_tags", "topics", "item_topics", "collections", "collection_items"),
-  ...store("links", "relation_types", "search_index"),
+  ...store("links", "relation_types", "search_index", "search_entries"),
   // Feeds.
   ...store("sources", "entries", "entry_contents", "acquisitions"),
   // The Encyclopedia, and the pages before it.

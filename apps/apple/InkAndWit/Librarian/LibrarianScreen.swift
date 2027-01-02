@@ -4,6 +4,7 @@ import SwiftUI
 struct LibrarianScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(LibrarianModel.self) private var librarian
+    @Environment(\.hasRoom) private var hasRoom
 
     var body: some View {
         @Bindable var librarian = librarian
@@ -16,16 +17,26 @@ struct LibrarianScreen: View {
                 case .encyclopedia: EncyclopediaView()
                 }
             }
-            .switchBar {
+            .switchBar(heading: hasRoom ? String(localized: "Librarian") : nil) {
                 Picker("The Librarian's places", selection: $librarian.place) {
                     ForEach(LibrarianModel.Place.allCases) { Text($0.words).tag($0) }
                 }
             }
             .onPaper()
             .navigationTitle("Librarian")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .tabTitle(isInline: hasRoom, hasSwitch: true)
+            .withoutBarTitle(hasRoom)
             .toolbar { LibraryToolbar() }
+            .keys(keys)
             .libraryPlaces()
         }
+    }
+
+    private var keys: [Key: Keys.Act] {
+        var keys: [Key: Keys.Act] = [:]
+        for (key, place) in zip(Key.views, LibrarianModel.Place.allCases) {
+            keys[key] = .init(words: place.words, isOn: place != librarian.place) { librarian.place = place }
+        }
+        return keys
     }
 }

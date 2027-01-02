@@ -5,6 +5,20 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "library-api",
   "main": "src/index.ts",
+  // Large packages that only some requests need are modules of their own, read when they are first
+  // used, or Cloudflare can refuse a deploy because the Worker starts too slowly (error 10021,
+  // decision 1603). `build` makes them, `alias` puts a stand-in for each in the main file.
+  "build": { "command": "node scripts/apart.ts", "watch_dir": "scripts" },
+  "base_dir": "dist/apart",
+  "find_additional_modules": true,
+  "rules": [{ "type": "ESModule", "globs": ["*.mjs"] }],
+  "alias": {
+    "unpdf": "./src/apart/unpdf.ts",
+    "@simplewebauthn/server": "./src/apart/webauthn.ts",
+    "openai": "./src/apart/openai.js",
+    "@anthropic-ai/sdk": "./src/apart/anthropic.js",
+    "@google/genai": "./src/apart/google.js"
+  },
   "compatibility_date": "2026-12-01",
   // global_fetch_strictly_public: fetches always leave through the public internet, so fetching a
   // saved page cannot reach Cloudflare-internal addresses.
@@ -18,6 +32,10 @@
     "redact_query_string": true,
     "issues": { "enabled": true }
   },
+  // CPU for one request, one run of the schedule or one batch of the queue. The default is half a
+  // minute; a long PDF with fonts of its own takes longer, and a batch can hold several (decision
+  // 1883). The environments below inherit it.
+  "limits": { "cpu_ms": 120000 },
   // Feeds: queues due source checks and expires entries (decision 150).
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
@@ -68,23 +86,27 @@
       // Chat workloads, called by model name through the gateway (decision 179).
       "repair": {
         "model": "anthropic/claude-haiku-5.5",
+        "effort": "medium",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
       "summarise": {
         "model": "anthropic/claude-sonnet-5.5",
+        "effort": "high",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
       "relate": {
         "model": "anthropic/claude-sonnet-5.5",
+        "effort": "high",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
-      "agent": { "model": "anthropic/claude-sonnet-5.5" },
+      "agent": { "model": "anthropic/claude-sonnet-5.5", "effort": "high" },
       // Describes captured images, PDF regions and video frames (decision 280), and figures in a
       // body (decision 1064): reads images.
-      "describe": { "model": "anthropic/claude-haiku-5.5" },
+      "describe": { "model": "anthropic/claude-haiku-5.5", "effort": "medium" },
       // Writes the recipe of a feed made from a page that has none (decision 1013).
       "recipe": {
         "model": "anthropic/claude-haiku-5.5",
+        "effort": "medium",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
       "prices": {
@@ -247,23 +269,27 @@
           // Chat workloads, called by model name through the gateway (decision 179).
           "repair": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "medium",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "summarise": {
             "model": "anthropic/claude-sonnet-5.5",
+            "effort": "high",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "relate": {
             "model": "anthropic/claude-sonnet-5.5",
+            "effort": "high",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
-          "agent": { "model": "anthropic/claude-sonnet-5.5" },
+          "agent": { "model": "anthropic/claude-sonnet-5.5", "effort": "high" },
           // Describes captured images, PDF regions and video frames (decision 280), and figures in a
           // body (decision 1064): reads images.
-          "describe": { "model": "anthropic/claude-haiku-5.5" },
+          "describe": { "model": "anthropic/claude-haiku-5.5", "effort": "medium" },
           // Writes the recipe of a feed made from a page that has none (decision 1013).
           "recipe": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "medium",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "prices": {
@@ -433,23 +459,27 @@
           // Chat workloads, called by model name through the gateway (decision 179).
           "repair": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "medium",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "summarise": {
             "model": "anthropic/claude-sonnet-5.5",
+            "effort": "high",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "relate": {
             "model": "anthropic/claude-sonnet-5.5",
+            "effort": "high",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
-          "agent": { "model": "anthropic/claude-sonnet-5.5" },
+          "agent": { "model": "anthropic/claude-sonnet-5.5", "effort": "high" },
           // Describes captured images, PDF regions and video frames (decision 280), and figures in a
           // body (decision 1064): reads images.
-          "describe": { "model": "anthropic/claude-haiku-5.5" },
+          "describe": { "model": "anthropic/claude-haiku-5.5", "effort": "medium" },
           // Writes the recipe of a feed made from a page that has none (decision 1013).
           "recipe": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "medium",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "prices": {

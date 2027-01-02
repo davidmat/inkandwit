@@ -17,7 +17,7 @@ import {
   type BenchSource,
 } from "@library/schema";
 import type { Context } from "hono";
-import { catalogue, isAdmin, saveSetting, settingProblem } from "./admin";
+import { catalogue, isAdmin, saveSetting, settingProblem, trialProblem } from "./admin";
 import { actorOf } from "./admin-audit";
 import { adminAtTheDoor, STATE } from "./admin-door";
 import { effectiveConfig } from "./ai";
@@ -102,7 +102,9 @@ export class BenchService extends WorkerEntrypoint<Env> implements BenchApi {
     if (!isWorkload(workload)) return { error: "no such workload" };
     const parsed = WorkloadSetting.safeParse(setting);
     if (!parsed.success) return { error: "invalid setting" };
-    const problem = settingProblem(this.env, workload, parsed.data);
+    const problem =
+      settingProblem(this.env, workload, parsed.data) ??
+      (await trialProblem(this.env, workload, parsed.data));
     if (problem) return { error: problem };
     const actor = await actorOf(this.env.DB, userId, "bench");
     await saveSetting(this.env, actor, workload, parsed.data, {
@@ -111,6 +113,7 @@ export class BenchService extends WorkerEntrypoint<Env> implements BenchApi {
       score: source.score,
       cases: source.cases,
       datasetVersion: source.datasetVersion,
+      ...(source.comparison ? { comparison: source.comparison } : {}),
     });
     return { ok: true };
   }

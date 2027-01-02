@@ -25,6 +25,7 @@ type Bridge = {
     selected(): { quote: string; position: { start: number; end: number } } | null;
     reveal(id: string): boolean;
     note(words: string, url?: string): void;
+    goBack(): void;
     look(step: number, face: string, lines: number): void;
     blockAt(x: number, y: number): { x: number; y: number; w: number; h: number } | null;
     region(on: boolean): void;
@@ -115,7 +116,9 @@ const said = () => page.evaluate(() => (window as unknown as Bridge).said);
 
 it("says it is ready, and draws the title and the text", async () => {
   expect((await said())[0]).toEqual({ type: "ready" });
-  expect(await page.locator("h1").allTextContents()).toEqual(["The bitter lesson, revisited"]);
+  expect(await page.locator("#head h1").allTextContents()).toEqual([
+    "The bitter lesson, revisited",
+  ]);
   expect(await page.locator("#text").textContent()).toContain("general methods");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
@@ -747,4 +750,38 @@ it("draws what is in sight of an enlarged page sharp, and lets go of it again", 
   await devtools.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
   await expect.poll(() => phone.locator("canvas.pdf-detail").count()).toBe(0);
   await context.close();
+});
+
+it("offers the way back after a link inside the text, and takes it", async () => {
+  const line = (text: string) => ({ type: "paragraph" as const, content: [{ text }] });
+  const moves = () =>
+    page.evaluate(() =>
+      (window as unknown as Bridge).said.flatMap((it) =>
+        it.type === "moved" ? [it.canGoBack] : [],
+      ),
+    );
+  const before = (await moves()).length;
+  await page.evaluate(
+    (blocks) => {
+      (window as unknown as Bridge).inkAndWit.draw({
+        title: "A text with a list of its parts",
+        byline: "example.org",
+        blocks,
+        highlights: [],
+        offset: null,
+      });
+      window.scrollTo(0, 0);
+    },
+    [
+      { type: "paragraph", content: [{ text: "To the last part", to: "last" }] },
+      ...Array.from({ length: 60 }, (_, at) => line(`Line ${at} of what stands between.`)),
+      { type: "heading", level: 2, content: [{ text: "The last part", id: "last" }] },
+      ...Array.from({ length: 30 }, (_, at) => line(`Line ${at} of the last part.`)),
+    ] as Block[],
+  );
+  await page.click("text=To the last part");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  await expect.poll(async () => (await moves()).slice(before)).toEqual([true]);
+  await page.evaluate(() => (window as unknown as Bridge).inkAndWit.goBack());
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(50);
 });

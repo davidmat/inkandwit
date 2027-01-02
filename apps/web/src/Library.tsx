@@ -9,15 +9,19 @@ import {
   STARTED_FRACTION,
   type UpNextEntry,
 } from "@library/schema";
-import { type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { DropZone } from "./DropZone";
-import { askToAdd, CHANGED, libraryChanged } from "./events";
-import { ItemCollections } from "./ItemCollections";
-import { ItemRow, rowTitle } from "./ItemRow";
-import { forPage } from "./keys";
-import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
-import { notify } from "./notify";
+import { askToAdd } from "./events";
+import { ActionRow, type ItemActions, useItemActions } from "./ItemActions";
+import { rowTitle } from "./ItemRow";
+import { forPage, isEscape } from "./keys";
+import { Empty, Failure, Loading, PageHeader } from "./Layout";
+import { type Listing, leftToShow, PAGE_SIZE, useLibraryList } from "./library-list";
+import { number } from "./numbers";
+import { entryKey, leftTheLibrary } from "./place";
+import { rowsOf, rowTarget, useRowFocus } from "./row-focus";
+import { SelectButton, SelectionBar, useSelection } from "./Selection";
 import { Welcome } from "./Setup";
 import { usePageTitle } from "./title";
 import { NO_HOVER, useMedia } from "./use-media";
@@ -159,7 +163,8 @@ function savedFilterHref(): string {
 
 function keepFilter(filter: AllFilter) {
   const href = filterHref(filter);
-  window.history.replaceState(null, "", href);
+  // The entry stays the router's: its key is where the page was scrolled to (#870).
+  window.history.replaceState(window.history.state, "", href);
   try {
     window.sessionStorage.setItem(FILTER_KEY, href);
   } catch {}
@@ -253,11 +258,6 @@ function AllFilters({
   );
 }
 
-/** How often the list refreshes while any item is still being processed. */
-export const POLL_MS = 2000;
-/** Items fetched per page. */
-export const PAGE_SIZE = 50;
-
 /** The move each row and the reader offer, by the shelf an item is on. */
 export function movesFor(shelf: Shelf): { to: Shelf; label: string }[] {
   switch (shelf) {
@@ -307,8 +307,11 @@ export function shownProgress(item: Item): number | null {
   return item.readingFraction >= STARTED_FRACTION ? item.readingFraction : null;
 }
 
-/** A thin bar of how far the owner is through an item; "Finished?" once at the end. */
-export function ProgressBar({ item }: { item: Item }) {
+/**
+ * A thin bar of how far the owner is through an item; "Finished?" once at the end, which is the
+ * button that answers it where the list can mark the item as read (#879).
+ */
+export function ProgressBar({ item, onFinish }: { item: Item; onFinish?: () => void }) {
   const shown = shownProgress(item);
   if (shown === null) return null;
   const percent = Math.round(shown * 100);
@@ -324,13 +327,32 @@ export function ProgressBar({ item }: { item: Item }) {
       >
         <span style={{ width: `${percent}%` }} />
       </span>
-      {item.progress === "finished" ? <span className="finished">Finished?</span> : null}
+      {item.progress !== "finished" ? null : onFinish ? (
+        <button
+          type="button"
+          className="finished"
+          aria-label={`Finished? Mark as read: ${rowTitle(item)}`}
+          onClick={onFinish}
+        >
+          Finished?
+        </button>
+      ) : (
+        <span className="finished">Finished?</span>
+      )}
     </span>
   );
 }
 
 /** Up next: the Librarian's five from the Reading shelf, a quiet rail with the first one marked. */
-function UpNextBlock({ entries, measure }: { entries: UpNextEntry[]; measure?: Ref<HTMLElement> }) {
+function UpNextBlock({
+  entries,
+  actions,
+  measure,
+}: {
+  entries: UpNextEntry[];
+  actions: ItemActions;
+  measure?: Ref<HTMLElement>;
+}) {
   if (!entries.length) return null;
   return (
     <section className="up-next split-side" aria-label="Up next" ref={measure}>
@@ -344,7 +366,7 @@ function UpNextBlock({ entries, measure }: { entries: UpNextEntry[]; measure?: R
                 {item.title ?? item.url}
               </a>
               <small className="meta">{heard(reason)}</small>
-              <ProgressBar item={item} />
+              <ProgressBar item={item} onFinish={() => void actions.move([item], "done")} />
             </div>
           </li>
         ))}
@@ -365,6 +387,11 @@ interface Kept {
   counts: ShelfCounts | null;
   /** Up next as it was drawn: how many it named, and its height at a window of that width. */
   upNext: { entries: number; height: number; width: number } | null;
+  /**
+   * The lists that were left, by their entry in the history (#870): how many rows each had, and
+   * the height they took, so that going back finds the page as long as it was.
+   */
+  places: Map<string, { key: string; rows: number; height: number; width: number }>;
 }
 
 const kept = new WeakMap<Api, Kept>();
@@ -372,7 +399,7 @@ const kept = new WeakMap<Api, Kept>();
 function keptFor(api: Api, user: string | null): Kept {
   const found = kept.get(api);
   if (found?.user === user) return found;
-  const fresh: Kept = { user, counts: null, upNext: null };
+  const fresh: Kept = { user, counts: null, upNext: null, places: new Map() };
   kept.set(api, fresh);
   return fresh;
 }
@@ -404,9 +431,6 @@ function UpNextPlace({ was }: { was: NonNullable<Kept["upNext"]> }) {
   );
 }
 
-/** The width under which riso.css hides a row's main move (keep the two in step). */
-const NARROW = "(max-width: 800px)";
-
 /** The address's host, for items saved without a site name. */
 export function hostOf(url: string): string {
   try {
@@ -429,17 +453,13 @@ export function addressTitle(url: string): string {
   }
 }
 
-/** The one move a row shows: Mark as read on Reading, the way back elsewhere. The rest are in More. */
-export function primaryMove(shelf: Shelf) {
-  return movesFor(shelf)[0];
-}
-
 /**
  * The Library's two sections (decision 850): Reading, the signed-in home page, with a tab per view
  * (Unread, Archive, All) and Up next beside Reading; and Reference, one list of its own. Newest
  * save first. Rows are quiet (decision 300): title, source,
  * age and progress, with the primary move on hover or focus and the rest under More. `j` and `k`
- * move along the rows, `e` marks the focused row as read and `a` archives it.
+ * move along the rows, `e` marks the focused row as read and `a` archives it. `x` chooses it, and
+ * more rows after it, for one move of them all (#872).
  */
 export function Library({
   api,
@@ -449,7 +469,6 @@ export function Library({
 }: {
   api: Api;
   me?: Me;
-  onSignOut?: () => void;
   view?: LibraryView;
   initialFilter?: AllFilter;
 }) {
@@ -459,16 +478,13 @@ export function Library({
   usePageTitle(
     view === "reading" || view === "reference" ? null : VIEWS.find((v) => v.view === view)?.label,
   );
-  const [shown, setShown] = useState(PAGE_SIZE);
   // The Library stays on screen from one view to another (the same route), so a new view or new
-  // filters in the address replace the ones shown, and the list starts again from its first page
-  // (#273). Set while rendering, so nothing is kept or loaded for the view that is going.
+  // filters in the address replace the ones shown (#273). Set while rendering, so nothing is kept or loaded for the view that is going.
   const asked = view === "all" ? `all ${filterHref(initialFilter)}` : view;
   const [shownFor, setShownFor] = useState(asked);
   if (shownFor !== asked) {
     setShownFor(asked);
     setFilter(view === "all" ? initialFilter : {});
-    setShown(PAGE_SIZE);
   }
   // An item's Back button returns here, to this view and its filters.
   useEffect(() => keepPlace(view === "all" ? filterHref(filter) : viewHref(view)), [view, filter]);
@@ -490,46 +506,41 @@ export function Library({
     keepFilter(next);
     setFilter(next);
   }, [collections, filter]);
-  const [items, setItems] = useState<Item[] | null>(null);
-  const [next, setNext] = useState<string | null>(null);
+  const listing: Listing = {
+    key: view === "all" ? `all ${filterHref(filter)}` : view,
+    view,
+    filter,
+  };
   // The tabs keep the counts they showed last while the list is read again, and when it cannot be.
   const last = keptFor(api, me?.id ?? null);
-  const [counts, setCounts] = useState<ShelfCounts | null>(last.counts);
-  const [upNext, setUpNext] = useState<UpNextEntry[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // The item whose Collections the row's More menu opened (issue #105).
-  const [collecting, setCollecting] = useState<Item | null>(null);
-  const list = useRef<HTMLUListElement>(null);
-  // Only the latest request may update the list: an older one (another filter, a poll tick) that
-  // answers late is dropped.
-  const latest = useRef(0);
-  // The view the list on screen was read for: from one view to another the list of the view
-  // before stays until the new one answers. Up next's room is not measured from that, and until
-  // Reading's own list is here its place is held, as when the Library is opened again (#382).
-  const [answered, setAnswered] = useState<LibraryView | null>(null);
+  // The list as it was when this entry of the history was left: as many rows are read at once, and
+  // the room they took is held until they are here, for the router to scroll back into (#870).
+  const entry = entryKey();
+  const left = entry === null ? undefined : last.places.get(entry);
+  const place = left?.key === listing.key ? left : undefined;
+  const list = useLibraryList({ api, listing, rows: place?.rows ?? 0, counts: last.counts });
+  const { held, counts, upNext } = list;
+  // The list of the view before stays on screen until this one's is here; not when going back,
+  // which has to find its own room, nor when this one's could not be read.
+  const here = held?.key === listing.key;
+  const items = held && (here || !(place || list.failure)) ? held.items : null;
+  const answered = held?.view ?? null;
+  if (counts) last.counts = counts;
+  const rows = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (entry === null || !here || !held) return;
+    last.places.set(entry, {
+      key: held.key,
+      rows: held.items.length,
+      height: rows.current?.getBoundingClientRect().height ?? 0,
+      width: window.innerWidth,
+    });
+  }, [entry, here, held, last]);
+  useEffect(() => leftTheLibrary, []);
 
-  const refresh = useCallback(async () => {
-    const request = ++latest.current;
-    try {
-      // Refresh everything on screen in one request, so polling keeps pages already loaded.
-      const [page, shelfCounts, ranked] = await Promise.all([
-        api.listItems({ limit: shown, ...(view === "all" ? filter : { shelf: view }) }),
-        api.shelves(),
-        view === "reading" ? api.upNext() : Promise.resolve({ entries: [] }),
-      ]);
-      if (request !== latest.current) return;
-      setAnswered(view);
-      setItems(page.items);
-      setNext(page.next);
-      setCounts(shelfCounts);
-      last.counts = shelfCounts;
-      setUpNext(ranked.entries);
-      setLoadError(null);
-    } catch (e) {
-      if (request === latest.current) setLoadError((e as Error).message);
-    }
-  }, [api, shown, view, filter, last]);
+  const actions = useItemActions(api);
+  const selection = useSelection(items ?? [], listing.key, actions);
+  useRowFocus(rows);
 
   // The room Up next takes is kept for its place the next time (#382): measured when it is drawn,
   // and again whenever its size changes after that, because it settles later than it is drawn
@@ -555,173 +566,110 @@ export function Library({
     return () => observer.disconnect();
   }, [view, items, answered, upNext, last]);
 
-  // This page reads its list again after its own changes (`act`); a change made elsewhere, such
-  // as Undo pressed in a notice once the page was left and opened again, is read here.
-  const own = useRef(false);
-  useEffect(() => {
-    void refresh();
-    // A link saved from the Add dialog shows up here at once.
-    const onSaved = () => void refresh();
-    const onChanged = () => {
-      if (!own.current) void refresh();
-    };
-    window.addEventListener("library:saved", onSaved);
-    window.addEventListener(CHANGED, onChanged);
-    return () => {
-      window.removeEventListener("library:saved", onSaved);
-      window.removeEventListener(CHANGED, onChanged);
-    };
-  }, [refresh]);
-
-  const processing =
-    items?.some((item) => item.status === "queued" || item.status === "extracting") ?? false;
-  useEffect(() => {
-    if (!processing) return;
-    const timer = setInterval(() => void refresh(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [processing, refresh]);
-
-  async function act(action: () => Promise<void>) {
-    setError(null);
-    try {
-      await action();
-      own.current = true;
-      libraryChanged();
-      own.current = false;
-      await refresh();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-
-  const move = (item: Item, to: Shelf) =>
-    act(async () => {
-      const from = item.shelf;
-      await api.moveToShelf(item.id, to);
-      notify({
-        text: movedNotice(to, item),
-        action: {
-          label: "Undo",
-          run: async () => {
-            await api.moveToShelf(item.id, from);
-            libraryChanged();
-          },
-        },
-      });
-    });
-
-  // Saving a failed item's address again starts its capture again (decision 466).
-  const retry = (item: Item) =>
-    act(async () => {
-      await api.save(item.url);
-    });
-
-  const remove = (item: Item) =>
-    act(async () => {
-      await api.deleteItem(item.id);
-      notify({
-        text: `Deleted “${item.title ?? item.url}”.`,
-        action: {
-          label: "Undo",
-          run: async () => {
-            await api.restoreItem(item.id);
-            libraryChanged();
-          },
-        },
-      });
-    });
-
-  // Row shortcuts: j and k move along the rows; e (Mark as read) and a (Archive) act on the focused one.
-  // The focused row is the one holding focus anywhere inside it (title, button or menu); after a
-  // move takes it off the list, focus goes to the row that took its place.
+  // Row shortcuts: j and k move along the rows; e (Mark as read) and a (Archive) act on the
+  // focused one, or on the chosen ones; x chooses. The focused row is the one holding focus
+  // anywhere inside it (title, button or menu).
   const lastRow = useRef(-1);
-  // The key handler reads the latest items through a ref: a key pressed after a render but before
-  // the effect below re-runs would otherwise see the items of the render before.
-  const shownItems = useRef(items);
-  shownItems.current = items;
-  const refocus = useRef<number | null>(null);
-  useEffect(() => {
-    if (refocus.current === null || !list.current || !items) return;
-    const links = list.current.querySelectorAll<HTMLAnchorElement>("a.item-title");
-    links[Math.min(refocus.current, links.length - 1)]?.focus();
-    refocus.current = null;
-  }, [items]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: move reads the latest items.
+  // The key handler reads the latest draw through a ref: a key pressed after a render but before
+  // an effect re-runs would otherwise see the items of the render before.
+  const latest = useRef({ items, actions, selection });
+  latest.current = { items, actions, selection };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!forPage(event) || !list.current) return;
-      if (!["j", "k", "e", "a"].includes(event.key)) return;
-      const rows = [...list.current.querySelectorAll<HTMLElement>(":scope > li")];
-      const inside = rows.findIndex((row) => row.contains(document.activeElement));
+      const { items, actions, selection } = latest.current;
+      if (!forPage(event) || !rows.current || !items) return;
+      if (isEscape(event) && selection.on) {
+        event.preventDefault();
+        selection.end();
+        return;
+      }
+      if (!["j", "k", "e", "a", "x"].includes(event.key)) return;
+      const shown = rowsOf(rows.current);
+      const inside = shown.findIndex((row) => row.contains(document.activeElement));
       if (inside >= 0) lastRow.current = inside;
-      const links = rows.map((row) => row.querySelector<HTMLAnchorElement>("a.item-title"));
       if (event.key === "j" || event.key === "k") {
-        const at = inside >= 0 ? inside : -1;
         const to =
-          at < 0
-            ? Math.min(Math.max(lastRow.current, 0), rows.length - 1)
+          inside < 0
+            ? Math.min(Math.max(lastRow.current, 0), shown.length - 1)
             : event.key === "j"
-              ? Math.min(at + 1, rows.length - 1)
-              : Math.max(at - 1, 0);
-        links[to]?.focus();
+              ? Math.min(inside + 1, shown.length - 1)
+              : Math.max(inside - 1, 0);
+        rowTarget(shown[to])?.focus();
         lastRow.current = to;
         event.preventDefault();
         return;
       }
-      const item = inside >= 0 ? shownItems.current?.[inside] : undefined;
-      if (!item) return;
-      const to = event.key === "e" ? "done" : "stacks";
-      if (movesFor(item.shelf).some((m) => m.to === to)) {
+      const item = inside >= 0 ? items[inside] : undefined;
+      if (event.key === "x") {
+        if (!item) return;
         event.preventDefault();
-        refocus.current = inside;
-        void move(item, to);
+        selection.toggle(item.id);
+        return;
+      }
+      const to = event.key === "e" ? "done" : "stacks";
+      if (selection.on) {
+        if (!selection.moves.some((m) => m.to === to)) return;
+        event.preventDefault();
+        void selection.move(to);
+      } else if (item && movesFor(item.shelf).some((m) => m.to === to)) {
+        event.preventDefault();
+        void actions.move([item], to);
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [items]);
+  }, []);
 
   /** The All view narrowed by a filter: what is empty then is the filter's answer, not the Library. */
   const filtered = view === "all" && Boolean(filter.shelf || filter.type || filter.collection);
+  const remaining = held && here ? leftToShow(held, counts) : null;
+  const select =
+    items?.length === 0 || (list.failure && !items) ? null : (
+      <SelectButton selection={selection} ready={items !== null} />
+    );
 
   return (
-    <DropZone api={api} onSaved={() => void refresh()}>
+    <DropZone api={api}>
       <section>
-        <PageHeader title={view === "reference" ? "Reference" : "Reading"} tab />
+        <PageHeader title={view === "reference" ? "Reference" : "Reading"} tab>
+          {view === "reference" ? select : null}
+        </PageHeader>
         {view === "reference" ? null : (
-          <nav className="view-tabs" aria-label="Reading views">
-            {VIEWS.filter((v) => v.view !== "reference").map((v) => (
-              <a
-                key={v.view}
-                href={v.view === "all" ? savedFilterHref() : viewHref(v.view)}
-                aria-current={v.view === view ? "page" : undefined}
-              >
-                {v.label}
-                {counts ? <span className="count"> {counts[v.view]}</span> : null}
-              </a>
-            ))}
-          </nav>
+          <div className="view-head">
+            <nav className="view-tabs" aria-label="Reading views">
+              {VIEWS.filter((v) => v.view !== "reference").map((v) => (
+                <a
+                  key={v.view}
+                  href={v.view === "all" ? savedFilterHref() : viewHref(v.view)}
+                  aria-current={v.view === view ? "page" : undefined}
+                >
+                  {v.label}
+                  {counts ? <span className="count"> {counts[v.view]}</span> : null}
+                </a>
+              ))}
+            </nav>
+            {select}
+          </div>
         )}
         {view === "all" ? (
-          <AllFilters
-            filter={filter}
-            collections={collections ?? []}
-            onChange={(next) => {
-              setShown(PAGE_SIZE);
-              setFilter(next);
-            }}
-          />
+          <AllFilters filter={filter} collections={collections ?? []} onChange={setFilter} />
         ) : null}
-        {error && <p role="alert">{error}</p>}
-        {loadError && items !== null ? <p role="alert">{loadError}</p> : null}
         {/* Always two columns, so the list keeps its place and width when Up next is not shown
             (acceptance round 1: switching to Reference made the list jump). */}
         <div className="split">
           <div>
-            {loadError && items === null ? (
-              <Failure message={loadError} onRetry={() => void refresh()} />
+            {list.failure && items === null ? (
+              <Failure message={list.failure} onRetry={list.reload} />
             ) : items === null ? (
-              <Loading rows={6} />
+              <div
+                style={
+                  place && place.width === window.innerWidth
+                    ? { minHeight: place.height }
+                    : undefined
+                }
+              >
+                <Loading rows={6} />
+              </div>
             ) : items.length === 0 &&
               view === "reading" &&
               counts?.all === 0 &&
@@ -747,25 +695,30 @@ export function Library({
                 {filtered ? "Nothing here matches these filters." : emptyLine(view, touch)}
               </Empty>
             ) : (
-              <ul aria-label="Saved items" className="cards lib-rows" ref={list}>
-                {items.map((item) => (
-                  <LibraryRow
-                    key={item.id}
-                    item={item}
-                    showShelf={view === "all"}
-                    onMove={(to) => void move(item, to)}
-                    onRetry={() => void retry(item)}
-                    onDelete={() => void remove(item)}
-                    onCollections={() => setCollecting(item)}
-                  />
-                ))}
-              </ul>
+              <>
+                {selection.on ? <SelectionBar selection={selection} /> : null}
+                <ul aria-label="Saved items" className="cards lib-rows" ref={rows}>
+                  {items.map((item) => (
+                    <ActionRow
+                      key={item.id}
+                      item={item}
+                      actions={actions}
+                      showShelf={view === "all"}
+                      picking={selection.forRow(item.id)}
+                    />
+                  ))}
+                </ul>
+              </>
             )}
-            {next && (
-              <button type="button" onClick={() => setShown((n) => n + PAGE_SIZE)}>
-                Show more
+            {here && held.next ? (
+              <button type="button" disabled={list.adding} onClick={list.more}>
+                {list.adding
+                  ? "Loading…"
+                  : remaining === null
+                    ? "Show more"
+                    : `Show ${Math.min(remaining, PAGE_SIZE)} more (${number(remaining)} left)`}
               </button>
-            )}
+            ) : null}
             {view === "stacks" && items?.length ? (
               <p className="meta list-foot">
                 Deleted items wait in <a href="/deleted">Deleted</a> until you empty it.
@@ -773,110 +726,13 @@ export function Library({
             ) : null}
           </div>
           {view !== "reading" ? null : items !== null && answered === "reading" ? (
-            <UpNextBlock entries={upNext} measure={upNextBlock} />
-          ) : last.upNext && !loadError ? (
+            <UpNextBlock entries={upNext} actions={actions} measure={upNextBlock} />
+          ) : last.upNext && !list.failure ? (
             <UpNextPlace was={last.upNext} />
           ) : null}
         </div>
-        {collecting ? (
-          <Dialog title="Add to Collection" onClose={() => setCollecting(null)}>
-            <p className="meta">{collecting.title ?? collecting.url}</p>
-            <ItemCollections
-              api={api}
-              itemId={collecting.id}
-              className=""
-              legendClass="visually-hidden"
-            />
-          </Dialog>
-        ) : null}
+        {actions.dialog}
       </section>
     </DropZone>
-  );
-}
-
-/**
- * One quiet row: the item as every list draws it (`ItemRow`), the primary move, then More. A save
- * that failed offers Retry, which is the row's one button (#378).
- */
-function LibraryRow({
-  item,
-  showShelf,
-  onMove,
-  onRetry,
-  onDelete,
-  onCollections,
-}: {
-  item: Item;
-  showShelf: boolean;
-  onMove: (to: Shelf) => void;
-  onRetry: () => void;
-  onDelete: () => void;
-  onCollections: () => void;
-}) {
-  const failed = item.status === "failed";
-  const upload = item.url.startsWith("upload:");
-  const title = rowTitle(item);
-  const [primary, ...rest] = movesFor(item.shelf);
-  // On a phone the row's main move lives in its menu.
-  const narrow = useMedia(NARROW);
-  return (
-    <li className="card-row lib-row">
-      <div className="grow">
-        <ItemRow item={item} showShelf={showShelf} />
-      </div>
-      <div className="row-actions">
-        {failed && !upload ? (
-          // Retry saves the address again, and an uploaded file has none.
-          <button type="button" className="small" aria-label={`Retry: ${title}`} onClick={onRetry}>
-            Retry
-          </button>
-        ) : primary && !failed ? (
-          <button
-            type="button"
-            className="small row-primary"
-            aria-label={`${primary.label}: ${title}`}
-            onClick={() => onMove(primary.to)}
-          >
-            {primary.label}
-          </button>
-        ) : null}
-        <Menu label={`More for ${title}`}>
-          {/* Phones hide the row's button (riso.css), and a failed row's button is Retry, so
-              the main move leads the menu there. */}
-          {(narrow || failed) && primary ? (
-            <button type="button" onClick={() => onMove(primary.to)}>
-              {primary.label}
-            </button>
-          ) : null}
-          {rest.map((m) => (
-            <button
-              key={m.to}
-              type="button"
-              aria-label={`${m.label}: ${title}`}
-              onClick={() => onMove(m.to)}
-            >
-              {m.label}
-            </button>
-          ))}
-          <button type="button" aria-label={`Add to Collection: ${title}`} onClick={onCollections}>
-            Add to Collection…
-          </button>
-          {item.url.startsWith("upload:") ? null : (
-            <a href={item.url} rel="noopener noreferrer" target="_blank">
-              Open original
-            </a>
-          )}
-          <hr />
-          <button
-            type="button"
-            className="danger"
-            aria-label={`Delete ${title}`}
-            onClick={onDelete}
-          >
-            Delete
-          </button>
-        </Menu>
-      </div>
-    </li>
   );
 }

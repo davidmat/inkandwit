@@ -47,17 +47,23 @@ final class InvitationsModel {
     func send() async -> String? {
         let email = typed.trimmed
         guard canSend else { return nil }
-        guard await act("Sending an invitation", { try await $0.invite(email) }) else { return nil }
+        guard
+            await act(
+                String(localized: "Sending an invitation needs a connection. Try again when you are online."),
+                { try await $0.invite(email) })
+        else { return nil }
         typed = ""
         return email
     }
 
     func withdraw(_ invite: MyInvite) async -> Bool {
-        await act("Withdrawing an invitation") { try await $0.withdraw(invitation: invite.id) }
+        await act(
+            String(localized: "Withdrawing an invitation needs a connection. Try again when you are online.")
+        ) { try await $0.withdraw(invitation: invite.id) }
     }
 
     /// Both are asked of the API at once: a message to somebody is not sent hours later.
-    private func act(_ what: String, _ change: (API) async throws -> MyInvites) async -> Bool {
+    private func act(_ offline: String, _ change: (API) async throws -> MyInvites) async -> Bool {
         guard !isBusy else { return false }
         isBusy = true
         refusal = nil
@@ -68,7 +74,7 @@ final class InvitationsModel {
         } catch let failure as Failure {
             refusal =
                 failure.isOffline
-                ? "\(what) needs a connection. Try again when you are online." : failure.words
+                ? offline : failure.words
         } catch {}
         return false
     }
@@ -77,9 +83,9 @@ final class InvitationsModel {
 extension MyInvites {
     var leftWords: String {
         switch left {
-        case 0: "You have no invitations left."
-        case 1: "You have 1 invitation left."
-        default: "You have \(left) invitations left."
+        case 0: String(localized: "You have no invitations left.")
+        case 1: String(localized: "You have 1 invitation left.")
+        default: String(localized: "You have \(left) invitations left.")
         }
     }
 }
@@ -88,10 +94,10 @@ extension MyInvite {
     /// The web app's words. One that ran out since it was last read says so without a connection.
     func words(now: Double = milliseconds()) -> String {
         switch state {
-        case .used: "Joined"
-        case .withdrawn: "Withdrawn, and back with you"
-        case .open where expiresAt > now: "Open until \(Self.day(expiresAt))"
-        default: "Expired, and back with you"
+        case .used: String(localized: "Joined")
+        case .withdrawn: String(localized: "Withdrawn, and back with you")
+        case .open where expiresAt > now: String(localized: "Open until \(Self.day(expiresAt))")
+        default: String(localized: "Expired, and back with you")
         }
     }
 
@@ -118,7 +124,7 @@ private struct InvitationsPage: View {
                 Group {
                     sending(mine)
                     if !mine.invites.isEmpty {
-                        Section(named: "Invitations you sent") {
+                        Section(named: String(localized: "Invitations you sent")) {
                             ForEach(mine.invites) { row($0) }
                         }
                     }
@@ -176,7 +182,7 @@ private struct InvitationsPage: View {
             Button("Withdraw", systemImage: "arrow.uturn.backward", role: .destructive) {
                 Task {
                     if await model.withdraw(invite) {
-                        app.notice = Notice(words: "Withdrawn, and back with you.")
+                        app.notice = Notice(words: String(localized: "Withdrawn, and back with you."))
                     }
                 }
             }
@@ -186,7 +192,7 @@ private struct InvitationsPage: View {
     private func send() {
         Task {
             if let email = await model.send() {
-                app.notice = Notice(words: "An invitation is on its way to \(email).")
+                app.notice = Notice(words: String(localized: "An invitation is on its way to \(email)."))
             }
         }
     }

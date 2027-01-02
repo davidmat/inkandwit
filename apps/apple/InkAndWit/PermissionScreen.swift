@@ -10,7 +10,10 @@ struct PermissionView: View {
             Form {
                 CompanyRows(
                     words:
-                        "Ink & Wit uses AI to summarise what you save, link it, find it again and answer your questions. For that it sends parts of your library to these companies."
+                        String(
+                            localized:
+                                "Ink & Wit uses AI to summarise what you save, link it, find it again and answer your questions. For that it sends parts of your library to these companies."
+                        )
                 )
                 Section {
                     WebRow(.privacy)
@@ -33,8 +36,10 @@ struct PermissionView: View {
                         Text("Allow").onFill().frame(maxWidth: .infinity)
                     }
                     .prominentGlass()
-                    SignOutButton(words: "Don’t allow, sign out", isDestructive: false, asks: false)
-                        .buttonStyle(.glass)
+                    SignOutButton(
+                        words: String(localized: "Don’t allow, sign out"), isDestructive: false, asks: false
+                    )
+                    .buttonStyle(.glass)
                 }
                 .controlSize(.large)
                 .padding(.horizontal, Theme.margin)
@@ -49,12 +54,13 @@ struct PermissionScreen: View {
     var body: some View {
         Form {
             CompanyRows(
-                words: "You allowed Ink & Wit to send parts of your library to these companies.")
+                words: String(
+                    localized: "You allowed Ink & Wit to send parts of your library to these companies."))
             Section {
-                SignOutButton(words: "Take back and sign out", sends: false)
+                SignOutButton(words: String(localized: "Take back and sign out"), sends: false)
             } footer: {
                 Text(
-                    "Ink & Wit does not work without them, so taking it back signs this iPhone out. What you saved stays in your library. To have it deleted, delete your account under Membership."
+                    "Ink & Wit does not work without them, so taking it back signs this \(ThisDevice.name) out. What you saved stays in your library. To have it deleted, delete your account under Membership."
                 )
                 .groupWords()
             }
@@ -93,7 +99,7 @@ private struct CompanyRows: View {
 /// Signs out, and asks first: the library leaves the phone with it, and so does what was done
 /// offline and could not be sent.
 struct SignOutButton: View {
-    var words = "Sign out"
+    var words = String(localized: "Sign out")
     var isDestructive = true
     /// Whether what was done offline is sent on the way out.
     var sends = true
@@ -129,7 +135,7 @@ struct SignOutButton: View {
         } message: {
             Text(
                 unsaved == 0
-                    ? "Your library leaves this iPhone and stays in your account."
+                    ? "Your library leaves this \(ThisDevice.name) and stays in your account."
                     : "Ink & Wit saves them when you open it with a connection.")
         }
         .foregroundStyle(isDestructive ? Ink.danger : Ink.ink)
@@ -137,9 +143,9 @@ struct SignOutButton: View {
 
     private var question: String {
         switch unsaved {
-        case 0: "Sign out on this iPhone?"
-        case 1: "Something you did offline is not saved yet."
-        default: "\(unsaved) things you did offline are not saved yet."
+        case 0: String(localized: "Sign out on this \(ThisDevice.name)?")
+        case 1: String(localized: "Something you did offline is not saved yet.")
+        default: String(localized: "\(unsaved) things you did offline are not saved yet.")
         }
     }
 }

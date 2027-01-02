@@ -6,11 +6,11 @@
  * -1 to 1), and `--hyp` (how far from the centre, 0 to 1). With reduced motion they are fixed and
  * nothing moves.
  */
-import { locale } from "@library/i18n";
 import type { MembershipCard as Card } from "@library/schema";
 import { useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { MARK } from "./mark-path";
+import { number } from "./numbers";
 import "./membership-card.css";
 import { Wordmark } from "./Wordmark";
 import { monthOf } from "./when";
@@ -99,8 +99,6 @@ function Seal({ year }: { year: number }) {
     </div>
   );
 }
-
-const number = (n: number) => n.toLocaleString(locale());
 
 /** Pointer, tilt and idle drift, written straight to the card's style: no React render per frame. */
 function useFoil(card: React.RefObject<HTMLDivElement | null>) {

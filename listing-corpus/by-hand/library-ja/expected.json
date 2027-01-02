@@ -1,0 +1,44 @@
+{
+  "page": "https://toshokan.example/oshirase/",
+  "lang": "ja",
+  "kind": "library notices",
+  "recipe": {
+    "entry": "ul.ichiran > li",
+    "link": "a",
+    "title": null,
+    "date": ".hi",
+    "summary": null
+  },
+  "entries": [
+    {
+      "url": "https://toshokan.example/oshirase/1204.html",
+      "title": "年末年始の休館について",
+      "published": 1797552000000
+    },
+    {
+      "url": "https://toshokan.example/oshirase/1203.html",
+      "title": "おはなし会の参加者を募集します",
+      "published": 1796688000000
+    },
+    {
+      "url": "https://toshokan.example/oshirase/1202.html",
+      "title": "新しい検索システムを公開しました",
+      "published": 1796083200000
+    },
+    {
+      "url": "https://toshokan.example/oshirase/1201.html",
+      "title": "駐車場の工事のお知らせ",
+      "published": 1795132800000
+    },
+    {
+      "url": "https://toshokan.example/oshirase/1200.html",
+      "title": "秋の読書週間の展示",
+      "published": 1793577600000
+    },
+    {
+      "url": "https://toshokan.example/oshirase/1199.html",
+      "title": "蔵書点検による休館",
+      "published": 1791936000000
+    }
+  ]
+}

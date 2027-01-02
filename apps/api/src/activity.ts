@@ -18,7 +18,7 @@ import {
 } from "@library/schema";
 import { changeRow } from "./changes";
 import { type ItemRow, rowItem } from "./library";
-import { reindexPageStatements, unindexStatement } from "./search";
+import { moveInIndexStatements, reindexPageStatements, unindexStatements } from "./search";
 import { newId, now } from "./util";
 
 /** Tables an undo may write, with the synced entity each holds. */
@@ -266,6 +266,30 @@ export class Activities {
     };
   }
 
+  /**
+   * What each of these runs changed, oldest first, by run. A suggestion is left out: it is a card,
+   * which its answer shows as one.
+   */
+  async ofRuns(runs: string[]): Promise<Map<string, Activity[]>> {
+    const changes = new Map<string, Activity[]>();
+    if (!runs.length) return changes;
+    const { results } = await this.db
+      .prepare(
+        // From the runs to what they did, through the index made for it (decision 997).
+        `SELECT a.id, a.role, a.origin, a.action, a.target_type, a.target_id, a.summary, a.reason, a.undo, a.undone_at, a.created_at, a.run_id
+         FROM json_each(?2) j CROSS JOIN activities a INDEXED BY activities_run
+           ON a.user_id = ?1 AND a.run_id = j.value
+         WHERE a.user_id = ?1 AND a.run_id IS NOT NULL AND a.action <> 'propose_acquisition'
+         ORDER BY a.created_at, a.id`,
+      )
+      .bind(this.userId, JSON.stringify(runs))
+      .all<ActivityRow & { run_id: string }>();
+    const activities = await this.withThere(results.map(toActivity));
+    for (const [i, { run_id: run }] of results.entries())
+      changes.set(run, [...(changes.get(run) ?? []), ...activities.slice(i, i + 1)]);
+    return changes;
+  }
+
   /** Says of each change to an item, a page or a draft whether that can still be opened (#926). */
   private async withThere(activities: Activity[]): Promise<Activity[]> {
     const there = new Set<string>();
@@ -403,13 +427,16 @@ export class Activities {
       } else if (SOFT_DELETE.has(step.table)) {
         statements.push(
           this.db
-            .prepare(`UPDATE ${step.table} SET deleted_at = ?, updated_at = ? WHERE ${scope}`)
+            .prepare(
+              // An item that is being deleted for good does not come back (decision 1516).
+              `UPDATE ${step.table} SET deleted_at = ?, updated_at = ? WHERE ${scope}${step.table === "items" ? " AND purging_at IS NULL" : ""}`,
+            )
             .bind(step.op === "remove" ? at : null, at, ...keys),
         );
         // A removed highlight or note leaves keyword search with it (#261).
         if (step.op === "remove" && (step.table === "highlights" || step.table === "notes"))
           statements.push(
-            unindexStatement(
+            ...unindexStatements(
               this.db,
               this.userId,
               step.table === "highlights" ? "highlight" : "note",
@@ -440,9 +467,9 @@ export class Activities {
     statements.push(changeRow(this.db, this.userId, "activity", id, { undoneAt: at }));
     const lostClaim = async (error: unknown) =>
       String(error).includes("malformed JSON") && (await this.row(id))?.undone_at !== null;
-    if (removeItems.length) {
-      // Deleting an item writes outside the batch (its change rows, its pages), so here the claim
-      // goes first on its own: only the undo that wins it deletes anything. A failure after it
+    if (removeItems.length || restoreItems.length) {
+      // Deleting or restoring an item is a batch of its own (its rows, its pages), so here the claim
+      // goes first on its own: only the undo that wins it moves anything. A failure after it
       // gives the claim back, so the action can be undone again.
       const [claim, ...rest] = statements;
       if (!claim) throw new Error("no claim");
@@ -453,8 +480,9 @@ export class Activities {
         throw error;
       }
       try {
-        const { deleteItem } = await import("./encyclopedia/items");
+        const { deleteItem, restoreItem } = await import("./encyclopedia/items");
         for (const itemId of removeItems) await deleteItem(this.db, this.userId, itemId);
+        for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);
         await this.db.batch(rest);
       } catch (error) {
         await this.db
@@ -481,23 +509,19 @@ export class Activities {
       const { unmark } = await import("./reports");
       for (const share of ended) await unmark(this.db, this.userId, share);
     }
-    if (restoreItems.length) {
-      const { restoreItem } = await import("./encyclopedia/items");
-      for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);
-    }
     // A highlight or note moved back to its item (an undone merge) is searched under it again.
     const moved = [...touched.values()].filter(
       (t) => t.table === "highlights" || t.table === "notes",
     );
     if (moved.length)
       await this.db.batch(
-        moved.map((t) =>
-          this.db
-            .prepare(
-              `UPDATE search_index SET item_id = (SELECT item_id FROM ${t.table} WHERE user_id = ?1 AND id = ?2)
-               WHERE user_id = ?1 AND kind = ?3 AND target_id = ?2`,
-            )
-            .bind(this.userId, t.id, t.table === "highlights" ? "highlight" : "note"),
+        moved.flatMap((t) =>
+          moveInIndexStatements(
+            this.db,
+            this.userId,
+            t.table === "highlights" ? "highlight" : "note",
+            t.id,
+          ),
         ),
       );
     // And page citations of it name its item again (#262).

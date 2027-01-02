@@ -244,23 +244,31 @@ export const FAILURE_KINDS = [
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 
 /**
- * The figures of a read of X the app made by itself, which is booked to no member and so is
- * counted as it happens (decision 843): the API writes them and the portal's page reads them.
+ * The figures of what the app read or asked by itself, or the admin had tried, which is booked to
+ * no member and so is counted as it happens (decision 843): the API writes them and the portal's
+ * page reads them.
  */
 export const STAT_UPKEEP = {
   reads: "upkeep.x.reads",
   posts: "upkeep.x.posts",
   spend: "upkeep.x.spend",
+  /** A model tried before it was set for a workload (#989), and what the trials cost. */
+  trials: "upkeep.trials.calls",
+  trialSpend: "upkeep.trials.spend",
+  /** And its own model calls: new recipes for made feeds whose page changed (#1167). */
+  recipes: "upkeep.recipe.calls",
+  recipeSpend: "upkeep.recipe.spend",
 } as const;
 
 /**
  * How far the app is from the limits of what it runs on (docs/scaling.md, decision 991): figures
  * that are measured, not counted from rows, and written as they are measured. Each is one number
- * for everyone together: the size of the database's file, the vectors in the one index, and the
+ * for everyone together: the size of the database's file and of the feeds Worker's, the vectors in the one index, and the
  * messages that wait in the queue (as last measured, and the most a measurement of the day found).
  */
 export const STAT_CAPACITY = {
   database: "capacity.database.bytes",
+  feeds: "capacity.feeds.bytes",
   vectors: "capacity.vectors",
   backlog: "capacity.queue.backlog",
   backlogPeak: "capacity.queue.peak",

@@ -11,9 +11,11 @@ final class ScreensTests: XCTestCase {
     {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.wakesInTheMorning()
         app.launchArguments =
             [
-                "-demo", "YES", "-night", dark ? "YES" : "NO", "-still", still ? "YES" : "NO",
+                "-AppleLanguages", "(en)", "-demo", "YES", "-night", dark ? "YES" : "NO", "-still",
+                still ? "YES" : "NO",
             ] + arguments
         app.launch()
         return app
@@ -711,6 +713,42 @@ final class ScreensTests: XCTestCase {
         XCTAssert(blank.isEmpty, "nothing was painted at opening \(blank.joined(separator: ", "))")
     }
 
+    /// A row of a table in an answer is one thing to VoiceOver, with the name of each column.
+    func testATableInAnAnswerIsReadByItsRows() {
+        let app = open(["-place", "librarian", "-librarian", "chat"])
+        XCTAssert(text(app, "small, replaceable tools").waitForExistence(timeout: 60))
+        let row = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", "Every change as a record. What undo costs: One step back"))
+        // Slowly, to stop where all of it is in sight. Under the bar it is there to press and not to see.
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for _ in 0..<20 where !row.firstMatch.exists || row.firstMatch.frame.minY < app.frame.height / 3 {
+            middle.press(
+                forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 140)),
+                withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertEqual(row.count, 1)
+        XCTAssert(row.firstMatch.isHittable)
+        picture("chat-table", dark: false)
+    }
+
+    func testALinkInsideATextOffersTheWayBack() {
+        let app = open(["-item", "e1"])
+        let link = app.webViews.links["Read the last words first."].firstMatch
+        XCTAssert(link.waitForExistence(timeout: 60))
+        link.tap()
+        let back = app.buttons["Go back"].firstMatch
+        XCTAssert(back.waitForExistence(timeout: 10), "no way back is offered")
+        picture("text-moved", dark: false)
+        back.tap()
+        XCTAssert(back.waitForNonExistence(timeout: 10))
+        XCTAssert(link.isHittable, "the link is not in sight again")
+        // Left without going back, the text takes the offer with it.
+        link.tap()
+        XCTAssert(back.waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(back.waitForNonExistence(timeout: 4), "the way back outlives its text")
+    }
+
     /// The first text after a launch was now and then blank, and only the first. An even launch opens
     /// it at once, an odd one when a web view was made ready for it. `TEST_RUNNER_LAUNCHES=30` looks
     /// harder than the run of every day.
@@ -1239,14 +1277,16 @@ final class ScreensTests: XCTestCase {
         XCTAssert(start.waitForExistence(timeout: 60))
         start.tap()
         let title = "Title of a new draft"
-        let field = app.textViews[title].waitForExistence(timeout: 5)
+        let field =
+            app.textViews[title].waitForExistence(timeout: 5)
             ? app.textViews[title] : app.textFields[title]
         XCTAssert(field.waitForExistence(timeout: 15))
         field.tap()
         field.typeText("On keeping a log")
         picture("new-draft", dark: false)
         app.buttons["Start the draft"].tap()
-        let editor = app.textViews["Draft"].waitForExistence(timeout: 10)
+        let editor =
+            app.textViews["Draft"].waitForExistence(timeout: 10)
             ? app.textViews["Draft"] : app.textFields["Draft"]
         XCTAssert(editor.waitForExistence(timeout: 15))
         editor.tap()
@@ -1345,7 +1385,8 @@ final class ScreensTests: XCTestCase {
         field.typeText(" https://github.com/acme/tool https://example.com/trees")
         XCTAssert(text(app, "Repository").waitForExistence(timeout: 15))
         app.swipeUp()
-        let article = app.buttons.matching(NSPredicate(format: "label CONTAINS 'example.com/trees'")).firstMatch
+        let article = app.buttons.matching(NSPredicate(format: "label CONTAINS 'example.com/trees'"))
+            .firstMatch
         XCTAssert(article.waitForExistence(timeout: 15))
         sleep(1)
         picture("add-links", dark: false)

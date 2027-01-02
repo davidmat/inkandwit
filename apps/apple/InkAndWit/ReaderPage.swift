@@ -90,6 +90,8 @@ final class ReaderPage: NSObject {
     var onLink: (URL) -> Void = { _ in }
     /// The number of a source was pressed: `highlight:<id>` and the like.
     var onCite: (String) -> Void = { _ in }
+    /// A link led to another place in the text; whether there is a way back to offer.
+    var onMoved: (_ canGoBack: Bool) -> Void = { _ in }
     /// The text was pulled past its end, or down at its top, and let go.
     var onStep: (Way) -> Void = { _ in }
     /// The member reads on, down the text, or turned back to what is around it.
@@ -216,6 +218,9 @@ final class ReaderPage: NSObject {
         onTitle = { _ in }
         onLink = { _ in }
         onCite = { _ in }
+        // The way back in a text goes with the text.
+        onMoved(false)
+        onMoved = { _ in }
         onStep = { _ in }
         onReadingOn = { _ in }
         onSave = { _ in }
@@ -359,6 +364,9 @@ final class ReaderPage: NSObject {
     /// Pauses what plays in the text.
     func pause() { call("inkAndWit.pause()", [:]) }
 
+    /// Back to the link inside the text that was followed last.
+    func goBack() { call("inkAndWit.goBack()", [:]) }
+
     /// Plays what a highlight was said or seen in, when that is in the text.
     func play(_ highlight: String, from second: Double, in src: String?) async -> Bool {
         let answer = try? await view.callAsyncJavaScript(
@@ -480,6 +488,8 @@ final class ReaderPage: NSObject {
             if let id = said["id"] as? String { onHighlight(id) }
         case "cite":
             if let source = said["source"] as? String { onCite(source) }
+        case "moved":
+            if let canGoBack = said["canGoBack"] as? Bool { onMoved(canGoBack) }
         case "link":
             if let text = said["url"] as? String, let url = URL(string: text) { onLink(url) }
         case "time":
@@ -512,7 +522,9 @@ final class ReaderPage: NSObject {
 
     /// A picture of the text, by the address the text has for it, to be shown by itself.
     func picture(at src: String) async -> UIImage? {
-        let data = src.hasPrefix("data:") ? URL(string: src).flatMap { try? Data(contentsOf: $0) } : await picture(src)
+        let data =
+            src.hasPrefix("data:")
+            ? URL(string: src).flatMap { try? Data(contentsOf: $0) } : await picture(src)
         guard let data else { return nil }
         return await UIImage.looked(at: data)
     }
@@ -702,16 +714,24 @@ final class SelectableWebView: WKWebView {
         switch offer {
         case .nothing: return nil
         case .comment:
-            let comment = UIAction(title: "Comment", image: UIImage(systemName: "text.bubble")) {
+            let comment = UIAction(
+                title: String(localized: "Comment (action)", defaultValue: "Comment"),
+                image: UIImage(systemName: "text.bubble")
+            ) {
                 [weak self] _ in self?.onComment()
             }
             return UIMenu(options: .displayInline, children: [comment])
         case .highlight: break
         }
-        let highlight = UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) {
+        let highlight = UIAction(
+            title: String(localized: "Highlight (action)", defaultValue: "Highlight"),
+            image: UIImage(systemName: "highlighter")
+        ) {
             [weak self] _ in self?.onHighlight(false)
         }
-        let note = UIAction(title: "Add note", image: UIImage(systemName: "square.and.pencil")) {
+        let note = UIAction(
+            title: String(localized: "Add note"), image: UIImage(systemName: "square.and.pencil")
+        ) {
             [weak self] _ in self?.onHighlight(true)
         }
         return UIMenu(options: .displayInline, children: [highlight, note])
@@ -776,23 +796,26 @@ extension ReaderPage: WKUIDelegate {
         guard let url = element.linkURL, ["http", "https"].contains(url.scheme) else { return nil }
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
             UIMenu(children: [
-                UIAction(title: "Open", image: UIImage(systemName: "safari")) { _ in
+                UIAction(title: String(localized: "Open"), image: UIImage(systemName: "safari")) { _ in
                     self?.onLink(url)
                 },
                 UIAction(
-                    title: "Save to your library", image: UIImage(systemName: "plus")
+                    title: String(localized: "Save to your library"), image: UIImage(systemName: "plus")
                 ) { _ in self?.onSave(url) },
-                UIAction(title: "Copy link", image: UIImage(systemName: "doc.on.doc")) { _ in
+                UIAction(title: String(localized: "Copy link"), image: UIImage(systemName: "doc.on.doc")) {
+                    _ in
                     UIPasteboard.general.url = url
                 },
-                UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { _ in
+                UIAction(
+                    title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")
+                ) { _ in
                     self?.share(url)
                 },
             ])
         })
     }
 
-    private func share(_ url: URL) {
+    func share(_ url: URL) {
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(

@@ -57,7 +57,7 @@ A private person can be the customer under these terms: Cloudflare's speak of an
 | Company | In the app's configuration | What it receives |
 |---|---|---|
 | X | X | The number of a post a member saved a link to. The API's terms ask the app to delete a post that X reports as deleted, which it does |
-| Apple | Podcast directory | The number of an episode or a show a member saved a link to |
+| Apple | Podcast directory | The number of an episode or a show a member saved or followed a link to, on Apple Podcasts or Overcast |
 | Google, Vimeo | (players) | When a member presses play on a video inside a page, or in the iPhone app the video of an item, that platform's own player opens and sees their internet address. Before that only the still picture is loaded, for YouTube from Google |
 | Google | (signing in) | That a person signed in to Ink & Wit, and when, if they chose to |
 | Google, Apple, Mozilla, Microsoft | (notifications) | An encrypted message for a device |
@@ -112,7 +112,7 @@ Models read what a member saves and write summaries, links, Encyclopedia pages, 
 
 The guidelines say that two are in most cases enough. Three apply, so this is the assessment, and not a reason why none is needed.
 
-**What happens and why.** The text of an item goes through the AI Gateway to a model, and the answer is stored in the member's library. Without it there is no summary, no search by meaning and no Librarian, which is what a member comes for. Only what a task needs is sent: one item for a summary, passages for a relation, what the Librarian opens for an answer.
+**What happens and why.** The text of an item goes through the AI Gateway to a model, and the answer is stored in the member's library. Without it there is no summary, no search by meaning and no Librarian, which is what a member comes for. Only what a task needs is sent: one item for a summary, with up to three of the member's own passages, notes or titles nearest to it for the line on why it matters, passages for a relation, what the Librarian opens for an answer.
 
 | What could go wrong | What is done about it | What is left |
 |---|---|---|

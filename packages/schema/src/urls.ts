@@ -185,7 +185,8 @@ export function itemTypeForUrl(input: string): ItemType {
 }
 
 /** Query parameters that only track where a visitor came from. */
-const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|ref_src|ref_url|igshid|si)$/i;
+export const TRACKING =
+  /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|ref_src|ref_url|igshid|si)$/i;
 
 /** What a fragment says to the page's own script: all of it but a browser's text directive. */
 function fragment(url: URL): string {
@@ -223,6 +224,23 @@ export function pageKey(input: string): string {
   const query = params.length ? `?${new URLSearchParams(params).toString()}` : "";
   const path = url.pathname.length > 1 ? withoutTrailingSlashes(url.pathname) : "";
   return `${host(url)}${url.port ? `:${url.port}` : ""}${path}${query}${route(url)}`;
+}
+
+/**
+ * The hosts, without "www.", a page with the same key may have been kept under: the address's own,
+ * and for a YouTube video and an X post every host that serves it. Empty for no web address.
+ */
+export function hostsOf(input: string): string[] {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return [];
+  }
+  if (!isWeb(url)) return [];
+  if (youtubeVideoId(url)) return [...YOUTUBE_HOSTS, "youtu.be"];
+  if (xPost(url)) return [...X_HOSTS];
+  return [host(url)];
 }
 
 /**
@@ -321,7 +339,7 @@ export function captureOrigin(capture: {
 }
 
 /** A path without its trailing slashes, in one pass (a regex here backtracks on long runs; #252). */
-function withoutTrailingSlashes(path: string): string {
+export function withoutTrailingSlashes(path: string): string {
   let end = path.length;
   while (end > 0 && path[end - 1] === "/") end--;
   return path.slice(0, end);

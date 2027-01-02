@@ -7,9 +7,31 @@
  */
 import { type AccountEmail, EMAIL_CONFIRM_HOURS, type Me } from "@library/schema";
 import { type FormEvent, useEffect, useState } from "react";
+import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
 import { GoogleMark } from "./google";
 import { Said } from "./Layout";
+
+/** Where the address typed waits while the page is away at Google, in this tab alone (#948). */
+const TYPED = "library.email-typed";
+
+const waiting = {
+  read: () => {
+    try {
+      return sessionStorage.getItem(TYPED) ?? "";
+    } catch {
+      return "";
+    }
+  },
+  keep: (email: string) => {
+    try {
+      if (email) sessionStorage.setItem(TYPED, email);
+      else sessionStorage.removeItem(TYPED);
+    } catch {
+      // A browser that keeps nothing: the address is typed again.
+    }
+  },
+};
 
 export function EmailSection({
   api,
@@ -23,7 +45,7 @@ export function EmailSection({
 }) {
   const [me, setMe] = useState<Me | null>(null);
   const [account, setAccount] = useState<AccountEmail | null>(null);
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState(waiting.read);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The link was refused until Google confirms who is using the session.
@@ -31,6 +53,7 @@ export function EmailSection({
   // The one check this account is asked for, so the page names only that (#500).
   const [check, setCheck] = useState<"passkey" | "google" | null>(null);
   useEffect(() => {
+    waiting.keep("");
     api.me().then(setMe, () => {});
     api.accountEmail().then(setAccount, (e: Error) => setError(e.message));
     api.signInWays().then(
@@ -65,7 +88,9 @@ export function EmailSection({
     setError(null);
     setBusy(true);
     try {
-      return navigate(await api.googleStart({ purpose: "check" }));
+      const url = await api.googleStart({ purpose: "check" });
+      waiting.keep(typed.trim());
+      return navigate(url);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -111,13 +136,13 @@ export function EmailSection({
         </p>
       ) : null}
       {account?.pending ? (
-        <p role="status">
+        <Status>
           A confirmation link is on its way to <strong>{account.pending}</strong>. Open it within{" "}
           {EMAIL_CONFIRM_HOURS} hours.{" "}
           {account.email && account.verified
             ? "Until then your address stays as it is."
             : "Until then the address is not confirmed."}
-        </p>
+        </Status>
       ) : null}
       {unconfirmed && account?.pending !== unconfirmed ? (
         <form className="inline-form" onSubmit={(event) => void submit(event, unconfirmed)}>
@@ -148,10 +173,10 @@ export function EmailSection({
       ) : null}
       {confirm ? (
         <>
-          <p role="status" className="passkey-add">
+          <Status className="passkey-add">
             Continue with Google first, to show that it is you. You come back to Membership and can
             then send the link.
-          </p>
+          </Status>
           <p className="passkey-add">
             <button
               type="button"

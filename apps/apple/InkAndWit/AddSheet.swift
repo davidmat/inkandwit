@@ -47,7 +47,7 @@ struct AddSheet: View {
                         if model.isSaving {
                             HStack(spacing: 8) {
                                 ProgressView()
-                                Text(model.doing ?? "Saving…").lineLimit(2)
+                                Text(model.doing ?? String(localized: "Saving…")).lineLimit(2)
                             }
                             .groupWords()
                             .accessibilityElement(children: .combine)
@@ -76,11 +76,14 @@ struct AddSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.barSign()
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+                        .barSign().keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     SaveButton(
-                        words: model.links.count > 1 ? "Save \(model.links.count) links" : "Save",
+                        words: model.links.count > 1
+                            ? String(localized: "Save \(model.links.count) links")
+                            : String(localized: "Save"),
                         isSaving: model.isSaving
                     ) { Task { await save() } }
                     .disabled(model.isSaving || model.links.isEmpty)
@@ -96,7 +99,7 @@ struct AddSheet: View {
         ) { chosen in
             switch chosen {
             case .success(let files): Task { await send(files) }
-            case .failure: model.refuse("This file could not be read.")
+            case .failure: model.refuse(String(localized: "This file could not be read."))
             }
         }
     }
@@ -129,7 +132,13 @@ private struct LinkRow: View {
     let model: AddModel
 
     var body: some View {
-        Picker(selection: Binding { model.choice(for: link) } set: { model.pick($0, for: link) }) {
+        Picker(
+            selection: Binding {
+                model.choice(for: link)
+            } set: {
+                model.pick($0, for: link)
+            }
+        ) {
             ForEach(model.choices(for: link), id: \.self) { Text(words(for: $0)) }
         } label: {
             Text(addressInWords(link)).lineLimit(1).truncationMode(.middle)
@@ -142,16 +151,16 @@ private struct LinkRow: View {
     private var detail: String {
         if let source = model.source(of: link) {
             let name = source.title ?? source.label
-            return source.isItself ? name : "Has a feed: \(name)"
+            return source.isItself ? name : String(localized: "Has a feed: \(name)")
         }
-        return model.isChecked(link) ? itemType(ofLink: link).words : "Checking…"
+        return model.isChecked(link) ? itemType(ofLink: link).words : String(localized: "Checking…")
     }
 
     private func words(for choice: AddModel.Choice) -> String {
         switch choice {
-        case .reading: "Reading"
-        case .reference: "Reference"
-        case .subscribe: "Subscribe"
+        case .reading: String(localized: "Reading")
+        case .reference: String(localized: "Reference")
+        case .subscribe: String(localized: "Subscribe")
         }
     }
 }
