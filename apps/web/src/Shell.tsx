@@ -34,6 +34,7 @@ import { Dialog, Failure, useMenuKeys } from "./Layout";
 import { libraryPlace } from "./Library";
 import { onLaunchedFiles } from "./launch";
 import { useModalLayer } from "./layer";
+import { Message } from "./Message";
 import { Notices } from "./Notices";
 import { newestAction, runNotice } from "./notify";
 import {
@@ -862,6 +863,7 @@ export function Shell({
             {unsent ? `${changesWait(unsent)}.` : ""}
           </Status>
         )}
+        {me ? <Message key={me.id} api={api} /> : null}
         <Account.Provider value={me}>{children}</Account.Provider>
         <Notices>
           <OutboxNotice api={api} user={me?.id ?? null} />

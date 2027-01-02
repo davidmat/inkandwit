@@ -53,7 +53,7 @@ export const PLACE: Record<string, Place> = Object.fromEntries([
     "extension_sign_ins",
   ),
   // The admin.
-  ...register("admin_sessions", "admin_sign_ins", "admin_audit", "data_requests"),
+  ...register("admin_sessions", "admin_sign_ins", "admin_audit", "data_requests", "announcements"),
   ...register("ai_settings", "ai_settings_changes", "portal_settings", "integration_state"),
   // What was spent and used: one ledger for every account, which a limit is counted from.
   ...register("usage", "spend_months", "run_scores", "member_storage"),

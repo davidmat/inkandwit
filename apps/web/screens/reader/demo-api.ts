@@ -58,7 +58,13 @@ export const readerDemo: ReaderApi = {
   describeCapture: () => ok(undefined),
   layout: (id) => ok(id === "p1" ? PAPER_LAYOUT : { pages: [] }),
   file: (id) => (id === "p1" ? ok(PAPER_FILE.slice().buffer as ArrayBuffer) : fail()),
-  itemReport: (id) => ok(shares.get(id) ?? null),
+  itemReport: (id) => {
+    const report = shares.get(id) ?? null;
+    return ok({
+      report,
+      answered: !report && id === F.ANSWERED_ITEM ? F.REPORT_ANSWER : null,
+    });
+  },
   reportItem: (id, note) => {
     const report: ItemReport = {
       id: `report-${id}`,

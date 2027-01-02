@@ -41,8 +41,8 @@ export interface ReaderApi {
   layout(id: string): Promise<PdfLayout>;
   /** An item's stored file (a PDF's original). */
   file(id: string): Promise<ArrayBuffer>;
-  /** The item's share with the admin (Report a problem); null while it is not shared. */
-  itemReport(id: string): Promise<ItemReport | null>;
+  /** The item's share with the admin (Report a problem), or the admin's answer to its last. */
+  itemReport(id: string): Promise<ItemReportState>;
   /** Shares the item with the admin for thirty days, with what is wrong with it. */
   reportItem(id: string, note: string): Promise<ItemReport>;
   /** Stops sharing the item with the admin. */
@@ -110,7 +110,7 @@ export const readerApi = ({ client, id, ask, baseUrl }: Core): ReaderApi => ({
     return unwrap(client.GET("/items/{id}/file", { ...id(itemId), parseAs: "arrayBuffer" }));
   },
   async itemReport(itemId) {
-    return ItemReportState.parse(await unwrap(client.GET("/items/{id}/report", id(itemId)))).report;
+    return ItemReportState.parse(await unwrap(client.GET("/items/{id}/report", id(itemId))));
   },
   async reportItem(itemId, note) {
     const { report } = ItemReportState.parse(

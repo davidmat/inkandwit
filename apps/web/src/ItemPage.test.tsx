@@ -1469,9 +1469,33 @@ describe("reporting a problem with a page (decision 847)", () => {
     expect(within(more()).getByRole("button", { name: "Report a problem…" })).toBeTruthy();
   });
 
+  it("shows the admin's answer where the page was reported, until it is reported again (#758)", async () => {
+    const itemReport = vi.fn(async () => ({
+      report: null,
+      answered: {
+        answer: "fixed" as const,
+        words: "It was the second page.",
+        answeredAt: Date.now() - 3 * 3_600_000,
+      },
+    }));
+    await open(fakeApi({ itemReport, reportItem: vi.fn(async () => share()) }));
+    const line = (await screen.findByText(/^The admin fixed the problem\./)).closest(
+      "div",
+    ) as HTMLElement;
+    expect(line.textContent).toContain("Answered 3 h ago; the page is no longer shared.");
+    expect(line.textContent).toContain("“It was the second page.”");
+    fireEvent.click(within(more()).getByRole("button", { name: "Report a problem…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Share with the admin" }));
+    await screen.findByText(/^Shared with the admin until/);
+    expect(screen.queryByText(/^The admin fixed the problem/)).toBeNull();
+  });
+
   it("shows a shared page as shared when it opens, with when the admin opened it, and stops", async () => {
     const opened = Date.now() - 3 * 3_600_000;
-    const itemReport = vi.fn(async () => share({ openedAt: opened }));
+    const itemReport = vi.fn(async () => ({
+      report: share({ openedAt: opened }),
+      answered: null,
+    }));
     const stopItemReport = vi.fn(async () => {});
     await open(fakeApi({ itemReport, stopItemReport }));
     expect(itemReport).toHaveBeenCalledWith("item1");

@@ -58,6 +58,20 @@
   padding: 2px 0 2px 12px;
 }
 
+/* The admin's answer to the page's last share, with their own words under it. */
+.shared-line.answered {
+  display: block;
+}
+
+.shared-line.answered p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.shared-line .admin-words {
+  white-space: pre-line;
+}
+
 /* Reader: Spectral at a calm measure, Riso highlights. Overrides @library/reader's variables. */
 :root[data-reading-size="small"] {
   --reading-size: var(--text-prose);

@@ -324,7 +324,7 @@ export const DEMO = {
     "/items/*/enrichment": F.ENRICHMENT,
     "/items/*/links": { links: [] } satisfies LinkList,
     "/items/a1/links": { links: [...F.LINKS, PAGE_LINK] } satisfies LinkList,
-    "/items/*/report": { report: null } satisfies ItemReportState,
+    "/items/*/report": { report: null, answered: null } satisfies ItemReportState,
     "/entries/*/content": F.entryContent("en1", "feed"),
     ...entryTexts,
     "/connectors": { connectors: F.CONNECTORS } satisfies ConnectorList,

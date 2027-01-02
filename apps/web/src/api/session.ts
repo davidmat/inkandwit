@@ -1,6 +1,8 @@
 /** The calls of the API for who is signed in, and the ways in and out. */
 import { ApiError, unwrap } from "@library/api-client";
 import {
+  type Announcement,
+  AnnouncementState,
   type GoogleStart,
   GoogleStarted,
   Health,
@@ -24,6 +26,10 @@ export interface SessionApi {
   passkeysWork?(): boolean;
   /** Where the Chrome extension and the connector for an assistant are found (decision 848). */
   setup(): Promise<Setup>;
+  /** The admin's message to every member that is not put away yet; null when there is none. */
+  announcement(): Promise<Announcement | null>;
+  /** Puts it away, and answers with the next one. */
+  putAnnouncementAway(id: string): Promise<Announcement | null>;
   /** The API's commit and environment (`GET /health`). */
   health(): Promise<Health>;
   /**
@@ -79,6 +85,14 @@ export const sessionApi = ({ client, webauthn }: Core): SessionApi => ({
   },
   async setup() {
     return Setup.parse(await unwrap(client.GET("/setup")));
+  },
+  async announcement() {
+    return AnnouncementState.parse(await unwrap(client.GET("/announcement"))).announcement;
+  },
+  async putAnnouncementAway(seen) {
+    return AnnouncementState.parse(
+      await unwrap(client.PUT("/announcement/seen", { body: { id: seen } })),
+    ).announcement;
   },
   async health() {
     return Health.parse(await unwrap(client.GET("/health")));

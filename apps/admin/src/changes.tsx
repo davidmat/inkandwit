@@ -12,6 +12,7 @@ const LABELS: Record<string, string> = {
   state: "Account",
   removalAt: "Deleted on",
   expiresAt: "Runs out on",
+  members: "Accounts",
   addressed: "Sent by e-mail",
   revoked: "Withdrawn",
   on: "On",

@@ -5,6 +5,8 @@ import {
   AcquisitionState,
   ActivityQuery,
   AddToCollection,
+  AnnouncementSeen,
+  type AnnouncementState,
   AppFaults,
   AskDataRequest,
   CardAct,
@@ -112,6 +114,7 @@ import { keepDeadLetters, sendOrKeep } from "./again";
 import { expireAnswers } from "./agent/answering";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
+import { announcementFor, putAway } from "./announcements";
 import { appSession, appSignIn, endAppSession } from "./app-sign-in";
 import { servedVersion, versionsInUse } from "./app-versions";
 import { assistantConnections, disconnectAssistant } from "./assistant-connections";
@@ -710,8 +713,8 @@ api.post("/deleted/empty", async (c) => {
 
 /** Whether the item is shared with the admin (Report a problem, decision 763). */
 api.get("/items/:id/report", async (c) => {
-  const report = await itemReport(c.env.DB, c.var.userId, c.req.param("id"));
-  return report === "missing" ? c.json({ error: "not found" }, 404) : c.json({ report });
+  const state = await itemReport(c.env.DB, c.var.userId, c.req.param("id"));
+  return state === "missing" ? c.json({ error: "not found" }, 404) : c.json(state);
 });
 
 /**
@@ -722,13 +725,17 @@ api.post("/items/:id/report", async (c) => {
   const body = ReportProblem.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   const report = await reportItem(c.env.DB, c.var.userId, c.req.param("id"), body.data.note);
-  return report === "missing" ? c.json({ error: "not found" }, 404) : c.json({ report });
+  return report === "missing"
+    ? c.json({ error: "not found" }, 404)
+    : c.json({ report, answered: null });
 });
 
 /** Stops sharing the item with the admin. */
 api.delete("/items/:id/report", async (c) => {
   const ended = await endItemReport(c.env.DB, c.var.userId, c.req.param("id"));
-  return ended === "missing" ? c.json({ error: "not found" }, 404) : c.json({ report: null });
+  return ended === "missing"
+    ? c.json({ error: "not found" }, 404)
+    : c.json({ report: null, answered: null });
 });
 
 api.get("/items/:id/content", async (c) => {
@@ -1977,6 +1984,22 @@ api.get("/membership/export/archive", async (c) => {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   });
+});
+
+// A message from the admin to every member (#760), until the member puts it away.
+api.get("/announcement", async (c) =>
+  c.json({
+    announcement: await announcementFor(c.env.DB, c.var.userId),
+  } satisfies AnnouncementState),
+);
+
+api.put("/announcement/seen", async (c) => {
+  const body = AnnouncementSeen.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  await putAway(c.env.DB, c.var.userId, body.data.id);
+  return c.json({
+    announcement: await announcementFor(c.env.DB, c.var.userId),
+  } satisfies AnnouncementState);
 });
 
 // What a member asks about their data (milestone 20, decision 966), answered in the portal.

@@ -51,7 +51,7 @@ import {
 } from "./ReaderPanels";
 import { detailsAsSheet } from "./Reading";
 import { ReadingPosition } from "./ReadingPosition";
-import { ReportDialog, SharedLine, useItemReport } from "./ReportProblem";
+import { AnsweredLine, ReportDialog, SharedLine, useItemReport } from "./ReportProblem";
 import { useReaderKeys } from "./reader-keys";
 import { leftAt, POSITION_SAVE_MS, usePlayedPlace, useReadingPlace } from "./reading-place";
 import { useSelectionToHighlight } from "./selection";
@@ -181,13 +181,7 @@ export function ItemPage({
     (e: unknown) => notify({ name: "reader-failed", text: (e as Error).message, stays: true }),
     [],
   );
-  const {
-    report,
-    reporting,
-    setReporting,
-    onShared,
-    stop: stopSharing,
-  } = useItemReport(api, itemId, fail);
+  const sharing = useItemReport(api, itemId, fail);
   /** Bumped by Try again when the item could not be loaded at all. */
   const [attempt, setAttempt] = useState(0);
 
@@ -785,10 +779,10 @@ export function ItemPage({
             region={
               canCapture && phone ? { on: capturingRegion, toggle: toggleRegionCapture } : null
             }
-            shared={report !== null}
+            shared={sharing.report !== null}
             onMove={(to) => void moveTo(to)}
-            onReport={() => setReporting(true)}
-            onStopSharing={() => void stopSharing()}
+            onReport={() => sharing.setReporting(true)}
+            onStopSharing={() => void sharing.stop()}
             onDelete={() => void removeItem()}
             onFail={fail}
           />
@@ -839,7 +833,10 @@ export function ItemPage({
                   <span data-testid="progress">{PROGRESS_LABEL[item.progress]}</span>
                 )}
               </p>
-              {report ? <SharedLine report={report} onStop={() => void stopSharing()} /> : null}
+              {sharing.report ? (
+                <SharedLine report={sharing.report} onStop={() => void sharing.stop()} />
+              ) : null}
+              {sharing.answered ? <AnsweredLine answered={sharing.answered} /> : null}
             </header>
             {item.status === "ready" && (item.type === "video" || item.type === "audio") && (
               <MediaPanel
@@ -857,9 +854,9 @@ export function ItemPage({
                 item={item}
                 retrying={retrying}
                 keptAs={keptAs?.for === itemId ? keptAs.id : null}
-                shared={report !== null}
+                shared={sharing.report !== null}
                 onRetry={() => void retry()}
-                onReport={() => setReporting(true)}
+                onReport={() => sharing.setReporting(true)}
                 onDelete={() => void removeItem()}
               />
             ) : error ? (
@@ -988,12 +985,12 @@ export function ItemPage({
           onClose={() => setActive(null)}
         />
       )}
-      {reporting ? (
+      {sharing.reporting ? (
         <ReportDialog
           api={api}
           itemId={itemId}
-          onShared={onShared}
-          onClose={() => setReporting(false)}
+          onShared={sharing.onShared}
+          onClose={() => sharing.setReporting(false)}
         />
       ) : null}
     </article>
