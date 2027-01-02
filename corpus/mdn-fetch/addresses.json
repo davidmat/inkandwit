@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Fetch API": "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API",
+    "request method": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods",
+    "mode": "https://developer.mozilla.org/en-US/docs/Web/API/Request/mode",
+    "Access-Control-Allow-Credentials": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Credentials",
+    "Forbidden response header name": "https://developer.mozilla.org/en-US/docs/Glossary/Forbidden_response_header_name"
+  }
+}

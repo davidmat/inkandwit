@@ -176,9 +176,13 @@ export const FairUsePage: FC<{
           : `Something waits for ${fairUse.held || "no"} accounts now.`}
       </span>
       {held ? (
-        <a href="/fair-use">Show every account</a>
+        <a class="alone" href="/fair-use">
+          Show every account
+        </a>
       ) : fairUse.held ? (
-        <a href="/fair-use?held=1">Show only those held back</a>
+        <a class="alone" href="/fair-use?held=1">
+          Show only those held back
+        </a>
       ) : null}
     </p>
     <section class="table-wrap" aria-label="Fair use by member" tabindex={0}>
@@ -272,7 +276,7 @@ export const FairUsePage: FC<{
         <p class="muted">
           A new member starts with the allowance set here; changing it changes no account that
           exists. A day's limits turn at midnight, UTC. Past the day's saves a member is asked to
-          save again tomorrow, and past the day's X posts their saves of X links read the page.
+          save again tomorrow, and past the day's X posts their saves of X links wait for the next.
         </p>
         {settingsError ? (
           <p class="error" role="alert">

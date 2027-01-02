@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import { extract, parseDocument } from "../src/index";
 import {
   mergeXPosts,
+  postText,
   readXPosts,
   renderXCapture,
   selectThread,
   threadBlocks,
   threadEnded,
   type XPostData,
+  xTitle,
 } from "../src/sites/x";
 import { contentText } from "./text";
 
@@ -64,10 +66,17 @@ describe("X threads", () => {
     expect(fourth?.text).toEqual([
       [
         { text: "Finally, the longer version is on my blog: " },
-        { text: "https://example.com/legacy-code-respect", href: "https://t.co/ARTICLE" },
+        {
+          text: "https://example.com/legacy-code-respect",
+          href: "https://example.com/legacy-code-respect",
+        },
       ],
     ]);
-    expect(fourth?.card).toEqual({ url: "https://t.co/ARTICLE", title: "example.com" });
+    // The card links X's short address; the link in the text says where that leads (#1139).
+    expect(fourth?.card).toEqual({
+      url: "https://example.com/legacy-code-respect",
+      title: "example.com",
+    });
   });
 
   it("selects the author's unbroken run of posts, from any post in it", () => {
@@ -160,6 +169,12 @@ describe("X threads", () => {
     const html = renderXCapture(selectThread(posts, url), url);
     const result = await extract({ html, url });
     expect(result.extractor.name).toBe("site-x");
+    // The Article's own page, which the extension reads the same way (#1085).
+    const own = url.replace("/status/", "/article/");
+    expect(selectThread(posts, own)).toHaveLength(1);
+    expect((await extract({ html: renderXCapture(posts, own), url: own })).blocks).toEqual(
+      result.blocks,
+    );
     // Saved under the Article's title; the title, the post and the Article's text each once.
     expect(result.title).toBe("Notes on the Engine, Exactly?");
     expect(result.author).toBe("Ada Lovelace (@adalovelace)");
@@ -245,5 +260,124 @@ describe("an X Article's body (#250)", () => {
     } finally {
       scope.document = saved;
     }
+  });
+});
+
+describe("a thread as content", () => {
+  const post = (over: Partial<XPostData> = {}): XPostData => ({
+    id: "1",
+    url: "https://x.com/adalovelace/status/1",
+    handle: "adalovelace",
+    name: "Ada Lovelace",
+    time: null,
+    text: [[{ text: "On engines." }]],
+    media: [],
+    card: null,
+    quoted: null,
+    ...over,
+  });
+  const babbage = {
+    ...post({ id: "2", handle: "babbage", name: "Charles Babbage" }),
+    url: "https://x.com/babbage/status/2",
+    text: [[{ text: "Will it ever be built?" }]],
+  };
+
+  it("keeps X's short address when the link's text is not where it leads (#1139)", () => {
+    const body = (link: string) =>
+      postText(
+        parseDocument(`<html><body><p>${link}</p></body></html>`).querySelector("p") as Element,
+      );
+    const href = (text: string) => body(`<a href="https://t.co/a">${text}</a>`)[0]?.[0]?.href;
+    expect(href("https://example.com/long/path…")).toBe("https://example.com/long/path");
+    expect(href("example.com/long/pa…")).toBe("https://t.co/a");
+    expect(href("read this")).toBe("https://t.co/a");
+    expect(href("https://t.co/b")).toBe("https://t.co/a");
+  });
+
+  it("shows the post that is answered above the answer, with a link (#1145)", () => {
+    const blocks = threadBlocks([post({ answers: babbage })]);
+    expect(blocks.map((block) => block.type)).toEqual(["heading", "quote", "paragraph"]);
+    expect(blocks[1]).toEqual({
+      type: "quote",
+      blocks: [
+        {
+          type: "paragraph",
+          content: [
+            { text: "In reply to " },
+            {
+              text: "Charles Babbage (@babbage)",
+              marks: ["bold"],
+              href: "https://x.com/babbage/status/2",
+            },
+          ],
+        },
+        { type: "paragraph", content: [{ text: "Will it ever be built?" }] },
+      ],
+    });
+  });
+
+  it("lists a poll's options with their share (#1145)", () => {
+    const poll = {
+      options: [
+        { label: "Cards", votes: 3 },
+        { label: "Gears", votes: 1 },
+      ],
+      open: false,
+    };
+    const text = contentText(threadBlocks([post({ poll })]));
+    expect(text).toContain("Cards: 75%");
+    expect(text).toContain("Gears: 25%");
+    expect(text).toContain("Poll: 4 votes.");
+    const none = { options: [{ label: "Cards", votes: 0 }], open: true };
+    const asked = contentText(threadBlocks([post({ poll: none })]));
+    expect(asked).toContain("Cards");
+    expect(asked).not.toContain("%");
+    expect(asked).toContain("still open when it was saved: 0 votes");
+  });
+
+  it("says where posts are missing from a thread (#1136, #1142)", () => {
+    const text = (missing: XPostData["missing"]) =>
+      contentText(threadBlocks([post(missing ? { missing } : {})]));
+    expect(text("before")).toMatch(/Earlier posts of this thread are not here.*On engines/s);
+    expect(text("after")).toMatch(/On engines.*This thread goes on\.\s*Read the rest on X/s);
+    expect(text("unknown")).toMatch(/On engines.*if there is more\.\s*Read the rest on X/s);
+    expect(text(undefined)).not.toContain("Read");
+  });
+
+  it("shows a quoted Article as a line that links to it (#1141)", () => {
+    const quoted = { ...babbage, text: [], article: { title: null, cover: null, html: "" } };
+    const quote = threadBlocks([post({ quoted })]).at(-1);
+    expect(quote).toMatchObject({
+      blocks: [{}, { content: [{ text: "Article on X", href: "https://x.com/babbage/status/2" }] }],
+    });
+  });
+
+  it("cuts a title at whole characters (#1141)", () => {
+    const family = "👩‍👩‍👧‍👦";
+    const title = xTitle([post({ text: [[{ text: `${"a".repeat(98)}${family}bc` }]] })]);
+    expect(title).toBe(`Ada Lovelace on X: "${"a".repeat(98)}${family}…"`);
+    expect(xTitle([post({ text: [[{ text: "😀".repeat(100) }]] })])).not.toContain("…");
+  });
+
+  it("gives the author's own links, not an Article's or another person's (#1144)", async () => {
+    const thread = [
+      post({
+        text: [[{ text: "See " }, { text: "example.com/a", href: "https://example.com/a" }]],
+        card: { url: "https://example.com/card", title: "A card" },
+        article: {
+          title: "T",
+          cover: null,
+          html: '<p><a href="https://example.com/cited">c</a></p>',
+        },
+        quoted: { ...babbage, card: { url: "https://example.com/theirs", title: "Theirs" } },
+      }),
+    ];
+    const url = "https://x.com/adalovelace/status/1";
+    const result = await extract({ html: renderXCapture(thread, url), url });
+    expect(contentText(result.blocks)).toContain("c");
+    expect(result.links).toEqual([
+      { url: "https://example.com/a", text: "example.com/a" },
+      { url: "https://example.com/card", text: "A card" },
+    ]);
   });
 });

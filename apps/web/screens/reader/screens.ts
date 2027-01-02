@@ -40,6 +40,16 @@ export const readerScreens: Screen[] = [
     },
   },
   {
+    // Why there is no summary, and the way to try again (#1034).
+    name: "reader-no-summary",
+    path: "/items/ns1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Details" }).click();
+      await page.getByRole("button", { name: "Summarise" }).waitFor();
+    },
+  },
+  {
     // A highlight in the details is its words and one More menu (decision 835).
     name: "reader-highlight-menu",
     path: "/items/a1",
@@ -83,6 +93,15 @@ export const readerScreens: Screen[] = [
     },
   },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
+  {
+    // An episode whose file does not load says so, with the way to its page (#1131).
+    name: "reader-not-played",
+    path: "/items/mm3",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".media-not-played").waitFor();
+    },
+  },
   // An article that holds a video file, a YouTube video, a silent clip, two recordings (the long
   // one with the app's moves) and an embed.
   // One of them has a transcript, one is having it made, and one offers to get it.
@@ -153,6 +172,86 @@ export const readerScreens: Screen[] = [
       await page.getByRole("dialog", { name: "Report a problem" }).waitFor();
     },
   },
+  {
+    // A PDF's own pages, wider than a column of text, with a highlight and one that has a note.
+    name: "reader-pdf",
+    path: "/items/p1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".pdf-page canvas[width]").first().waitFor();
+    },
+  },
+  {
+    // A region of a page, chosen with the keyboard: the frame, and what the keys do.
+    name: "reader-pdf-region",
+    path: "/items/p1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".pdf-page canvas[width]").first().waitFor();
+      const capture = page.getByRole("button", { name: "Capture a region" });
+      if (!(await capture.isVisible()))
+        await page.getByRole("button", { name: "More for this item" }).click();
+      await capture.click();
+      await page.keyboard.press("ArrowDown");
+      await page.locator(".pdf-marquee").waitFor();
+    },
+  },
+  {
+    // Words selected in a text, with Highlight beside them.
+    name: "reader-selection",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      const words = page.locator('[data-testid="reader"] p').nth(1);
+      await words.evaluate((element) => document.getSelection()?.selectAllChildren(element));
+      await page.getByRole("toolbar", { name: "Selection" }).waitFor();
+    },
+  },
+  {
+    // A picture in a text, chosen with the keyboard: what it offers.
+    name: "reader-image",
+    path: "/items/e1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".reader-image img").first().press("Enter");
+      await page.getByRole("button", { name: "Capture image" }).first().waitFor();
+    },
+  },
+  {
+    // A note that was gone to from its number, with its own way back (decision 1678).
+    name: "reader-note",
+    path: "/items/e1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("link", { name: "1", exact: true }).click();
+      await page.locator(".reader-arrived").waitFor();
+    },
+  },
+  {
+    // The end of a text: that it was reached, and the next one of the list it was opened from.
+    name: "reader-end",
+    path: "/items/a3",
+    states: ["ready"],
+    act: async (page) => {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.locator(".next-item").waitFor();
+    },
+  },
+  // An episode: its player, and the transcript that plays from its times.
+  { name: "reader-audio", path: "/items/au1", states: ["ready"] },
+  // A page that is still being read.
+  { name: "reader-waiting", path: "/items/q1", states: ["ready"] },
+  {
+    // Deleted from its own page, with the way back.
+    name: "reader-deleted",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for this item" }).click();
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await page.getByRole("button", { name: "Undo" }).waitFor();
+    },
+  },
   // A page that is shared with the admin says so under its title, with the way to stop.
   { name: "reader-shared", path: "/items/a2", states: ["ready"] },
   // And one the admin answered says what was found, where it was reported (#758).
@@ -164,8 +263,15 @@ export const readerScreens: Screen[] = [
 export const readerTitles: Title[] = [
   ["/items/a1", "The bitter lesson, revisited · Library · Ink & Wit"],
   ["/items/v1", "Building durable agents on Workers · Library · Ink & Wit"],
+  ["/items/mm3", "The last shop that prints on a riso · Library · Ink & Wit"],
   ["/items/mm1", "How a riso print is made · Library · Ink & Wit"],
   ["/items/mm2", "How a page reaches the press · Library · Ink & Wit"],
+  ["/items/p1", "Attention is all you need · Library · Ink & Wit"],
+  ["/items/a3", "Designing calm technology · Library · Ink & Wit"],
+  ["/items/e1", "A Pattern Language · Library · Ink & Wit"],
+  ["/items/au1", "The quiet half of a print shop · Library · Ink & Wit"],
+  ["/items/q1", "Saving a page from a slow site · Library · Ink & Wit"],
+  ["/items/ns1", "Notes from a small print shop · Library · Ink & Wit"],
   // No title was found for it: the reader's heading is the site's name.
   ["/items/f1", /^[^·]+ · Library · Ink & Wit$/],
   [

@@ -1,9 +1,23 @@
+import type { Item } from "@library/schema";
+
 /** Sent after the owner moves, deletes or restores an item, so the sidebar's counts follow. */
 export const CHANGED = "library:changed";
 
-/** Tells the sidebar that the Library changed (a move, a delete, an undo). */
-export function libraryChanged() {
-  window.dispatchEvent(new Event(CHANGED));
+/** What a change did, when the page that made it knows: the items as they are now, and the ids of
+ * those that left the library. A list then changes those rows and reads nothing again (#869). */
+export interface Changed {
+  items?: Item[];
+  gone?: string[];
+}
+
+/** Tells the sidebar and the lists that the Library changed (a move, a delete, an undo). */
+export function libraryChanged(changed?: Changed) {
+  window.dispatchEvent(new CustomEvent<Changed | null>(CHANGED, { detail: changed ?? null }));
+}
+
+/** What a `CHANGED` event says was changed; null when a list has to read again to know. */
+export function changedBy(event: Event): Changed | null {
+  return (event as CustomEvent<Changed | null>).detail ?? null;
 }
 
 /** Sent after cards were seen, acted on or dismissed, so the sidebar's count of new cards follows. */
@@ -37,6 +51,14 @@ export const ADD = "library:add";
 /** Asks the shell for the Add dialog, as its own Add button and the `n` key do. */
 export function askToAdd() {
   window.dispatchEvent(new Event(ADD));
+}
+
+/** Sent by Feeds with how many entries are unread, so the sidebar's count follows unasked. */
+export const UNREAD = "library:unread";
+
+/** Tells the sidebar how many entries of Feeds are unread, which the page has just worked out. */
+export function unreadChanged(total: number) {
+  window.dispatchEvent(new CustomEvent<number>(UNREAD, { detail: total }));
 }
 
 /**

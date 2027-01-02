@@ -509,7 +509,7 @@ async function full(name: string) {
       ] as const
     ).map(([kind, id]) => ({ id: `${kind}:${id}`, values: [1, 0], namespace: user.id })),
   );
-  const { answer } = await new Chat(env.DB, user.id).send("owner", "Is anyone there?");
+  const { answer } = await new Chat(env.DB, user.id).send("Is anyone there?");
   faux.setResponses([fauxAssistantMessage("I am here.")]);
   const { runId } = await agentRuntime(testEnv).run(
     user.id,
@@ -697,6 +697,7 @@ describe("the removals step", () => {
       "x_compliance_jobs",
       // Posts X reported as edited, by their id: like the captures, of no member.
       "x_edits",
+      "x_read_posts",
       "x_reads",
     ]);
   });

@@ -1,5 +1,5 @@
 /** Background jobs: a job's earlier runs, on the list and on its own page (#764). */
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { signedIn } from "./portal";
 
 it("marks a job's latest runs, and says in words how many failed and how long they took", async () => {
@@ -18,8 +18,8 @@ it("lists one job's runs with how long each took, who asked and what it said", a
   const { library, get } = await signedIn();
   const html = await (await get("/jobs/periodicals")).text();
   expect(html).toContain("<h1>Feed checks</h1>");
-  expect(html).toContain('<td class="num">41 s</td>');
-  expect(html).toContain("<td>by Owner</td>");
+  expect(html).toContain('<td class="num" data-label="Took">41 s</td>');
+  expect(html).toContain('<td data-label="Asked for">by Owner</td>');
   expect(html).toContain("it did not finish");
   expect(html).toContain('<a href="/jobs/periodicals?before=run-feeds-19">Older</a>');
   const older = await (await get("/jobs/periodicals?before=run-feeds-19")).text();
@@ -41,4 +41,18 @@ it("shows a job's failures alone, and nothing for a job there is not", async () 
     "No failures in the last 14 days.",
   );
   expect((await get("/jobs/no-such-job")).status).toBe(404);
+});
+
+it("writes the next turn out, also in the minute before it", async () => {
+  const { get } = await signedIn();
+  const turn = Math.ceil((Date.now() + 1) / 900_000) * 900_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(turn - 30_000);
+  try {
+    const at = new Date(turn).toISOString();
+    expect(await (await get("/jobs")).text()).toContain(
+      `runs next at <time datetime="${at}">${at.slice(0, 16).replace("T", " ")} UTC</time>`,
+    );
+  } finally {
+    clock.mockRestore();
+  }
 });

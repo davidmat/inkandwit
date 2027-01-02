@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-08T00:57:33Z",
   "captureMethod": "client",
   "category": "paper",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+    "author": "Patrick Lewis, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir Karpukhin, Naman Goyal, Heinrich Küttler, Mike Lewis, Wen-tau Yih, Tim Rocktäschel, Sebastian Riedel, Douwe Kiela",
+    "published": "2020-05-22",
+    "language": "en"
+  }
 }

@@ -5,9 +5,10 @@ import {
   REPORT_DAYS,
   REPORT_NOTE_MAX,
 } from "@library/schema";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { Dialog } from "./Layout";
+import { notify } from "./notify";
 import { Time } from "./when";
 
 /**
@@ -117,4 +118,64 @@ export function AnsweredLine({ answered }: { answered: ItemReportAnswer }) {
       {answered.words ? <p className="admin-words">“{answered.words}”</p> : null}
     </div>
   );
+}
+
+/**
+ * Whether an item is shared with the admin, what the admin answered to its last share, and the moves that change it. Asked beside the page,
+ * and never in its way: a page read offline shows no line, since the answer is not kept on the
+ * device.
+ */
+export function useItemReport(api: Api, itemId: string, fail: (e: unknown) => void) {
+  const [report, setReport] = useState<ItemReport | null>(null);
+  const [answered, setAnswered] = useState<ItemReportAnswer | null>(null);
+  const [reporting, setReporting] = useState(false);
+  // The item on the page, and none once it was left: an Undo pressed later changes nothing here.
+  const showing = useRef<string | null>(null);
+  useEffect(() => {
+    showing.current = itemId;
+    setReport(null);
+    setAnswered(null);
+    setReporting(false);
+    api.itemReport(itemId).then(
+      (state) => {
+        if (showing.current !== itemId) return;
+        setReport(state.report);
+        setAnswered(state.answered);
+      },
+      () => {},
+    );
+    return () => {
+      showing.current = null;
+    };
+  }, [api, itemId]);
+
+  /** The page was shared: say so, with the way to take it back from wherever the notice is read. */
+  function onShared(made: ItemReport) {
+    setReport(made);
+    setAnswered(null);
+    setReporting(false);
+    notify({
+      name: `report:${itemId}`,
+      text: `Shared with the admin for ${REPORT_DAYS} days.`,
+      action: {
+        label: "Undo",
+        run: async () => {
+          await api.stopItemReport(itemId);
+          if (showing.current === itemId) setReport(null);
+        },
+      },
+    });
+  }
+
+  async function stop() {
+    try {
+      await api.stopItemReport(itemId);
+      setReport(null);
+      notify({ name: `report:${itemId}`, text: "No longer shared with the admin." });
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  return { report, answered, reporting, setReporting, onShared, stop };
 }

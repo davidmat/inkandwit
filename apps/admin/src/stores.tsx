@@ -5,6 +5,8 @@
  */
 import { MOVES_AT_ONCE, type MoveFailure, type PortalStores } from "@library/schema";
 import type { FC } from "hono/jsx";
+import { Fresh } from "./fresh";
+import { Sure } from "./sure";
 
 const WHOLE = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 });
 
@@ -21,10 +23,12 @@ const libraries = (n: number) => (n === 1 ? "1 library" : `${WHOLE.format(n)} li
 
 export const StoresPage: FC<{
   stores: PortalStores;
+  /** Whether the page was asked to keep itself up to date. */
+  live?: boolean;
   /** What the last press did. */
   done?: string;
   error?: string;
-}> = ({ stores, done, error }) => {
+}> = ({ stores, live = false, done, error }) => {
   const { places, mine } = stores;
   const next = Math.min(MOVES_AT_ONCE, places.shared);
   return (
@@ -39,6 +43,7 @@ export const StoresPage: FC<{
             change waits a moment. A move that fails leaves the library where it was. This page
             shows numbers, never a library.
           </p>
+          <Fresh path="/stores" live={live} busy={stores.open > 0} />
         </div>
       </header>
       <section class="table-wrap" aria-label="Where the libraries live" tabindex={0}>
@@ -98,6 +103,10 @@ export const StoresPage: FC<{
             </p>
             <form method="post" action="/stores/move">
               <input type="hidden" name="who" value="mine" />
+              {live ? <input type="hidden" name="live" value="1" /> : null}
+              <Sure>
+                Move it for good: a library that has moved does not come back to the shared database
+              </Sure>
               <button type="submit">Move my own library</button>
             </form>
           </>
@@ -111,6 +120,10 @@ export const StoresPage: FC<{
             </p>
             <form method="post" action="/stores/move">
               <input type="hidden" name="who" value="next" />
+              {live ? <input type="hidden" name="live" value="1" /> : null}
+              <Sure>
+                Move {libraries(next)} for good: none of them comes back to the shared database
+              </Sure>
               <button type="submit">Move the next {libraries(next)}</button>
             </form>
           </>

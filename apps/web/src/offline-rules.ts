@@ -92,6 +92,8 @@ export const NOT_KEPT = [
   "/activity",
   "/acquisitions",
   "/items/{id}/media",
+  // A page's old versions: looked up now and then, and the page itself is kept.
+  "/pages/{id}/revisions/{revision}",
   // Whether a page is shared with the admin: who can see it is asked, never remembered.
   "/items/{id}/report",
   "/sources/export",
@@ -110,8 +112,12 @@ function pattern(template: string): RegExp {
 const KEPT_PATTERNS = KEPT.map(pattern);
 const NOT_KEPT_PATTERNS = NOT_KEPT.map(pattern);
 
-/** Whether an API read at this path is kept: only those on `KEPT`, never one on `NOT_KEPT`. */
-export function keptRoute(path: string): boolean {
+/**
+ * Whether an API read at this path is kept: only those on `KEPT`, never one on `NOT_KEPT`, nor what
+ * was found for words typed (`q`), which would leave a copy for every few letters.
+ */
+export function keptRoute(path: string, query?: URLSearchParams): boolean {
+  if (query?.has("q")) return false;
   return !NOT_KEPT_PATTERNS.some((p) => p.test(path)) && KEPT_PATTERNS.some((p) => p.test(path));
 }
 

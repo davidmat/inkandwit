@@ -2,6 +2,7 @@
 /** What the design reviews measured of the reader (see `kit.ts`), kept from slipping back. */
 import type { Page } from "playwright";
 import { describe, expect, it } from "vitest";
+import { tabStops } from "../walk.ts";
 import { contrast, designHarness, named, parse, THEMES } from "./kit.ts";
 
 const harness = designHarness(5222);
@@ -186,6 +187,64 @@ describe("the reader says where the reader is, and a failed page is no dead end 
           await page.close();
         }
       }
+    }
+  });
+});
+
+describe("what Tab brings into view (#962)", () => {
+  it("is never behind a bar that stays in place, down or up a long text", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("reader-article"), size, "light", "ready");
+      try {
+        // A phone's bars slide back when one of them takes the focus: at once, to be measured.
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        // The demo text has few links: a page of references has one a line.
+        await page.evaluate(() => {
+          const text = document.querySelector(".content .reader") as HTMLElement;
+          for (let i = 0; i < 40; i++) {
+            const line = document.createElement("p");
+            const link = document.createElement("a");
+            link.href = `#line-${i}`;
+            link.textContent = `Reference ${i}`;
+            line.append(link);
+            text.append(line);
+          }
+        });
+        for (const key of ["Tab", "Shift+Tab"] as const) {
+          const stops = await tabStops(page, 75, key);
+          expect(
+            stops.filter((stop) => /Reference/.test(stop.label)).length,
+            `${size}, ${key}`,
+          ).toBeGreaterThan(20);
+          expect(
+            stops.filter((stop) => stop.covered).map((stop) => `${stop.label}: ${stop.covered}`),
+            `${size}, ${key}`,
+          ).toEqual([]);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
+describe("Escape in the details (#862)", () => {
+  it("closes a menu open in the sheet first, and the sheet after it", async ({ expect }) => {
+    const page = await harness.open(named("reader-article"), "tablet", "light", "ready");
+    try {
+      const rail = page.locator("#item-rail");
+      if (!(await rail.isVisible()))
+        await page.getByRole("button", { name: "Details", exact: true }).click();
+      const more = rail.getByRole("button", { name: /^More for this/ }).first();
+      await more.click();
+      await page.locator(".menu-items").waitFor();
+      await page.keyboard.press("Escape");
+      expect(await page.locator(".menu-items").count()).toBe(0);
+      expect(await rail.isVisible()).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect.poll(() => rail.isVisible()).toBe(false);
+    } finally {
+      await page.close();
     }
   });
 });

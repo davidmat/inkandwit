@@ -18,7 +18,7 @@ Here's the first change introduced by the pair working on the algorithm:
 
 before
 
-```
+```javascript
   function reticulateSplines(){
     // current implementation lives here
   }
@@ -28,7 +28,7 @@ these examples all use JavaScript ES2015
 
 after
 
-```
+```javascript
   function reticulateSplines(){
     var useNewAlgorithm = false;
     // useNewAlgorithm = true; // UNCOMMENT IF YOU ARE WORKING ON THE NEW SR ALGORITHM
@@ -55,7 +55,7 @@ The pair have moved the current algorithm implementation into an `oldFashionedSp
 
 A few hours pass and the pair are ready to run their new algorithm through some of the simulation engine's integration tests. They also want to exercise the old algorithm in the same integration test run. They'll need to be able to enable or disable the Feature dynamically, which means it's time to move on from the clunky mechanism of commenting or uncommenting that `useNewAlgorithm = true` line:
 
-```
+```javascript
 function reticulateSplines(){
   if( featureIsEnabled("use-new-SR-algorithm") ){
     return enhancedSplineReticulation();
@@ -67,7 +67,7 @@ function reticulateSplines(){
 
 We've now introduced a `featureIsEnabled` function, a **Toggle Router** which can be used to dynamically control which codepath is live. There are many ways to implement a Toggle Router, varying from a simple in-memory store to a highly sophisticated distributed system with a fancy UI. For now we'll start with a very simple system:
 
-```
+```javascript
 function createToggleRouter(featureConfig){
   return {
     setFeature(featureName,isEnabled){
@@ -84,7 +84,7 @@ note that we're using ES2015's method shorthand
 
 We can create a new toggle router based on some default configuration - perhaps read in from a config file - but we can also dynamically toggle a feature on or off. This allows automated tests to verify both sides of a toggled feature:
 
-```
+```javascript
 describe( 'spline reticulation', function(){
   let toggleRouter;
   let simulationEngine;
@@ -207,7 +207,7 @@ We'll dig into more detail on different ways to manage this toggle configuration
 
 We can also divide our toggle categories into those which are essentially transient in nature vs. those which are long-lived and may be in place for years. This distinction should have a strong influence on our approach to implementing a feature's Toggle Points. If we're adding a Release Toggle which will be removed in a few days time then we can probably get away with a Toggle Point which does a simple if/else check on a Toggle Router. This is what we did with our spline reticulation example earlier:
 
-```
+```javascript
 function reticulateSplines(){
   if( featureIsEnabled("use-new-SR-algorithm") ){
     return enhancedSplineReticulation();
@@ -229,7 +229,7 @@ One common mistake with Feature Toggles is to couple the place where a toggling 
 
 invoiceEmailer.js
 
-```
+```javascript
   const features = fetchFeatureTogglesFromSomewhere();
 
   function generateInvoiceEmail(){
@@ -250,7 +250,7 @@ Happily, any problem in software can be solved by adding a layer of indirection.
 
 featureDecisions.js
 
-```
+```javascript
   function createFeatureDecisions(features){
     return {
       includeOrderCancellationInEmail(){
@@ -263,7 +263,7 @@ featureDecisions.js
 
 invoiceEmailer.js
 
-```
+```javascript
   const features = fetchFeatureTogglesFromSomewhere();
   const featureDecisions = createFeatureDecisions(features);
 
@@ -287,7 +287,7 @@ In software design we can often solve these coupling issues by applying Inversio
 
 invoiceEmailer.js
 
-```
+```javascript
   function createInvoiceEmailler(config){
     return {
       generateInvoiceEmail(){
@@ -306,7 +306,7 @@ invoiceEmailer.js
 
 featureAwareFactory.js
 
-```
+```javascript
   function createFeatureAwareFactoryBasedOn(featureDecisions){
     return {
       invoiceEmailler(){
@@ -322,7 +322,7 @@ featureAwareFactory.js
 
 Now, rather than our `InvoiceEmailler` reaching out to `FeatureDecisions` it has those decisions injected into it at construction time via a `config` object. `InvoiceEmailler` now has no knowledge whatsoever about feature flagging. It just knows that some aspects of its behavior can be configured at runtime. This also makes testing `InvoiceEmailler`'s behavior easier - we can test the way that it generates emails both with and without order cancellation content just by passing a different configuration option during test:
 
-```
+```javascript
 describe( 'invoice emailling', function(){
   it( 'includes order cancellation content when configured to do so', function(){
     // Given
@@ -356,7 +356,7 @@ In our examples so far our Toggle Point has been implemented using an if stateme
 
 invoiceEmailler.js
 
-```
+```javascript
   function createInvoiceEmailler(additionalContentEnhancer){
     return {
       generateInvoiceEmail(){
@@ -371,7 +371,7 @@ invoiceEmailler.js
 
 featureAwareFactory.js
 
-```
+```javascript
   function identityFn(x){ return x; }
 
   function createFeatureAwareFactoryBasedOn(featureDecisions){
@@ -409,7 +409,7 @@ While static configuration is preferable there are cases such as Ops Toggles whe
 
 The most basic technique - perhaps so basic as to not be considered a Feature Flag - is to simply comment or uncomment blocks of code. For example:
 
-```
+```javascript
 function reticulateSplines(){
   //return oldFashionedSplineReticulation();
   return enhancedSplineReticulation();
@@ -496,7 +496,7 @@ For categories of toggle which need per-request context (Experiment Toggles, Per
 
 someFile.erb
 
-```
+```ruby
   <%= if featureDecisions.showRecommendationsSection? %>
     <%= render 'recommendations_section' %>
   <% end %>

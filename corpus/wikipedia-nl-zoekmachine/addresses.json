@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Brave-browser_en_zoekmachine.png/500px-Brave-browser_en_zoekmachine.png?utm_source=nl.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "computerprogramma": "https://nl.wikipedia.org/wiki/Computerprogramma",
+    "scrapen": "https://nl.wikipedia.org/wiki/Scrapen",
+    "webbrowser": "https://nl.wikipedia.org/wiki/Webbrowser",
+    "Web of Science": "https://nl.wikipedia.org/wiki/Web_of_Science",
+    "Indeed": "https://nl.wikipedia.org/wiki/Indeed"
+  }
+}

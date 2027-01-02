@@ -1,0 +1,14 @@
+{
+  "pictures": [
+    "https://upload.wikimedia.org/wikipedia/commons/6/6a/Sorting_quicksort_anim.gif?utm_source=fr.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://upload.wikimedia.org/wikipedia/commons/4/4a/Quicksort_example_small.png?utm_source=fr.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Partition_example.svg/960px-Partition_example.svg.png?utm_source=fr.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "1961": "https://fr.wikipedia.org/wiki/1961",
+    "informatique": "https://fr.wikipedia.org/wiki/Informatique",
+    "traduction automatique": "https://fr.wikipedia.org/wiki/Traduction_automatique",
+    "variable aléatoire": "https://fr.wikipedia.org/wiki/Variable_al%C3%A9atoire",
+    "tri par insertion": "https://fr.wikipedia.org/wiki/Tri_par_insertion"
+  }
+}

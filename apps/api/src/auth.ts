@@ -7,6 +7,7 @@
  */
 
 import {
+  ACCOUNT_NAME_MAX,
   InviteLinkRequest,
   PASSKEYS_BY_LINK,
   PASSKEYS_MAX,
@@ -58,7 +59,7 @@ export function relyingParty(env: Pick<Env, "WEB_ORIGIN">) {
 }
 
 // A link that names an account needs no name: the account keeps its own (decisions 578, 813).
-const Name = z.string().trim().min(1).max(100);
+const Name = z.string().trim().min(1).max(ACCOUNT_NAME_MAX);
 const RegisterOptionsBody = z.object({ token: z.string().min(1).max(200), name: Name.optional() });
 // The contract's bounded shape: anyone may post here, so the response's map is bounded (#252).
 const VerifyBody = PasskeyVerifyRequest;

@@ -122,11 +122,18 @@ export const noFetch: StageDeps = {
   fetchFile: async (url) => {
     throw new Error(`unexpected fetch of a file at ${url}`);
   },
+  followLink: async (url) => {
+    throw new Error(`unexpected look at where ${url} leads`);
+  },
   runner: () => (model, body, workload) => gateway.runner(model, body, workload),
 };
 
 /** Runs every queued pipeline message (and those they queue) until the queue is empty. */
-export async function drainQueue(deps: StageDeps = noFetch, attempts = 1) {
+export async function drainQueue(
+  deps: StageDeps = noFetch,
+  attempts = 1,
+  environment: Env = testEnv,
+) {
   const outcomes: { body: PipelineMessage; result: "ack" | "retry" }[] = [];
   while (queued.length) {
     const body = queued.shift() as PipelineMessage;
@@ -150,7 +157,7 @@ export async function drainQueue(deps: StageDeps = noFetch, attempts = 1) {
         ackAll() {},
         retryAll() {},
       } as unknown as MessageBatch<PipelineMessage>,
-      testEnv,
+      environment,
       deps,
     );
     outcomes.push({ body, result });

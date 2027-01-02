@@ -17,6 +17,8 @@ import type { Block, Inline, TimeRange } from "@library/schema";
 import { inlineText } from "@library/schema/inline";
 import search from "approx-string-match";
 
+export { formatTime } from "./time";
+
 export function inlinesText(content: Inline[]): string {
   return inlineText(content);
 }

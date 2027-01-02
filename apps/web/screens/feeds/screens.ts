@@ -48,6 +48,83 @@ export const feedsScreens: Screen[] = [
     },
   },
   {
+    name: "periodicals-unsubscribe",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await showSources(page);
+      await page.getByRole("button", { name: /^More for Simon/ }).click();
+      await page.getByRole("button", { name: "Unsubscribe…" }).click();
+      await page.getByRole("dialog").waitFor();
+    },
+  },
+  {
+    // Entries that came while the list was open wait above it (decision 1681).
+    name: "periodicals-new",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".entry-row").first().waitFor();
+      await page.evaluate(() => localStorage.setItem("screens.arrived", "1"));
+      // The page looks no sooner than a second after it last did.
+      await page.waitForTimeout(1100);
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await page.getByRole("button", { name: /^\d+ new entr/ }).waitFor();
+      await page.evaluate(() => localStorage.removeItem("screens.arrived"));
+    },
+  },
+  {
+    name: "periodicals-row-menu",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      const row = page.locator(".entry-row").nth(1);
+      await row.hover();
+      await row.getByRole("button", { name: /^More for/ }).click();
+      await page.locator(".menu-items").waitFor();
+    },
+  },
+  {
+    name: "periodicals-folder-menu",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await showSources(page);
+      await page.getByRole("button", { name: "More for Engineering" }).click();
+      await page.locator(".menu-items").waitFor();
+    },
+  },
+  {
+    name: "periodicals-folder-rename",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await showSources(page);
+      await page.getByRole("button", { name: "More for Engineering" }).click();
+      await page.getByRole("button", { name: "Rename…" }).click();
+      await page.getByRole("dialog").getByRole("textbox").fill("Science");
+    },
+  },
+  {
+    // A list narrowed to what holds the words (decision 1688).
+    name: "periodicals-find",
+    path: "/periodicals?view=all&q=spec",
+    states: ["ready"],
+  },
+  { name: "periodicals-find-nothing", path: "/periodicals?view=all&q=zeppelin", states: ["ready"] },
+  {
+    // An address that is followed already.
+    name: "periodicals-followed",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Subscribe…" }).click();
+      await page.getByLabel("Feed or site address").fill("followed.example.org/feed");
+      await page.getByRole("button", { name: "Find feeds" }).click();
+      await page.getByRole("button", { name: "Show it" }).waitFor();
+    },
+  },
+  {
     name: "periodicals-content",
     path: "/periodicals",
     states: ["ready"],
@@ -63,6 +140,7 @@ export const feedsScreens: Screen[] = [
     states: ["ready"],
     act: async (page) => {
       await page.getByRole("button", { name: "Mark all as read" }).click();
+      await page.getByRole("button", { name: "Undo" }).waitFor();
     },
   },
   {
@@ -154,6 +232,8 @@ export const feedsScreens: Screen[] = [
 export const feedsTitles: Title[] = [
   ["/periodicals", "Feeds · Ink & Wit"],
   ["/periodicals?view=all", "Feeds · Ink & Wit"],
+  ["/periodicals?view=all&q=spec", "Feeds · Ink & Wit"],
+  ["/periodicals?view=all&q=zeppelin", "Feeds · Ink & Wit"],
   ["/periodicals/folders/Engineering?view=all", "Engineering · Feeds · Ink & Wit"],
   ["/periodicals/sources/src2?view=unread", "Ink & Switch · Feeds · Ink & Wit"],
   [

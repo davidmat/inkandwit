@@ -31,6 +31,7 @@ export default defineConfig(async () => {
             MIGRATION_DB: "migration-test",
             CARDS_MIGRATION_DB: "cards-migration-test",
             RETAKE_MIGRATION_DB: "retake-migration-test",
+            LINKS_MIGRATION_DB: "links-migration-test",
             RECALL_MIGRATION_DB: "recall-migration-test",
             STYLE_MIGRATION_DB: "style-migration-test",
             FAIR_USE_MIGRATION_DB: "fair-use-migration-test",

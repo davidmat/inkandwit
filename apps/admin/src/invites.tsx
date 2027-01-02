@@ -97,7 +97,7 @@ const RowAction: FC<{ invite: Invite; action: "resend" | "revoke" }> = ({ invite
       <button
         type="submit"
         class={action === "revoke" ? "danger" : undefined}
-        aria-label={`${action === "revoke" ? "Withdraw the invite" : "Send the invite again"}${whose ? ` for ${whose}` : ""}`}
+        aria-label={`${action === "revoke" ? "Withdraw" : "Send again"}: the invite${whose ? ` for ${whose}` : ""}`}
       >
         {action === "revoke" ? "Withdraw" : "Send again"}
       </button>

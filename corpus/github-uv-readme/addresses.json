@@ -1,0 +1,13 @@
+{
+  "pictures": [
+    "https://github.com/astral-sh/uv/assets/1309177/629e59c0-9c6e-4013-9ad4-adb2bcf5080d",
+    "https://raw.githubusercontent.com/astral-sh/uv/main/assets/svg/Astral.svg"
+  ],
+  "links": {
+    "docs.astral.sh/uv": "https://docs.astral.sh/uv",
+    "global cache": "https://docs.astral.sh/uv/concepts/cache",
+    "publish guide": "https://docs.astral.sh/uv/guides/publish/",
+    "style guide": "https://github.com/astral-sh/uv/blob/main/STYLE.md#styling-uv",
+    "Orogene": "https://github.com/orogene/orogene"
+  }
+}

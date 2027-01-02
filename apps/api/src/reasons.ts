@@ -9,20 +9,67 @@ import { logEvent } from "@library/schema/logs";
  */
 export const OUR_FAULT = "Something went wrong on our side. It is tried again by itself.";
 
+/** What a stage that asks a model says when the model did not answer as it should. */
+export const MODEL_FAULT =
+  "The model that does this did not answer as it should. It is tried again by itself.";
+
+/**
+ * A reason written for the member (decision 1872): a whole sentence of the app's, with what to do
+ * where there is something to do. Nothing else an error says is ever kept as a reason.
+ */
+export class Told extends Error {}
+
+/** A stage that cannot succeed by trying again: recorded as failed at once, without retries. */
+export class StageSkipped extends Told {}
+
+/** A failure that passes, with how long the site asked to be left alone. */
+export class TryLater extends Told {
+  constructor(
+    message: string,
+    readonly seconds = 0,
+  ) {
+    super(message);
+  }
+}
+
+/** Something of the library's own that should be there and is not, as a stored page. */
+export class Missing extends Error {}
+
 /**
  * The mark the database's errors begin with. It is a name of the program's own, not a reading of
  * an error's words: D1 writes it, and a member's store writes the same in front of every failure
  * of its own (`store/database.ts`, `store/remote.ts`). Nothing else is taken for a fault of
- * ours: a network that failed or a site's own error keeps its words.
+ * ours here: what a stage threw is judged by `reasonOf`, by its class.
  */
 const SYSTEMS_WORDS = /^D1_(EXEC_)?ERROR\b/;
 
-/** What JavaScript itself says when the program has a mistake in it. */
-const MISTAKE = /^Cannot (read|set) propert|is not (a function|a constructor|iterable|defined)\b/;
+/** What JavaScript itself says when the program has a mistake in it ("Cannot read properties"). */
+const MISTAKE =
+  /^Cannot \w|\bis not (?:a function|a constructor|iterable|an object)\b|^Reduce of empty|^Maximum call stack/;
 
-/** Whether an error a stage threw is a mistake of the program's, and not something about a page. */
+/**
+ * Whether an error a stage threw is a fault of ours, and not something about a page. What a page
+ * or a service sent throws the same kinds of error (an address or a date that is none, a
+ * connection that was cut, text that is no JSON), so one is ours only when it says so.
+ */
 export const isMistake = (error: unknown): boolean =>
-  error instanceof ReferenceError || (error instanceof TypeError && MISTAKE.test(error.message));
+  error instanceof ReferenceError ||
+  error instanceof Missing ||
+  ((error instanceof TypeError || error instanceof RangeError) && MISTAKE.test(error.message));
+
+/** The stages whose work a model does: any other failure of theirs is most likely its. */
+const BY_MODEL: ReadonlySet<string> = new Set(["enrich", "transcribe", "visual", "connect"]);
+
+/**
+ * What an error a stage threw is kept as. Words written for the member stay, and so does what the
+ * database says, which `recordFailure` turns into the sentence itself once it has logged it. Any
+ * other error was written for whoever reads the log.
+ */
+export function reasonOf(error: unknown, stage: string): string {
+  const words = error instanceof Error ? error.message : String(error);
+  if (error instanceof Told || SYSTEMS_WORDS.test(words)) return words;
+  return BY_MODEL.has(stage) && !isMistake(error) ? MODEL_FAULT : OUR_FAULT;
+}
 
 /**
  * Says in the log that a stage of a save failed for good through a fault of ours, so that the

@@ -18,7 +18,7 @@ import {
 import { effectiveConfig } from "./ai";
 import type { Once } from "./enrichment";
 import type { Library } from "./library";
-import type { Unrendered } from "./pipeline";
+import type { Page, Unrendered } from "./page-fetch";
 
 let stand: SharedWorkApi | null | undefined;
 /** Tests answer for the shared work Worker, or say there is none (null). */
@@ -77,6 +77,18 @@ async function kept(
   }
 }
 
+/** A kept page with the address it ended at in front, as a comment: an address has no `>`. */
+const withAddress = ({ html, address }: Page) => `<!--address:${address}-->\n${html}`;
+const ADDRESS = /^<!--address:(\S+)-->\n/;
+
+function keptPage(value: string, asked: string): Page {
+  const address = ADDRESS.exec(value);
+  // One without is of before the address was kept.
+  return address?.[1]
+    ? { html: value.slice(address[0].length), address: address[1] }
+    : { html: value, address: asked };
+}
+
 /**
  * A page as our own servers read it, read once a day for everybody. Only an address that may be
  * shared is looked up (`sharedAddress`: https on its own port, no query string, no name or
@@ -85,29 +97,46 @@ async function kept(
  * fragment, so that what is kept is the same whoever asked first. A read that had to do without a
  * browser (`unrendered` was called, whatever the reason) is the member's and is not kept: the page
  * may hold more than it got. A kept page that turns out to be a bot check is dropped and read
- * again.
+ * again. The address the page ended at is kept with it (decision 1871), and one that led to an
+ * address that may not be shared is its member's alone: that address can have been made for the
+ * one who asked. The page is linked to both, so the admin's removal by either takes it away.
  */
 export async function fetchedOnce(
   env: Pick<Env, "SHARED">,
   url: string,
-  read: (address: string, unrendered: Unrendered) => Promise<string>,
+  /** Gives the page, or its text alone when it was read at the address itself. */
+  read: (address: string, unrendered: Unrendered) => Promise<Page | string>,
   unrendered: Unrendered,
-): Promise<string> {
+): Promise<Page> {
   const api = sharedWork(env);
   const address = api && shareable(url);
-  if (!api || !address) return read(url, unrendered);
+  if (!api || !address) return asPage(await read(url, unrendered), url);
   const key = await sharedKey("fetch", address);
-  const page = await found(api, "fetch", key, key);
-  if (page !== null && !botWall(page)) return page;
-  if (page !== null) await dropped(api, key);
+  const before = await found(api, "fetch", key, key);
+  const known = before === null ? null : keptPage(before, url);
+  if (known && !botWall(known.html)) return known;
+  if (known) await dropped(api, key);
   let whole = true;
-  const html = await read(withoutFragment(url), async (why) => {
-    whole = false;
-    await unrendered(why);
-  });
-  if (whole) await kept(api, "fetch", key, key, html);
-  return html;
+  const asked = withoutFragment(url);
+  const page = asPage(
+    await read(asked, async (why) => {
+      whole = false;
+      await unrendered(why);
+    }),
+    asked,
+  );
+  const source = await sharedSource(page.address);
+  if (whole && source) {
+    await kept(api, "fetch", key, key, withAddress(page));
+    // Asking links it to the other address, and finds nothing when the admin had that one removed.
+    if (source !== key && (await found(api, "fetch", key, source)) === null)
+      await dropped(api, key);
+  }
+  return page;
 }
+
+const asPage = (page: Page | string, address: string): Page =>
+  typeof page === "string" ? { html: page, address } : page;
 
 async function dropped(api: SharedWorkApi, key: string): Promise<void> {
   try {
@@ -174,7 +203,8 @@ export async function onceFor(env: Env, library: Library, itemId: string): Promi
   const origin = item ? await library.origin(itemId) : "private";
   if (!item || !mayBeShared(origin) || !sharedWork(env)) return (_kind, _input, work) => work();
   const config = await effectiveConfig(env);
-  // The fallback is named too: its answer is kept under a key that says it may be its own.
+  // The fallback stays in the key only because what is kept was kept under it: its own answers are
+  // never kept (decision 1802).
   const models = {
     gist: `${config.summarise?.model ?? ""}|${config.summarise?.fallback ?? ""}`,
     embed: config.embed?.model ?? "",

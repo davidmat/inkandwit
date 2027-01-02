@@ -12,8 +12,12 @@ import { SEEN_WITHIN_MS } from "../agent/idle";
 import { modelsFor } from "../ai";
 import { fadeCards, reportChanges, usersWithUnreported } from "../cards";
 import { pruneChat } from "../chat";
+import { finishPurges } from "../deletion";
+import { askAgain } from "../encyclopedia/ask";
+import { askAgainAt } from "../encyclopedia/comments";
 import { backfillPending } from "../encyclopedia/pending";
 import { rewriteOldSummaries } from "../enrichment";
+import { backfillPassages } from "../passages";
 import { runSchedule } from "../periodicals";
 import { stalledStages } from "../pipeline";
 import { memberPush } from "../push";
@@ -80,8 +84,14 @@ export async function memberUpkeep(
     const took = Object.values(gone).some((count) => count > 0);
     leaves = took ? at + TICK_MS : Math.max(due, at + DAY_MS);
   });
+  // And what deleting for good began and did not end, looked at again until it has (decision 1516).
+  let purges: number | null = at + TICK_MS;
+  await part("purges", async () => {
+    if (!(await finishPurges(env, at)).left) purges = null;
+  });
   // A closed account's library is otherwise left as it is.
-  if (account.paused_at !== null) return leaves;
+  if (account.paused_at !== null)
+    return leaves === null || purges === null ? (leaves ?? purges) : Math.min(leaves, purges);
 
   await part("stalled", () => stalledStages(env, at));
   await part("again", () => stagesAgain(env, at));
@@ -103,17 +113,23 @@ export async function memberUpkeep(
   });
   // "Run now" of the summaries' step rewrites them for a member who is away too, as the shared
   // step does for every library.
-  if (seen || asked === "summaries")
+  if (seen || asked === "summaries") {
     await part("summaries", () => rewriteOldSummaries(env, (userId) => modelsFor(env, userId)));
+    await part("passages", () => backfillPassages(env, (userId) => modelsFor(env, userId)));
+  }
+  // A comment the Librarian has not answered yet, whoever is away: it was asked for.
+  await part("comments", () => askAgain(env, id, at));
   // Items saved before the Encyclopedia existed, a batch a look.
   if (seen) await part("backfill", () => backfillPending(library, at));
 
-  // The stages `stagesAgain` takes, and no other: one it leaves (its item is in Deleted, its page
-  // waits for rendering) has a time that stays in the past, and would wake the store for good.
+  // The stages `stalledStages` and `stagesAgain` take, and no other: one they leave (its item is in
+  // Deleted, its page waits for rendering) has a time that stays in the past, and would wake the store for good.
   const waits = await library
     .prepare(
       `SELECT
-         (SELECT 1 FROM jobs WHERE user_id = ?1 AND status IN ('queued', 'running') LIMIT 1) AS working,
+         (SELECT 1 FROM jobs j
+            JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
+            WHERE j.user_id = ?1 AND j.status IN ('queued', 'running') LIMIT 1) AS working,
          (SELECT MIN(j.again_at) FROM jobs j
             JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
             WHERE j.user_id = ?1 AND j.again_at IS NOT NULL AND j.status = 'failed'
@@ -122,7 +138,9 @@ export async function memberUpkeep(
             AND deleted_at IS NULL) AS fades,
          (SELECT MIN(next_check_at) FROM sources WHERE user_id = ?1 AND deleted_at IS NULL) AS due,
          (SELECT MIN(CASE WHEN answered_at IS NULL THEN expires_at ELSE answered_at + ?2 END)
-            FROM reports WHERE user_id = ?1 AND (ended_at IS NULL OR answered_at IS NOT NULL)) AS shares`,
+            FROM reports WHERE user_id = ?1 AND (ended_at IS NULL OR answered_at IS NOT NULL)) AS shares,
+         (SELECT MIN(${askAgainAt("c")}) FROM page_comments c INDEXED BY page_comments_waiting
+            WHERE c.user_id = ?1 AND c.state <> 'answered' AND c.deleted_at IS NULL) AS comments`,
     )
     .bind(id, REPORT_ANSWER_MS)
     .first<{
@@ -131,6 +149,7 @@ export async function memberUpkeep(
       fades: number | null;
       due: number | null;
       shares: number | null;
+      comments: number | null;
     }>();
   const times = [
     // A stage on its way is looked at again at the schedule's step while the member is around.
@@ -141,7 +160,9 @@ export async function memberUpkeep(
     waits?.fades ?? null,
     reads ? (waits?.due ?? null) : null,
     waits?.shares ?? null,
+    waits?.comments ?? null,
     leaves,
+    purges,
     tells,
   ].filter((time): time is number => time !== null);
   // Never sooner than the schedule's step: what was due and is still there is tried then.

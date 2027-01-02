@@ -4,6 +4,7 @@ import { logEvent } from "@library/schema/logs";
 import { memberSchedule } from "../agent/schedule";
 import { SETTLE_MS } from "../encyclopedia/pending";
 import { type GroupTold, tellGroup } from "../groups";
+import { removeAllPassages } from "../passages";
 import { storeMeasures, type Told, tellStatistics, untellStatistics } from "../statistics";
 import { deleteVectors, VECTOR_KINDS } from "../vectors";
 import { type Bound, storeDatabase } from "./database";
@@ -142,7 +143,7 @@ export class MemberStore extends DurableObject<Env> {
     return true;
   }
 
-  /** Whether a statement asked of this store since it was last looked at marked new material. */
+  /** Whether a statement asked of this store since it was last looked at marked new material, or left a comment to answer. */
   private marked = false;
 
   /** The store's SQLite as the library's code expects a database, which says when one marks. */
@@ -151,7 +152,8 @@ export class MemberStore extends DurableObject<Env> {
       only: "store",
       ...(register ? { register } : {}),
       heard: (sql) => {
-        if (/^\s*INSERT INTO encyclopedia_pending\b/i.test(sql)) this.marked = true;
+        if (/^\s*INSERT INTO (?:encyclopedia_pending|page_comments)\b/i.test(sql))
+          this.marked = true;
       },
     });
   }
@@ -159,7 +161,7 @@ export class MemberStore extends DurableObject<Env> {
   /**
    * Sets the alarm, unless one is set for sooner: the store then looks at its own scheduled work
    * (`memberSchedule`) once what was marked has settled. Two things wake a store that sleeps:
-   * new material marked for the Encyclopedia, by whoever marked it, and the member's own
+   * new material marked for the Encyclopedia or a comment on a page, by whoever made it, and the member's own
    * request. Nothing else does, so a member who is away wakes no store (decision 990).
    */
   private async arm(): Promise<void> {
@@ -555,7 +557,9 @@ export class MemberStore extends DurableObject<Env> {
     // A store no library ever lived in has no tables, and is not given any to look through.
     if (sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'items'").toArray().length === 0)
       return true;
-    const vectors = this.memberEnv(member).VECTORS;
+    const { DB, VECTORS: vectors } = this.memberEnv(member);
+    // First the passages of its texts, whose number is in the items.
+    if (!(await removeAllPassages(DB, vectors, member, FORGET_CALLS)).done) return false;
     const tables = Object.entries(VECTOR_KINDS);
     let { table, after } = (await this.ctx.storage.get<{ table: number; after: string }>(
       FORGETTING,

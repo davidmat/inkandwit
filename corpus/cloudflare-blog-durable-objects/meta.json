@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-08T00:49:21Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Workers Durable Objects Beta: A New Approach to Stateful Serverless",
+    "author": "Kenton Varda",
+    "published": "2020-09-28",
+    "language": "en-us"
+  }
 }

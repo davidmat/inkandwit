@@ -24,14 +24,17 @@ import { modelsFor } from "./ai";
 import { measureCapacity } from "./capacity";
 import { fadeCards, reportChanges, usersWithUnreported } from "./cards";
 import { pruneChat } from "./chat";
+import { finishPurges } from "./deletion";
 import { rewriteOldSummaries } from "./enrichment";
 import { forgetRoundTrips } from "./google-sign-in";
 import { xApiFor } from "./integrations/x-api";
-import { runXCompliance } from "./integrations/x-compliance";
+import { readWhatIsLeft, runXCompliance } from "./integrations/x-compliance";
 import { rereadEditedPosts } from "./integrations/x-edits";
 import { refreshOldXArticles } from "./integrations/x-refresh";
 import { expireRequests } from "./invite-requests";
 import { forgetUnusedInvites } from "./invites";
+import { tendFeeds } from "./made-feeds";
+import { backfillPassages } from "./passages";
 import { runSchedule } from "./periodicals";
 import { recoverStalledJobs } from "./pipeline";
 import { sendDuePushes } from "./push";
@@ -185,8 +188,14 @@ async function runShared(
       return { faded, reported, pruned: await pruneChat(env.DB, at) };
     }
     case "summaries":
-      // Rewrites a few renditions written by an older summarise prompt (decision 550).
-      return rewriteOldSummaries(env, (userId) => modelsFor(env, userId));
+      // Rewrites a few renditions written by an older summarise prompt (decision 550), and embeds
+      // the passages of a few texts that have none yet (decision 1855).
+      return {
+        ...(await rewriteOldSummaries(env, (userId) => modelsFor(env, userId))),
+        ...(await part("passages", () =>
+          backfillPassages(env, (userId) => modelsFor(env, userId)),
+        )),
+      };
     case "push":
       // At most one push a day per user, for a new card, outside the quiet hours (decision 490).
       return sendDuePushes(env, at);
@@ -199,12 +208,20 @@ async function runShared(
       const refreshed = await part("Articles in an older layout", async () =>
         api ? refreshOldXArticles(env, api) : {},
       );
+      // Then what is left of threads that lost a post (decision 1906).
+      const left = await part("the rest of threads that lost a post", async () =>
+        api ? readWhatIsLeft(env, api, at) : {},
+      );
       // And reads again, once, the posts the check reported as edited (decision 845).
       const reread = await part("posts that were edited", async () =>
         api ? rereadEditedPosts(env, api, at) : {},
       );
-      return { ...counts, ...refreshed, ...reread };
+      return { ...counts, ...refreshed, ...left, ...reread };
     }
+    case "made-feeds":
+      // Has a broken recipe written anew and counts the feeds that fail. "Run now" does no more:
+      // a feed is tried once in a week, whoever asks.
+      return tendFeeds(env);
     case "storage":
       // Measures what the accounts keep in files, a day apart (decision 870). "Run now" measures
       // again whatever the day.
@@ -216,7 +233,8 @@ async function runShared(
     case "retention":
       // Deletes what is past its period (milestone 20, docs/retention.md). "Run now" deletes
       // nothing sooner: the time is each row's own.
-      return runRetention(env, at);
+      // First what deleting for good began and did not end (decision 1516).
+      return { ...(await finishPurges(env, at)), ...(await runRetention(env, at)) };
     case "removals": {
       // Deletes what is past its day: requests for an invitation that waited 90 days (criterion
       // 8), invites nobody used 30 days after they closed (decision 812), links back into an

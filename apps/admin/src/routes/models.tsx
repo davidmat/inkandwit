@@ -9,9 +9,11 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { library, type PortalEnv } from "../auth";
 import { doneAt } from "../done";
-import { ModelsPage } from "../model-settings";
+import { refreshOf } from "../fresh";
+import { ModelsPage, ReembedPage } from "../model-settings";
 import { settingFromForm } from "../models";
 import { need, page, statusOf, type Typed, typedIn } from "../route";
+import { isSure, NOT_SURE } from "../sure";
 
 export const routes = new Hono<PortalEnv>();
 
@@ -29,12 +31,23 @@ async function models(
   const settings = need(await library(c.env).models(c.var.token));
   return page(c, "Models", "models", <ModelsPage settings={settings} {...extra} />, {
     status: extra.refused ? statusOf(extra.refused.failed) : 200,
-    // While every library is re-embedded, the count on the page keeps up.
-    ...(settings.reembed?.running && !extra.refused && !extra.trial ? { refresh: 10 } : {}),
   });
 }
 
 routes.get("/models", (c) => models(c));
+
+// Models never loads itself again, since it is all fields: what changes has this page (#763).
+routes.get("/models/progress", async (c) => {
+  const settings = need(await library(c.env).models(c.var.token));
+  const live = c.req.query("live") === "1";
+  return page(c, "Re-embedding", "models", <ReembedPage settings={settings} live={live} />, {
+    ...refreshOf("/models/progress", live, settings.reembed?.running === true),
+  });
+});
+
+/** Another model for search by meaning embeds every library again, so its forms have a box. */
+const unsure = (workload: string, typed: Typed) => workload === "embed" && !isSure(typed);
+const REFUSED: Failed = { error: NOT_SURE, kind: "refused" };
 
 routes.post("/models/websearch/try", async (c) => {
   const form = await typedIn(c);
@@ -54,6 +67,8 @@ routes.post("/models/embed/reembed", async (c) => {
 routes.post("/models/:workload/reset", async (c) => {
   const workload = c.req.param("workload");
   if (!isWorkload(workload)) return c.notFound();
+  if (unsure(workload, await typedIn(c)))
+    return models(c, { refused: { workload, failed: REFUSED } });
   const done = need(await library(c.env).resetModel(c.var.token, workload));
   if (isFailed(done)) return models(c, { refused: { workload, failed: done } });
   return c.redirect(doneAt("/models", "model-reset", { at: workload }), 303);
@@ -66,6 +81,7 @@ routes.post("/models/:workload", async (c) => {
   const state = settings.workloads.find((w) => w.workload === workload);
   if (!state) return c.notFound();
   const typed = await typedIn(c);
+  if (unsure(workload, typed)) return models(c, { refused: { workload, failed: REFUSED, typed } });
   const setting = settingFromForm(
     typed,
     state.current,

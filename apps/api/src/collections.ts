@@ -10,7 +10,17 @@ import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
 
-interface CollectionRow {
+/**
+ * How far apart two changes of one phone may seem to be in the wrong order: when each was made is
+ * told by its age on arrival, so one that took longer on its way looks later than it was. Within
+ * this, the order they arrive in counts.
+ */
+const ON_ITS_WAY_MS = 10_000;
+
+/** What `toCollection` reads. */
+export const COLLECTION_COLUMNS = "id, name, not_for_publication, created_at, updated_at";
+
+export interface CollectionRow {
   id: string;
   name: string;
   not_for_publication: number;
@@ -18,7 +28,7 @@ interface CollectionRow {
   updated_at: number;
 }
 
-function toCollection(row: CollectionRow): Collection {
+export function toCollection(row: CollectionRow): Collection {
   return {
     id: row.id,
     name: row.name,
@@ -182,11 +192,16 @@ export class Collections {
     };
   }
 
-  /** The statements that put an item in a Collection; the membership's ID is returned with them. */
+  /**
+   * The statements that put an item in a Collection; the membership's ID is returned with them.
+   * `made` is when it was asked for, which for a change made offline is before now: one taken out
+   * since then stays out (decision 1581).
+   */
   addStatements(
     collectionId: string,
     itemId: string,
     at = now(),
+    made = at,
   ): { id: string; statements: D1PreparedStatement[] } {
     const id = newId();
     return {
@@ -197,19 +212,22 @@ export class Collections {
         this.db
           .prepare(
             `INSERT INTO collection_items (id, user_id, collection_id, item_id, created_at, updated_at)
-             SELECT ?1, ?2, ?3, ?4, ?5, ?5 WHERE NOT EXISTS (
-               SELECT 1 FROM collection_items WHERE collection_id = ?3 AND item_id = ?4 AND deleted_at IS NULL)`,
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (
+               SELECT 1 FROM collection_items WHERE user_id = ?2 AND collection_id = ?3 AND item_id = ?4
+                 AND (deleted_at IS NULL OR deleted_at > ?7))`,
           )
-          .bind(id, this.userId, collectionId, itemId, at),
+          .bind(id, this.userId, collectionId, itemId, made, at, made + ON_ITS_WAY_MS),
         this.db
-          .prepare("UPDATE collections SET used_at = ? WHERE user_id = ? AND id = ?")
-          .bind(at, this.userId, collectionId),
+          .prepare(
+            "UPDATE collections SET used_at = ? WHERE user_id = ? AND id = ? AND used_at < ?",
+          )
+          .bind(made, this.userId, collectionId, made),
         changeRow(
           this.db,
           this.userId,
           "collection_item",
           id,
-          { collectionId, itemId, createdAt: at, updatedAt: at },
+          { collectionId, itemId, createdAt: made, updatedAt: at },
           "upsert",
           { sql: "EXISTS (SELECT 1 FROM collection_items WHERE id = ?)", bind: [id] },
         ),
@@ -278,52 +296,59 @@ export class Collections {
 
   /**
    * Renames a Collection or sets its "not for publication" flag. "missing" if there is no such
-   * Collection, "taken" if another one already has the name.
+   * Collection, "taken" if another one already has the name. Each of the two is compared with when
+   * it was last set, so one made offline and sent late does not undo a later one (decision 1581).
    */
-  async update(id: string, update: CollectionUpdate): Promise<Collection | "missing" | "taken"> {
+  async update(
+    id: string,
+    update: CollectionUpdate,
+    made = now(),
+  ): Promise<Collection | "missing" | "taken"> {
     const collection = await this.get(id);
     if (!collection) return "missing";
-    if (update.name !== undefined) {
+    const at = now();
+    const set = (column: "name" | "not_for_publication", value: unknown, field: object) => [
+      this.db
+        .prepare(
+          `UPDATE collections SET ${column} = ?1, ${column}_set_at = ?2, updated_at = ?3
+           WHERE user_id = ?4 AND id = ?5 AND deleted_at IS NULL AND COALESCE(${column}_set_at, 0) <= ?6`,
+        )
+        .bind(value, made, at, this.userId, id, made + ON_ITS_WAY_MS),
+      changeRow(
+        this.db,
+        this.userId,
+        "collection",
+        id,
+        { ...field, updatedAt: at },
+        "upsert",
+        CHANGED_ROW,
+      ),
+    ];
+    const statements: D1PreparedStatement[] = [];
+    const { name, notForPublication } = update;
+    if (name !== undefined) {
       const other = await this.db
         .prepare(
           "SELECT id FROM collections WHERE user_id = ? AND name = ? COLLATE NOCASE AND id <> ? AND deleted_at IS NULL",
         )
-        .bind(this.userId, update.name, id)
+        .bind(this.userId, name, id)
         .first();
       if (other) return "taken";
+      statements.push(...set("name", name, { name }));
     }
-    const at = now();
-    const next: Collection = {
-      ...collection,
-      name: update.name ?? collection.name,
-      notForPublication: update.notForPublication ?? collection.notForPublication,
-      updatedAt: at,
-    };
-    await this.db.batch([
-      this.db
-        .prepare(
-          "UPDATE collections SET name = ?, not_for_publication = ?, updated_at = ? WHERE user_id = ? AND id = ?",
-        )
-        .bind(next.name, next.notForPublication ? 1 : 0, at, this.userId, id),
-      changeRow(this.db, this.userId, "collection", id, {
-        name: next.name,
-        notForPublication: next.notForPublication,
-        updatedAt: at,
-      }),
-    ]);
-    return next;
+    if (notForPublication !== undefined)
+      statements.push(
+        ...set("not_for_publication", notForPublication ? 1 : 0, { notForPublication }),
+      );
+    if (statements.length) await this.db.batch(statements);
+    return (await this.get(id)) ?? "missing";
   }
 
   /** Removes a Collection (softly) and its memberships. Its items stay in the library. */
   async remove(id: string): Promise<boolean> {
     if (!(await this.get(id))) return false;
     const at = now();
-    const { results } = await this.db
-      .prepare(
-        "SELECT id FROM collection_items WHERE user_id = ? AND collection_id = ? AND deleted_at IS NULL",
-      )
-      .bind(this.userId, id)
-      .all<{ id: string }>();
+    const members = "user_id = ? AND collection_id = ? AND deleted_at IS NULL";
     await this.db.batch([
       this.db
         .prepare(
@@ -331,16 +356,85 @@ export class Collections {
         )
         .bind(at, at, this.userId, id),
       changeRow(this.db, this.userId, "collection", id, {}, "delete"),
-      ...results.flatMap((row) => [
-        this.db
-          .prepare(
-            "UPDATE collection_items SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?",
-          )
-          .bind(at, at, this.userId, row.id),
-        changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete"),
-      ]),
+      // As many statements whatever its size (#827). The change rows first: they select the rows
+      // before these are marked.
+      this.db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+           SELECT user_id, 'collection_item', id, 'delete', '{}', ? FROM collection_items WHERE ${members}`,
+        )
+        .bind(at, this.userId, id),
+      this.db
+        .prepare(`UPDATE collection_items SET deleted_at = ?, updated_at = ? WHERE ${members}`)
+        .bind(at, at, this.userId, id),
     ]);
     return true;
+  }
+
+  /**
+   * Brings back a Collection that was removed, with the memberships that went with it: those of
+   * the same moment, and not one taken out before (#876). "missing" when there is no removed
+   * Collection of that id, "taken" when another one has its name by now. Every statement holds
+   * only while the Collection is still removed as it was read, so two presses restore it once.
+   */
+  async restore(id: string): Promise<Collection | "missing" | "taken"> {
+    const row = await this.db
+      .prepare(
+        `SELECT id, name, not_for_publication, created_at, updated_at, deleted_at FROM collections
+         WHERE user_id = ? AND id = ? AND deleted_at IS NOT NULL`,
+      )
+      .bind(this.userId, id)
+      .first<CollectionRow & { deleted_at: number }>();
+    if (!row) return "missing";
+    const named = await this.db
+      .prepare(
+        "SELECT id FROM collections WHERE user_id = ? AND name = ? COLLATE NOCASE AND deleted_at IS NULL",
+      )
+      .bind(this.userId, row.name)
+      .first();
+    if (named) return "taken";
+    const at = now();
+    const back: Collection = { ...toCollection(row), updatedAt: at };
+    const removed =
+      "EXISTS (SELECT 1 FROM collections WHERE user_id = ?1 AND id = ?2 AND deleted_at = ?3)";
+    const results = await this.db.batch([
+      // The change rows first: they choose the rows by the time they were removed at.
+      this.db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+           SELECT ?1, 'collection_item', id, 'upsert', json_object(
+             'collectionId', collection_id, 'itemId', item_id, 'createdAt', created_at, 'updatedAt', ?4), ?4
+           FROM collection_items WHERE user_id = ?1 AND collection_id = ?2 AND deleted_at = ?3 AND ${removed}`,
+        )
+        .bind(this.userId, id, row.deleted_at, at),
+      this.db
+        .prepare(
+          `UPDATE collection_items SET deleted_at = NULL, updated_at = ?4
+           WHERE user_id = ?1 AND collection_id = ?2 AND deleted_at = ?3 AND ${removed}`,
+        )
+        .bind(this.userId, id, row.deleted_at, at),
+      this.db
+        .prepare(
+          `UPDATE collections SET deleted_at = NULL, updated_at = ?4
+           WHERE user_id = ?1 AND id = ?2 AND deleted_at = ?3`,
+        )
+        .bind(this.userId, id, row.deleted_at, at),
+      changeRow(
+        this.db,
+        this.userId,
+        "collection",
+        id,
+        {
+          name: back.name,
+          notForPublication: back.notForPublication,
+          createdAt: back.createdAt,
+          updatedAt: at,
+        },
+        "upsert",
+        CHANGED_ROW,
+      ),
+    ]);
+    return results[2]?.meta.changes ? back : "missing";
   }
 
   /** The items in a Collection, most recently added first. */
@@ -361,22 +455,28 @@ export class Collections {
 
   /**
    * Adds an item to a Collection; adding it again changes nothing. Only this membership is
-   * written, so adds to two Collections at once both stay (#263).
+   * written, so adds to two Collections at once both stay (#263). One that is in it already is
+   * named in the change log once more: a phone that took it out and put it back hears that it is.
    */
-  async addItem(id: string, itemId: string): Promise<void> {
+  async addItem(id: string, itemId: string, made?: number): Promise<void> {
     if (!(await this.get(id))) return;
-    await this.db.batch(this.addStatements(id, itemId).statements);
+    const there = await this.filed(id, itemId);
+    if (there) return this.sayAgain(id, itemId, there);
+    await this.db.batch(this.addStatements(id, itemId, now(), made).statements);
   }
 
-  /** Takes an item out of a Collection, touching no other membership. False if it was not in it. */
-  async removeItem(id: string, itemId: string): Promise<boolean> {
-    const row = await this.db
-      .prepare(
-        "SELECT id FROM collection_items WHERE user_id = ? AND collection_id = ? AND item_id = ? AND deleted_at IS NULL",
-      )
-      .bind(this.userId, id, itemId)
-      .first<{ id: string }>();
+  /**
+   * Takes an item out of a Collection, touching no other membership. False if it was not in it.
+   * One that was put in after this was asked for stays in (decision 1581), and is named in the
+   * change log once more, so that the phone that took it out shows it again.
+   */
+  async removeItem(id: string, itemId: string, made = now()): Promise<boolean> {
+    const row = await this.filed(id, itemId);
     if (!row) return false;
+    if (row.created_at > made + ON_ITS_WAY_MS) {
+      await this.sayAgain(id, itemId, row);
+      return true;
+    }
     const at = now();
     await this.db.batch([
       this.db
@@ -387,5 +487,20 @@ export class Collections {
       changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete", CHANGED_ROW),
     ]);
     return true;
+  }
+
+  /** The membership of an item that is in a Collection. */
+  private filed(id: string, itemId: string): Promise<{ id: string; created_at: number } | null> {
+    return this.db
+      .prepare(
+        "SELECT id, created_at FROM collection_items WHERE user_id = ? AND collection_id = ? AND item_id = ? AND deleted_at IS NULL",
+      )
+      .bind(this.userId, id, itemId)
+      .first();
+  }
+
+  private async sayAgain(id: string, itemId: string, there: { id: string; created_at: number }) {
+    const fields = { collectionId: id, itemId, createdAt: there.created_at };
+    await changeRow(this.db, this.userId, "collection_item", there.id, fields).run();
   }
 }

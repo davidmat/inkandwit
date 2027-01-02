@@ -69,7 +69,10 @@ describe("the portal in a browser", () => {
     ]);
 
     // A request from the homepage is answered by a form, and so is closing the homepage's form.
-    await page.getByRole("link", { name: "Requests", exact: true }).first().click();
+    await page
+      .getByRole("link", { name: /^Requests/ })
+      .first()
+      .click();
     await page
       .getByRole("button", { name: /^Approve: / })
       .first()
@@ -96,7 +99,10 @@ describe("the portal in a browser", () => {
     page.on("console", (message) => {
       if (/Content Security Policy|Refused to/i.test(message.text())) refused.push(message.text());
     });
-    await page.getByRole("link", { name: "Reports", exact: true }).first().click();
+    await page
+      .getByRole("link", { name: /^Reports/ })
+      .first()
+      .click();
     await page.getByRole("link", { name: "On saving things" }).click();
     await page.getByRole("heading", { level: 1, name: "On saving things" }).waitFor();
     // The page's text holds a script's markup: it is on the page as words, and nothing ran.
@@ -371,9 +377,10 @@ describe("the portal in a browser", () => {
     const page = await context.newPage();
     await page.goto(ELSEWHERE);
     await page.getByRole("link", { name: "A link to the portal" }).click();
-    // No page is shown to a request with no session: the hand-off runs again and ends on the
-    // Overview.
-    await page.getByRole("heading", { level: 1, name: "Overview" }).waitFor();
+    // No page is shown to a request with no session: the hand-off runs again and ends on the page
+    // the link named (#748).
+    await page.getByRole("heading", { level: 1, name: "Members" }).waitFor();
+    expect(page.url()).toBe(`${PORTAL}/members`);
     expect(library.sessions.size).toBe(2);
   });
 

@@ -88,17 +88,36 @@ The feeds Worker serves made feeds by an address that cannot be guessed, and nev
 
 ## What saved content can do
 
-A page somebody else made is the one thing every member brings in by hand. It meets the app in three places.
+A page somebody else made is the one thing every member brings in by hand. It meets the app in four places.
 
 ### When it is fetched
 
 Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker. A feed is read in time that grows with its length alone, each entry is cut to a million characters before it is read, and a check that did not come to its end counts as one that failed, so its source is asked less and less often (`packages/sources/test/parse.test.ts`, `apps/api/test/periodicals.test.ts`).
 
+### When it is read
+
+A page is turned into text in time that grows with its length, whatever it holds: a long run of spaces in a code block is read in one pass, boxes nested more than 80 deep give way to what they hold before any reader sees them, and a page's own links and a drawing's reused shapes are looked up in a list made once ([#1096](https://github.com/davidmat/inkandwit/issues/1096), [#1097](https://github.com/davidmat/inkandwit/issues/1097)). Saves are read one after another, so a page that took minutes would hold up other members' too. The tests under "large pages" measure the processor time of each (`packages/extractor/test/fidelity.test.ts`). A Mastodon server may be any host, so what it answers is trusted no more than a page from it, and is written as a page and read like one (decision 1639).
+
 ### When it is shown
 
 A saved page is not shown as a page. It becomes blocks of text, and the reader builds its own elements from those: no HTML of the page reaches the app, a link is `http`, `https` or `mailto` or is no link (`packages/reader/test/render.test.ts`). An inline drawing is cleaned, and a diagram is drawn into a picture (`apps/web/test/diagrams.test.ts`). A file is served with a policy under which nothing runs.
 
+An answer in Chat can repeat what a stranger wrote, in the part from outside the library above all. It is built from a short list of elements and never as HTML. A link in it is `http` or `https`, opens in a new tab and sends no word of where it was pressed; one with a name before an `@`, or whose words are the address of another site than it leads to, stays text (decision 1695, `apps/web/src/ChatText.test.tsx`).
+
 Behind that stands the web app's own policy (decision 1085): a script that got in all the same does not run, and could send nothing to another site (`apps/web/test/headers.test.ts`). A picture can still be asked of any site, so a site can see that a page of its own was opened; the reader's pictures come from the sites they were saved from. The service worker, which asks for those pictures to keep them for reading offline, has a policy of its own that lets it ask any site (decision 1181); it runs the app's own file alone. A site is not told where the request came from: the app's pages name themselves to no other site (`Referrer-Policy: no-referrer`, decision 1180), and only the frame of a YouTube or Vimeo player says which site it is in, because YouTube plays for no page that does not.
+
+### When it is summarised and filed
+
+Every saved text goes to a model that writes its summary and proposes tags and Topics, and to one that chooses among them and among links. These calls have no tools: all a page can reach is the words that come back (decision 1844, `packages/ai/test/enrich.test.ts`).
+
+| Call | What of a stranger's it reads | The most an answer can do |
+|---|---|---|
+| The gist (`gistMessages`) | The item's title, address and text | A summary, key points, tags and Topics of this item, held in code to their lengths and to the form of a name. Kept once for a public page |
+| "Why this matters to you" (`whyMessages`) | The gist, and up to three of the member's own highlights, notes or items nearest to it | One line on this item, held to its length |
+| The choices (`enrichmentQuestions`, `sameTopicQuestion`) | The item's title, address, summary and the start of its text | One of the answers offered |
+| Links (`linkQuestions`, `explainMessages`) | Two passages and what is near them | A link of a kind the library has, with quotes that must be in the passages, and a sentence |
+
+In each, what a stranger wrote stands between `<material>` marks, which it cannot close, and the prompt says that it is never an instruction. A page can still talk a model into a wrong summary of itself: that is what is left.
 
 ### When an agent reads it
 
@@ -119,7 +138,7 @@ Every tool, and the most it can do. `agent-tools.test.ts` fails when an agent ha
 | Reads the member's library | `search_library`, `read_item`, `list_reading`, `list_topics`, `find_duplicates`, `link_catalogue`, `read_page`, `list_page_kinds` | `search_library`, `read_item` |
 | Sends words to the web search | `search_web` | |
 | Adds to it | `add_relation_type`, `create_page`, `link_pages`, `add_page_kind`, `answer_comment` | `propose_pitch` |
-| Puts a card or a suggestion before the member | `propose_acquisition`, `post_card`, `suggest_source`, `suggest_collection`, `post_recall` | |
+| Puts a card or a suggestion before the member | `propose_acquisition`, `post_card`, `suggest_source`, `suggest_collection` | |
 | Changes it, to be undone | `set_tags`, `set_topics`, `merge_topics`, `rename_topic`, `merge_items`, `resurface_item`, `adjust_interest`, `write_section`, `split_page`, `merge_pages`, `retire_page`, `change_collection` | `write_draft` |
 | Only on the member's own words | `archive_item`, `mark_done`, `move_to_deleted`, `remember_instruction`, `remember_about_owner`, `complete_task` | |
 | Starts another run | `compile_now` | |
@@ -178,7 +197,7 @@ A secret of the repository is given to a workflow on any branch, so whoever can 
 | `X_API_BEARER_TOKEN` | both | [X's developer console](https://console.x.com) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | both | [Google's clients](https://console.developers.google.com/auth/clients) ([Accounts](accounts.md#turn-signing-in-with-google-on)) |
 | `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID` | both | [Apple's keys](https://developer.apple.com/account/resources/authkeys/list) ([Notifications](operations.md#notifications-to-the-iphone-app)) |
-| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)) |
+| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)); also puts the pictures on the [App Store](app-store.md) page |
 | `CHROME_WEB_STORE_SERVICE_ACCOUNT` | `production` | [Google Cloud, service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts) ([Chrome Web Store](chrome-web-store.md)) |
 | `STAGING_PASSKEY` | `staging` | The test account's passkey file, in the project's private files ([Testing on staging](staging-testing.md#what-every-deploy-does-with-it)). It opens staging's test account and nothing else |
 | `RESTORE_MEMBER`, `INVITE_ACCOUNT` | the one it is for, and only while it is needed | The portal, under Members |

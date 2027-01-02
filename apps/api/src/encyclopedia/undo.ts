@@ -91,10 +91,11 @@ export async function pageUndoStatements(
     }
 
     const refs = citationsIn(before.body);
-    const sources: Map<string, { itemId: string }> = new Map(await actions.pages.resolve(refs));
+    const sources = new Map(await actions.pages.resolve(refs));
     for (const ref of refs)
       if (ref.type === "item" && returning.has(refKey(ref)))
-        sources.set(refKey(ref), { itemId: ref.id });
+        // Its text is read once it is back; until then nothing can be said against a sentence.
+        sources.set(refKey(ref), { ref, text: "", itemId: ref.id });
     const gone = new Set(
       refs.map(refKey).filter((key) => !sources.has(key) && !returning.has(key)),
     );

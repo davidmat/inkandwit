@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "turbofish syntax": "https://turbo.fish/",
+    "not afraid to add it": "https://github.com/rust-lang/rust/pull/68267",
+    "Rust By Example": "https://doc.rust-lang.org/stable/rust-by-example/",
+    "This Week In Rust": "https://this-week-in-rust.org/",
+    "Mastodon": "https://hachyderm.io/@fasterthanlime"
+  }
+}

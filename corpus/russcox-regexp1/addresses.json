@@ -1,0 +1,36 @@
+{
+  "pictures": [
+    "https://swtch.com/~rsc/regexp/grep3p.png",
+    "https://swtch.com/~rsc/regexp/grep4p.png",
+    "https://swtch.com/~rsc/regexp/fig0.png",
+    "https://swtch.com/~rsc/regexp/fig1.png",
+    "https://swtch.com/~rsc/regexp/fig2.png",
+    "https://swtch.com/~rsc/regexp/fig3.png",
+    "https://swtch.com/~rsc/regexp/fig4.png",
+    "https://swtch.com/~rsc/regexp/fig5.png",
+    "https://swtch.com/~rsc/regexp/fig6.png",
+    "https://swtch.com/~rsc/regexp/fig7.png",
+    "https://swtch.com/~rsc/regexp/fig8.png",
+    "https://swtch.com/~rsc/regexp/fig9.png",
+    "https://swtch.com/~rsc/regexp/fig10.png",
+    "https://swtch.com/~rsc/regexp/fig11.png",
+    "https://swtch.com/~rsc/regexp/fig12.png",
+    "https://swtch.com/~rsc/regexp/fig13.png",
+    "https://swtch.com/~rsc/regexp/fig14.png",
+    "https://swtch.com/~rsc/regexp/fig15.png",
+    "https://swtch.com/~rsc/regexp/fig16.png",
+    "https://swtch.com/~rsc/regexp/fig17.png",
+    "https://swtch.com/~rsc/regexp/fig18.png",
+    "https://swtch.com/~rsc/regexp/fig19.png",
+    "https://swtch.com/~rsc/regexp/grep1p.png",
+    "https://swtch.com/~rsc/regexp/fig20.png",
+    "https://swtch.com/~rsc/regexp/fig21.png"
+  ],
+  "links": {
+    "many new operators and escape sequences": "http://www.perl.com/doc/manual/html/pod/perlre.html",
+    "problem is NP-complete": "http://perl.plover.com/NPC/NPC-3SAT.html",
+    "late 1992": "http://groups.google.com/group/comp.os.research/msg/f1783504a2d18051",
+    "Regular Expression Matching in the Wild": "https://swtch.com/~rsc/regexp/regexp3.html",
+    "http://plan9.bell-labs.com/sys/doc/sam/sam.html": "http://plan9.bell-labs.com/sys/doc/sam/sam.html"
+  }
+}

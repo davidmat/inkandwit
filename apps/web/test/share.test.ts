@@ -48,7 +48,7 @@ describe("sharing in", () => {
       await page.waitForLoadState("networkidle");
       expect(changes()).toEqual([]);
       await page.keyboard.press("Enter");
-      await page.getByText("Saved 1 item.").waitFor();
+      await page.getByRole("dialog").getByText("Saved 1 item.").waitFor();
       expect(changes().map((c) => `${c.method} ${c.path}`)).toEqual(["POST /items"]);
       expect((changes()[0]?.body as { url?: string } | undefined)?.url).toBe(
         "https://example.com/shared",
@@ -111,14 +111,14 @@ describe("sharing in", () => {
       await expect
         .poll(() => changes().map((c) => `${c.method} ${c.path}`))
         .toEqual(["POST /uploads"]);
-      await page.getByText("Saved 1 item.").waitFor();
+      await page.getByRole("dialog").getByText("Saved 1 item.").waitFor();
       // A second file opened meanwhile waits: the first one's answer stays until the dialog closes.
       await page.evaluate((bytes) => {
         (window as unknown as { launch: (b: number[]) => void }).launch(bytes);
       }, Array.from(pdf));
       await page.waitForTimeout(300);
       expect(changes().filter((c) => c.path === "/uploads")).toHaveLength(1);
-      await page.getByText("Saved 1 item.").waitFor();
+      await page.getByRole("dialog").getByText("Saved 1 item.").waitFor();
       await page.keyboard.press("Escape");
       await expect.poll(() => changes().filter((c) => c.path === "/uploads").length).toBe(2);
     } finally {

@@ -18,7 +18,7 @@ const State: FC<{ service: PortalIntegration }> = ({ service }) => {
   if (service.failingSince !== null)
     return (
       <p class="now">
-        <span class="chip failed">Failing</span> Every call has failed since{" "}
+        <span class="chip failed">Failing</span> Every call has failed, the first{" "}
         <When at={service.failingSince} />
         {failure ? `: ${failure}.` : "."}
         {service.lastOkAt === null ? null : (

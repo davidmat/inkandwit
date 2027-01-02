@@ -1,0 +1,23 @@
+{
+  "pictures": [
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-registration.svg",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-installation.svg",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-installed.svg",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-activation.svg",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-activated.svg",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-replacement-fetched.svg",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-replacement-installation.svg",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-replacement-waiting.svg",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-replacement-activation.svg",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-replacement-activated.svg",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/demo-screenshot.png",
+    "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers/sw-fetch.svg"
+  ],
+  "links": {
+    "serviceWorkerContainer.register()": "https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/register",
+    "message": "https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerGlobalScope/message_event",
+    "simple service worker running live": "https://bncb2v.csb.app/",
+    "ExtendableEvent.waitUntil()": "https://developer.mozilla.org/en-US/docs/Web/API/ExtendableEvent/waitUntil",
+    "event.preloadResponse": "https://developer.mozilla.org/en-US/docs/Web/API/FetchEvent/preloadResponse"
+  }
+}

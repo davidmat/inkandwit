@@ -262,6 +262,14 @@
             that phone.
           </p>
           <p>
+            The app&rsquo;s widgets show the titles of up to three texts, how many you have not read and the
+            Librarian&rsquo;s newest card. The app writes these into a file on your iPhone that only it and its
+            widgets can read, and nothing is sent anywhere for it. Signing out deletes the file. Whether
+            a widget shows them while the phone is locked is a setting of your iPhone. The
+            control that saves a copied link reads what you copied only when you press it, and sends only
+            the link.
+          </p>
+          <p>
             <strong>Listen</strong> reads a text aloud with a voice that is on your iPhone. The text goes
             to nobody for that.
           </p>
@@ -341,7 +349,8 @@
               be made from a page, the page&rsquo;s address and the titles, links, dates and short
               summaries it lists are kept outside your library, in a feed that everyone who asks
               for that page shares. It is not kept with it who asked. The feed has a public address
-              that is listed nowhere. The owner sees which pages feeds are made from.
+              that is listed nowhere. The owner sees which pages feeds are made from. What the
+              sites we read are told is on the page about <a href="/bot">LibraryBot</a>.
             </li>
             <li>
               <strong>Public pages, read once.</strong> When you save a page by its address alone
@@ -394,7 +403,8 @@
             So that the web app works offline, your browser keeps copies of what you read on that
             device: pages of the app, the library&rsquo;s answers, the text of items, their PDFs,
             EPUBs and pictures. Changes you make offline wait on the device until they are sent, and
-            so does what you write in a draft until it is saved.
+            so does what you write in a draft until it is saved. What you wrote in Chat and did not
+            send is kept in that tab until you send it, close the tab or sign out.
             &ldquo;Remove offline copies&rdquo; under This device in Membership and signing out
             both clear the copies, and clearing the site&rsquo;s data in your browser removes all
             of it.
@@ -443,13 +453,17 @@
               <strong>X</strong> receives the number of a post when you save a link to one.
             </li>
             <li>
-              <strong>Apple</strong> receives the number of an episode when you save a link to one
-              on Apple Podcasts.
+              <strong>Apple</strong> receives the number of an episode or a show when you save or follow
+              a link to one on Apple Podcasts, or to a show on Overcast.
+            </li>
+            <li>
+              <strong>Bluesky</strong>, or the <strong>Mastodon</strong> server it is on, receives
+              the address of a post when you save a link to one, and not who saved it.
             </li>
             <li>
               <strong>Google</strong> learns that you signed in to Ink&nbsp;&amp;&nbsp;Wit, and
               when, if you choose to sign in with it. Google and Vimeo see your internet address
-              when you play one of their videos inside a page.
+              when you play one of their videos inside a page, or open one you saved.
             </li>
             <li>
               <strong>The maker of your browser</strong> passes on notifications if you turn them
@@ -493,7 +507,8 @@
             recording is asked for only when you press play.
             A YouTube or Vimeo video then opens that platform&rsquo;s own player, which follows the
             platform&rsquo;s own privacy policy; before that only its still picture is loaded, for
-            YouTube from Google.
+            YouTube from Google. The page of a video you saved from YouTube or Vimeo itself opens with
+            that player in place.
           </p>
           <p>
             The web app and the iPhone app keep the pictures of a text on the device. They ask their
@@ -555,7 +570,7 @@
               Cloudflare&rsquo;s AI Gateway, which keeps no text of them: not what was sent, and
               not the answer or the results. Of a search of the web it keeps the provider, the
               time and the cost. Ink&nbsp;&amp;&nbsp;Wit itself keeps which model was called for
-              your account, how much text went in and came out, what it cost and when, so that the
+              your account, how much text went in and came out, how long it took, what it cost and when, so that the
               owner can keep the cost within bounds, and no text there either.
             </li>
             <li>

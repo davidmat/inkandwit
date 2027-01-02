@@ -765,11 +765,24 @@ describe("type sizes are tokens, and metadata steps back by its ink (#372)", () 
         };
         return {
           text: Number.parseFloat(getComputedStyle(reader).fontSize),
-          headings: ["h2", "h3", "h4", "h5", "h6"].map(size),
+          headings: ["h1", "h2", "h3", "h4", "h5", "h6"].map(size),
+          title: Number.parseFloat(
+            getComputedStyle(document.querySelector(".reader-main h1") as Element).fontSize,
+          ),
         };
       });
       expect(sizes.text).toBe(19);
-      const [h2, h3, h4, h5, h6] = sizes.headings as [number, number, number, number, number];
+      const [h1, h2, h3, h4, h5, h6] = sizes.headings as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
+      // A text may hold headings of the first level (#961): above the second, under the page's title.
+      expect(h1).toBeGreaterThan(h2);
+      expect(h1).toBeLessThan(sizes.title);
       expect(h2).toBeGreaterThan(h3);
       expect(h3).toBeGreaterThanOrEqual(sizes.text);
       expect(h4).toBeLessThanOrEqual(h3);

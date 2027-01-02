@@ -169,6 +169,7 @@ describe("measuring what an account keeps in files", () => {
     expect(await measureStorage(testEnv, at, false, 0)).toEqual({
       measured: 0,
       unfinished: 0,
+      orphans: 0,
       waiting: 2,
       files: 0,
     });
@@ -177,6 +178,7 @@ describe("measuring what an account keeps in files", () => {
     expect(await measureStorage(testEnv, at)).toEqual({
       measured: 2,
       unfinished: 0,
+      orphans: 0,
       waiting: 0,
       files: 6,
     });
@@ -206,6 +208,7 @@ describe("measuring what an account keeps in files", () => {
     expect(await runJob(testEnv, "storage", false)).toEqual({
       measured: 1,
       unfinished: 0,
+      orphans: 0,
       waiting: 0,
       files: 6,
     });
@@ -226,6 +229,7 @@ describe("measuring what an account keeps in files", () => {
     expect(await measureStorage(two, at, false, 2)).toEqual({
       measured: 0,
       unfinished: 1,
+      orphans: 0,
       waiting: 0,
       files: 4,
     });
@@ -266,6 +270,22 @@ describe("measuring what an account keeps in files", () => {
     const first = await Promise.all([measureStorage(testEnv, at), measureStorage(testEnv, at)]);
     expect(first.map((counts) => counts.measured).sort()).toEqual([0, 1]);
     expect(await kept(dee.id)).toBe(9);
+  });
+
+  it("deletes a file whose item is gone, and does not count it", async () => {
+    const at = Date.now() + 30 * DAY;
+    const { id, cookie } = await createUser("Leftovers");
+    const item = await saveAndProcess(cookie, "https://shelves.example/still-here", PAGE);
+    // As a transcript's stage leaves it, when its item was deleted for good meanwhile.
+    await put(`media/${id}/no-such-item/original`, 5000);
+    await put(`media/${id}/${item}/original`, 70);
+    await othersMeasured(at, id);
+    expect(await measureStorage(testEnv, at)).toMatchObject({ measured: 1, orphans: 1 });
+    expect(await filesUnder(`media/${id}/`)).toEqual([`media/${id}/${item}/original`]);
+    const snapshots = (await env.SNAPSHOTS.list({ prefix: `snapshots/${id}/` })).objects;
+    const renditions = (await env.SNAPSHOTS.list({ prefix: `renditions/${id}/` })).objects;
+    const rest = [...snapshots, ...renditions].reduce((sum, { size }) => sum + size, 0);
+    expect((await row(id))?.measured_bytes).toBe(rest + 70);
   });
 
   it("measures an account that waits its days before it is deleted, and leaves one whose deletion has begun", async () => {
@@ -446,7 +466,7 @@ describe("a library that is full", () => {
     const audioUrl = "https://cdn.pod.example/ep9.mp3";
     const page = `<!doctype html><html><head><title>Episode 9: Shelves</title>
       <meta property="og:audio" content="${audioUrl}"></head><body><article>
-      <h1>Episode 9: Shelves</h1><p>We talk about shelves and why a full one still takes a note about a book.</p>
+      <h1>Episode 9: Shelves</h1><p>We talk about shelves and why a full one still takes a note about a book. Then we measure one, and find that it holds less than it says.</p>
       <audio src="${audioUrl}" controls></audio></article></body></html>`;
     const audio = new TextEncoder().encode("Hello and welcome. This is episode nine.");
     const deps = files({

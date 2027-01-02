@@ -92,6 +92,15 @@ describe("What the Librarian knows about you", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Forget: You are writing a book on urban trees." }),
     );
+    // Its words would be gone for good, so it asks first, with the keyboard on the safe answer.
+    expect(screen.getByText("Forget it? It cannot be brought back.")).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Keep it");
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(deleteMemory).not.toHaveBeenCalled();
+    const forget = { name: "Forget: You are writing a book on urban trees." };
+    expect(document.activeElement).toBe(screen.getByRole("button", forget));
+    fireEvent.click(screen.getByRole("button", forget));
+    fireEvent.click(screen.getByRole("button", { name: /^Forget for good/ }));
     await waitFor(() => expect(deleteMemory).toHaveBeenCalledWith("mem1"));
     await waitFor(() =>
       expect(screen.queryByLabelText("Fact: You are writing a book on urban trees.")).toBeNull(),
@@ -110,6 +119,39 @@ describe("What the Librarian knows about you", () => {
         onDate: "2027-04-02",
       }),
     );
+  });
+});
+
+describe("the keyboard in what the Librarian knows (#946)", () => {
+  it("goes into the field on Correct and back on Cancel, and says what is too short", async () => {
+    const updateMemory = vi.fn();
+    const addMemory = vi.fn();
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership),
+      memories: vi.fn(async () => ({ memories: OWNER_MEMORIES })),
+      updateMemory,
+      addMemory,
+    };
+    render(<MembershipPage api={api} search="?section=about-you" />);
+    const correct = { name: "Correct: You are writing a book on urban trees." };
+    fireEvent.click(await screen.findByRole("button", correct));
+    const field = screen.getByLabelText<HTMLInputElement>("Corrected wording");
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: " a  " } });
+    fireEvent.submit(field.form as HTMLFormElement);
+    expect(field.validationMessage).toBe("Write at least 3 characters.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", correct));
+    const words = screen.getByLabelText<HTMLInputElement>("What the Librarian should know");
+    fireEvent.change(words, { target: { value: "ab" } });
+    fireEvent.submit(words.form as HTMLFormElement);
+    expect(words.validationMessage).toBe("Write at least 3 characters.");
+    // The next letter takes the words away.
+    fireEvent.change(words, { target: { value: "abc" } });
+    expect(words.validity.customError).toBe(false);
+    expect(updateMemory).not.toHaveBeenCalled();
+    expect(addMemory).not.toHaveBeenCalled();
   });
 });
 

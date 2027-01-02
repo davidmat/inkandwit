@@ -42,6 +42,7 @@ import type {
   PortalMember,
   PortalMemberDetail,
   PortalMembers,
+  PortalNow,
   PortalReportDetail,
   PortalReview,
   PortalSharedWork,
@@ -72,7 +73,19 @@ const REFUSED = { refused: true } as const;
 /** A refusal, as the service answers it. */
 const no = (kind: RefusalKind, error: string): Failed => ({ error, kind });
 const NO_FEED = no("missing", "There is no such feed, or no longer.");
+const FEEDS_AWAY = no("away", "The feeds' own Worker does not answer.");
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
+
+/** A measured score, as the bench's report prints it. */
+const score = (value: number, more: { older?: boolean; effort?: "low" } = {}) => ({
+  score: value,
+  cases: 24,
+  failed: 0,
+  run: "0a1b2c3d",
+  date: "2026-12-09",
+  version: "set+prompt",
+  ...more,
+});
 
 /**
  * The feed checks' runs, newest first: some that failed, one an admin asked for, one that was cut
@@ -368,7 +381,7 @@ export class Library implements AdminApi {
         provider: "Anthropic",
         kind: "chat",
         price: { input: 3, output: 15 },
-        scores: { summarise: 0.91 },
+        scores: { summarise: score(0.91, { older: true }) },
       },
       {
         model: "anthropic/haiku",
@@ -376,7 +389,7 @@ export class Library implements AdminApi {
         provider: "Anthropic",
         kind: "chat",
         price: { input: 1, output: 5 },
-        scores: { summarise: 0.95 },
+        scores: { summarise: score(0.95, { effort: "low" }) },
       },
       {
         model: "mistral/small",
@@ -454,6 +467,16 @@ export class Library implements AdminApi {
     { kind: "enrich", count: 12, stuck: 0, oldest: 1_766_390_000_000, newest: 1_766_395_000_000 },
     { kind: "check", count: 3, stuck: 3, oldest: 1_766_200_000_000, newest: 1_766_210_000_000 },
   ];
+  /** What is wrong now, at the top of the Overview: one of each thing it can say. */
+  now: PortalNow = {
+    troubles: [{ what: "step", step: "retention" }, { what: "backup" }],
+    lookedAt: Date.now() - 2 * 60_000,
+    failing: [{ id: "websearch", since: Date.now() - 5 * 3600_000 }],
+    spend: { spentEur: 220.85, ceilingEur: 150 },
+    letters: 3,
+    failedMoves: 1,
+    limits: [{ what: "database", used: 5_600_000_000, limit: 10_000_000_000 }],
+  };
   /** What the keeper knows: a day with something of everything on it. */
   keeper: KeeperHealth | Failed = {
     troubles: [{ what: "step", step: "retention" }, { what: "backup" }],
@@ -676,7 +699,15 @@ export class Library implements AdminApi {
     return { token, admin: { id: made.adminId, name }, expiresAt: Date.now() + 12 * 3600_000 };
   }
   async session(token: string) {
-    return this.#admin(token);
+    const admin = this.#admin(token);
+    if (!admin) return null;
+    const waiting = {
+      requests: this.requestList.length,
+      reports: this.reportList.length,
+      dataRequests: this.dataRequestList.filter((r) => r.answeredAt === null).length,
+      health: this.now.troubles && this.now.troubles.length + (this.now.letters ? 1 : 0),
+    };
+    return { ...admin, waiting };
   }
   async signOut(token: string) {
     if (this.#admin(token)) this.calls.push(["signOut"]);
@@ -700,6 +731,7 @@ export class Library implements AdminApi {
         waiting: this.dataRequestList.filter((r) => r.answeredAt === null).length,
         overdue: this.dataRequestList.filter((r) => r.overdue).length,
       },
+      now: this.now,
       latest: this.#log(),
     }));
   }
@@ -866,25 +898,28 @@ export class Library implements AdminApi {
     });
   }
   async statistics(token: string, days: number) {
-    return this.#call(
-      token,
-      "statistics",
-      [days],
-      (): PortalStatistics =>
-        this.figures?.(days) ?? {
-          days: [],
-          closed: [],
-          rolledAt: null,
-          figures: {},
-          month: { spentMicroEur: 0, ceilingMicroEur: 0 },
-          groups: {
-            everyone: null,
-            months: [],
-            hidden: 0,
-            elsewhere: 0,
-            cost: { members: 0, microEur: 0 },
-          },
+    return this.#call(token, "statistics", [days], () => this.#statistics(days));
+  }
+  async downloadStatistics(token: string, days: number) {
+    return this.#call(token, "downloadStatistics", [days], () => this.#statistics(days));
+  }
+  #statistics(days: number): PortalStatistics {
+    return (
+      this.figures?.(days) ?? {
+        days: [],
+        closed: [],
+        rolledAt: null,
+        figures: {},
+        before: null,
+        month: { spentMicroEur: 0, ceilingMicroEur: 0 },
+        groups: {
+          everyone: null,
+          months: [],
+          hidden: 0,
+          elsewhere: 0,
+          cost: { members: 0, microEur: 0 },
         },
+      }
     );
   }
   async integrations(token: string) {
@@ -922,13 +957,17 @@ export class Library implements AdminApi {
     return { count: there.count };
   }
   async feeds(token: string) {
-    return this.#call(token, "feeds", [], () => this.feedList);
+    return this.#call(token, "feeds", [], () => (this.feedsAway ? FEEDS_AWAY : this.feedList));
   }
+  /** Whether the feeds Worker is away, as the service then answers. */
+  feedsAway = false;
   #feed(id: string) {
     return this.feedList.find((feed) => feed.id === id);
   }
   async feed(token: string, id: string) {
-    return this.#call(token, "feed", [id], () => this.#feed(id) ?? NO_FEED);
+    return this.#call(token, "feed", [id], () =>
+      this.feedsAway ? FEEDS_AWAY : (this.#feed(id) ?? NO_FEED),
+    );
   }
   async previewFeed(token: string, id: string, recipe: unknown) {
     return this.#call(token, "previewFeed", [id, recipe], () => {

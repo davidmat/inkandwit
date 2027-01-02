@@ -90,6 +90,8 @@ describe("counting errors", () => {
     const items = [
       said(
         { message: SECRET, "event.name": "stage.failed", stage: "snapshot" },
+        { message: SECRET, "event.name": "search.meaning", kind: "failed" },
+        { message: SECRET, "event.name": "search.meaning", kind: SECRET },
         { message: SECRET, "event.name": "web.error", ...seen },
         // None of these is a name of the program's.
         { "event.name": "stage.failed", stage: "diary" },
@@ -105,15 +107,62 @@ describe("counting errors", () => {
     expect(await troubles(env, now)).toEqual([]);
     await countFaults(env.KEEPER, faultsIn(items, now));
     const { results } = await env.KEEPER.prepare(
-      "SELECT worker, place, kind, frame, count FROM faults ORDER BY worker",
+      "SELECT worker, place, kind, frame, count FROM faults ORDER BY worker, place",
     ).all();
     expect(results).toEqual([
+      { worker: "api", place: "search by meaning", kind: "failed", frame: "", count: 1 },
       { worker: "api", place: "stage snapshot", kind: "failed", frame: "", count: 1 },
       { worker: "web", ...seen, count: 1 },
     ]);
     // One such save is enough for an alert, for a day.
     expect(await troubles(env, now)).toEqual([{ what: "saves" }]);
     expect(await troubles(env, now + 25 * HOUR)).toEqual([]);
+  });
+
+  it("counts the runs of an agent role that failed, and tells of five in a day (decision 1810)", async () => {
+    const said = (...events: unknown[]) =>
+      run({ logs: events.map((e) => ({ level: "error", message: [e], errorInfo: [] })) });
+    const failed = (kind: string, reason = "model_error") => ({
+      message: SECRET,
+      "event.name": "run.failed",
+      run: kind,
+      reason,
+    });
+    const four = said(
+      failed("chat"),
+      failed("chat"),
+      failed("chat"),
+      failed("compile", "no_model"),
+    );
+    await countFaults(
+      env.KEEPER,
+      faultsIn([four, said(failed("diary"), failed("chat", SECRET))], now),
+    );
+    const { results } = await env.KEEPER.prepare(
+      "SELECT worker, place, kind, count FROM faults ORDER BY place",
+    ).all();
+    expect(results).toEqual([
+      { worker: "api", place: "run chat", kind: "model_error", count: 3 },
+      { worker: "api", place: "run compile", kind: "no_model", count: 1 },
+    ]);
+    expect(await troubles(env, now)).toEqual([]);
+    await countFaults(env.KEEPER, faultsIn([said(failed("pitches"))], now));
+    expect(await troubles(env, now)).toEqual([{ what: "runs" }]);
+    expect(await troubles(env, now + 25 * HOUR)).toEqual([]);
+  });
+
+  it("tells of a made feed that has failed for a week, by the last run that counted", async () => {
+    const ran = (at: number, failing: number) =>
+      env.LIBRARY_DB.prepare(
+        `INSERT INTO job_runs (id, job, trigger, status, result, queued_at, started_at)
+         VALUES (?, 'made-feeds', 'cron', 'ok', ?, ?, ?)`,
+      )
+        .bind(`feeds-${at}`, JSON.stringify({ failing }), at, at)
+        .run();
+    await ran(now - 2000, 2);
+    expect(await troubles(env, now)).toEqual([{ what: "made-feeds" }]);
+    await ran(now - 1000, 0);
+    expect(await troubles(env, now)).toEqual([]);
   });
 
   it("counts a member's store that fails, and alerts when it goes on or the store gave up (#837)", async () => {

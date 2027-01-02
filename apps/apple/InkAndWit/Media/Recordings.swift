@@ -82,7 +82,7 @@ final class Recordings {
                 try made.write(to: folder.appending(path: "owner"), atomically: true, encoding: .utf8)
                 owner = made
             }
-        } catch { throw Failure(words: "This iPhone has no room for it.", status: 0) }
+        } catch { throw Failure(words: "This \(ThisDevice.name) has no room for it.", status: 0) }
         var folder = folder
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -160,7 +160,7 @@ final class Recordings {
 
     private func fail(_ item: String) {
         remove(item)
-        say("A recording could not be kept on this iPhone. Try again.")
+        say("A recording could not be kept on this \(ThisDevice.name). Try again.")
     }
 
     private func isKept(_ item: String) -> Bool {
@@ -168,7 +168,7 @@ final class Recordings {
     }
 
     private static let full = Failure(
-        words: "Recordings take 2 GB of this iPhone at most. Remove one to keep another.", status: 0)
+        words: "Recordings take 2 GB of this \(ThisDevice.name) at most. Remove one to keep another.", status: 0)
 
     // MARK: Names
 

@@ -60,6 +60,8 @@ export const ACTIONS: Record<string, string> = {
   "feed.pause": "Paused or resumed a feed made from a page",
   "feed.run": "Read the page of a feed",
   "feed.remove": "Deleted a feed made from a page",
+  "feed.unanswered": "The feeds did not answer that change, which may not have been made",
+  "statistics.download": "Downloaded the days of Statistics",
   "shared.remove": "Removed the shared work made from a page",
   "shared.allow": "Let a page's work be shared again",
   "shared.repeat": "Told shared work again which pages were removed",

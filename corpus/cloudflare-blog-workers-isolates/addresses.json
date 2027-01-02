@@ -1,0 +1,16 @@
+{
+  "pictures": [
+    "https://blog.cloudflare.com/_image?href=https%3A%2F%2Fblog.cloudflare.com%2F_emdash%2Fapi%2Fmedia%2Ffile%2F01KW45Y7DRY8HFDEADFRR8PVXE.png&w=1430&h=522&f=webp&fit=cover&position=center",
+    "https://blog.cloudflare.com/_image?href=https%3A%2F%2Fblog.cloudflare.com%2F_emdash%2Fapi%2Fmedia%2Ffile%2F01KW49NA4YR2GWVTBCQB2JRNKB.png&w=1430&h=882&f=webp&fit=cover&position=center",
+    "https://blog.cloudflare.com/_image?href=https%3A%2F%2Fblog.cloudflare.com%2F_emdash%2Fapi%2Fmedia%2Ffile%2F01KW456TJB5WPMPW59ZBZHNXQQ.png&w=1430&h=640&f=webp&fit=cover&position=center",
+    "https://blog.cloudflare.com/_image?href=https%3A%2F%2Fblog.cloudflare.com%2F_emdash%2Fapi%2Fmedia%2Ffile%2F01KW47Q38VPZGHWPEAB0BCAH47.png&w=1430&h=706&f=webp&fit=cover&position=center",
+    "https://blog.cloudflare.com/_image?href=https%3A%2F%2Fblog.cloudflare.com%2F_emdash%2Fapi%2Fmedia%2Ffile%2F01KW4564JMYYQDMZN3ZQE5NVQX.png&w=1430&h=566&f=webp&fit=cover&position=center"
+  ],
+  "links": {
+    "function-as-a-service": "https://www.cloudflare.com/learning/serverless/glossary/function-as-a-service-faas/?cf_page=cloud-computing-without-containers%2F",
+    "Source": "https://blog.cloudflare.com/serverless-performance-with-cpu-bound-tasks/",
+    "try Workers": "https://developers.cloudflare.com/workers/about/?cf_page=cloud-computing-without-containers%2F",
+    "workers.dev": "https://workers.dev/",
+    "here": "https://dash.cloudflare.com/workers?cf_page=cloud-computing-without-containers%2F"
+  }
+}

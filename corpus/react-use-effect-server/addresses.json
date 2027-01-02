@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "synchronize a component with an external system.": "https://react.dev/learn/synchronizing-with-effects",
+    "See common solutions.": "https://react.dev/learn/synchronizing-with-effects#how-to-handle-the-effect-firing-twice-in-development",
+    "Learn more about wrapping Effects in custom Hooks.": "https://react.dev/learn/reusing-logic-with-custom-hooks",
+    "your linter is correctly configured for React,": "https://react.dev/learn/editor-setup#linting",
+    "useEffectEvent": "https://react.dev/reference/react/useEffectEvent"
+  }
+}

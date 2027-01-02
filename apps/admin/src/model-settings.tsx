@@ -1,17 +1,20 @@
 /** Models: the model behind each workload, and the forms that change it (`models.ts` reads them). */
-import type {
-  AiCatalogueModel,
-  AiSetting,
-  AiSettings,
-  AiWorkloadState,
-  Failed,
-  WebSearchTrial,
+import {
+  AI_EFFORTS,
+  type AiCatalogueModel,
+  type AiSetting,
+  type AiSettings,
+  type AiWorkloadState,
+  type Failed,
+  type WebSearchTrial,
 } from "@library/schema";
 import type { FC } from "hono/jsx";
+import { Fresh } from "./fresh";
 import { When } from "./layout";
 import { modelOption, PRICE_UNIT, rankedModels } from "./models";
 import type { Typed } from "./route";
-import { FEATURES } from "./words";
+import { Sure } from "./sure";
+import { EFFORT_WORDS, FEATURES } from "./words";
 
 const labelOf = (catalogue: AiCatalogueModel[], model: string) =>
   catalogue.find((m) => m.model === model)?.label ?? model;
@@ -104,6 +107,95 @@ const OtherFields: FC<{ current: AiSetting; typed: Typed }> = ({ current, typed 
   }
 };
 
+/** How hard the model thinks: sent to a model that takes a level, and kept from any other. */
+const EffortFields: FC<{ current: AiSetting; workload: string }> = ({ current, workload }) => {
+  if (current.kind !== "chat") return null;
+  const Field: FC<{ name: string; label: string; none: string; value?: string | undefined }> = (
+    field,
+  ) => (
+    <label>
+      {field.label}
+      <select name={field.name}>
+        <option value="" selected={!field.value}>
+          {field.none}
+        </option>
+        {AI_EFFORTS.map((effort) => (
+          <option value={effort} selected={effort === field.value}>
+            {EFFORT_WORDS[effort]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <>
+      <Field
+        name="effort"
+        label="How hard it thinks (Anthropic's models)"
+        none="As set by default, else as the model does by itself"
+        value={current.effort}
+      />
+      {workload === "agent" ? (
+        <Field
+          name="chatEffort"
+          label="And for a Chat answer"
+          none="The same"
+          value={current.chatEffort}
+        />
+      ) : null}
+    </>
+  );
+};
+
+/** "thinks hard", for the line that says what is in use. */
+const thinks = (current: AiSetting) =>
+  current.kind === "chat" && current.effort
+    ? `, thinking: ${EFFORT_WORDS[current.effort].toLowerCase()}${
+        current.chatEffort ? ` (in Chat: ${EFFORT_WORDS[current.chatEffort].toLowerCase()})` : ""
+      }`
+    : "";
+
+/** How far the embedding of every library is, or how the last one ended. */
+const Reembedding: FC<{ settings: AiSettings }> = ({ settings }) => {
+  const { reembed, catalogue } = settings;
+  if (!reembed) return <p role="status">No library is being re-embedded.</p>;
+  return (
+    <p role="status">
+      {reembed.running ? (
+        <>
+          Re-embedding every library with {labelOf(catalogue, reembed.model)}: {reembed.done} of{" "}
+          {reembed.total} done.
+        </>
+      ) : (
+        <>
+          Every library was re-embedded with {labelOf(catalogue, reembed.model)},{" "}
+          <When at={reembed.finishedAt} />.
+        </>
+      )}
+    </p>
+  );
+};
+
+/** The one part of Models that changes by itself, as a page of its own: Models has fields (#763). */
+export const ReembedPage: FC<{ settings: AiSettings; live: boolean }> = ({ settings, live }) => (
+  <>
+    <header class="head">
+      <div>
+        <p class="muted">
+          <a class="alone" href="/models#embed">
+            Models
+          </a>
+        </p>
+        <h1>Re-embedding</h1>
+        <Fresh path="/models/progress" live={live} busy={settings.reembed?.running === true} />
+      </div>
+    </header>
+    <Reembedding settings={settings} />
+  </>
+);
+
+const AGAIN = "Embed every library again, which takes hours and is paid for";
+
 const Workload: FC<{
   state: AiWorkloadState;
   settings: AiSettings;
@@ -132,6 +224,7 @@ const Workload: FC<{
       </div>
       <p class="now">
         Now: {labelOf(settings.catalogue, current.model)}
+        {thinks(current)}
         {fallback ? `, falling back to ${labelOf(settings.catalogue, fallback)}` : ""}
         {state.changed ? (
           <>
@@ -178,12 +271,15 @@ const Workload: FC<{
             </select>
           </label>
         ) : null}
+        <EffortFields current={current} workload={workload} />
+        {workload === "embed" ? <Sure>{AGAIN}</Sure> : null}
         <button class="primary" type="submit">
           Use this model
         </button>
       </form>
       {state.changed ? (
         <form method="post" action={`${action}/reset`}>
+          {workload === "embed" ? <Sure>{AGAIN}</Sure> : null}
           <button type="submit">
             Reset to the default ({labelOf(settings.catalogue, state.default.model)})
           </button>
@@ -237,6 +333,8 @@ const Workload: FC<{
               />
             </label>
           ) : null}
+          <EffortFields current={current} workload={workload} />
+          {workload === "embed" ? <Sure>{AGAIN}</Sure> : null}
           <button type="submit">Use this model</button>
         </form>
       </details>
@@ -246,19 +344,12 @@ const Workload: FC<{
             Changing this model re-embeds every library, which takes a while and is paid for in
             embedding calls. The model must write vectors of {settings.embedDimensions} dimensions.
           </p>
-          {reembed ? (
-            <p role="status">
-              {reembed.running ? (
-                <>
-                  Re-embedding every library with {labelOf(settings.catalogue, reembed.model)}:{" "}
-                  {reembed.done} of {reembed.total} done.
-                </>
-              ) : (
-                <>
-                  Every library was re-embedded with {labelOf(settings.catalogue, reembed.model)},{" "}
-                  <When at={reembed.finishedAt} />.
-                </>
-              )}
+          {reembed ? <Reembedding settings={settings} /> : null}
+          {reembed?.running ? (
+            <p>
+              <a class="alone" href="/models/progress">
+                Watch how far it is
+              </a>
             </p>
           ) : null}
           {reembed?.running ? (

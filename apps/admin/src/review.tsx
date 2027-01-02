@@ -4,6 +4,7 @@
  */
 import type { PortalReview, ReviewOpened } from "@library/schema";
 import type { FC } from "hono/jsx";
+import { Sure } from "./sure";
 
 const DAY = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
 
@@ -54,12 +55,16 @@ export const AppReviewPage: FC<{
           </p>
           <form method="post" action="/app-review">
             <input type="hidden" name="what" value="open" />
+            <Sure>End the password Apple was given</Sure>
             <button type="submit">Make a new password</button>
           </form>
           <p>A new password ends the old one and signs the demo account out everywhere.</p>
           <form method="post" action="/app-review">
             <input type="hidden" name="what" value="close" />
-            <button type="submit">Close it and remove the demo account</button>
+            <Sure>Delete the demo account with all that is in it, and end its password</Sure>
+            <button type="submit" class="danger">
+              Close it and remove the demo account
+            </button>
           </form>
         </>
       ) : (

@@ -52,6 +52,8 @@ export interface WayCheck {
    * was made with a link asked for by e-mail (decision 1084); null when it is not held.
    */
   heldUntil: number | null;
+  /** The passkey this session began with; null for one that began with Google. */
+  passkey: string | null;
 }
 
 /**
@@ -71,7 +73,7 @@ export async function wayCheck(
       `SELECT (SELECT COUNT(*) FROM credentials
                WHERE user_id = ?1 AND (held_until IS NULL OR held_until <= ?3)) AS passkeys,
               (SELECT COUNT(*) FROM identities WHERE user_id = ?1) AS google,
-              s.passkey_at, s.google_at,
+              s.passkey_at, s.google_at, s.credential_id,
               (SELECT held_until FROM credentials
                WHERE id = s.credential_id AND user_id = ?1 AND held_until > ?3) AS held_until
        FROM (SELECT 1) one LEFT JOIN sessions s
@@ -83,6 +85,7 @@ export async function wayCheck(
       google: number;
       passkey_at: number | null;
       google_at: number | null;
+      credential_id: string | null;
       held_until: number | null;
     }>();
   const held = (row?.held_until ?? null) !== null;
@@ -91,6 +94,7 @@ export async function wayCheck(
     check,
     at: (check === "passkey" ? row?.passkey_at : row?.google_at) ?? null,
     heldUntil: row?.held_until ?? null,
+    passkey: row?.credential_id ?? null,
   };
 }
 
@@ -126,11 +130,14 @@ type Row = {
 };
 type GoogleRow = { label: string | null; created_at: number; last_used_at: number | null };
 
-/** `asking` is the check of the session that asks: which one it is told depends on how it began. */
+/**
+ * `asking` is the check of the session that asks: which one it is told, and which passkey is
+ * marked as the one in use, depends on how it began.
+ */
 export async function signInWays(
   env: Env,
   userId: string,
-  asking: Pick<WayCheck, "heldUntil">,
+  asking: Pick<WayCheck, "heldUntil" | "passkey">,
 ): Promise<SignInWays> {
   const at = now();
   const [passkeys, google, account] = await env.DB.batch<Row | GoogleRow | { admin: number }>([
@@ -154,6 +161,7 @@ export async function signInWays(
         createdAt: row.created_at,
         lastUsedAt: row.last_used_at,
         synced: row.backed_up === 1,
+        current: row.id === asking.passkey,
       }),
     ),
     google: identity && {

@@ -40,7 +40,7 @@ A run of the keeper may take 25,000 steps, and a store takes two or more of them
 ### What is not in it
 
 - **Sign-ins.** Sessions, and what is kept for minutes while somebody signs in. After a restore of everything people sign in again. Passkeys are in it.
-- **Copies of X posts** that are kept for every member. X wants a post gone soon after it was deleted there, which a copy in a backup could not follow. An item keeps the text it was saved with.
+- **Copies of X posts** that are kept for every member. X wants a post gone soon after it was deleted there, which a copy in a backup could not follow. An item keeps the text it was saved with. The next check with X after a restore takes the posts to ask about from the items themselves, so one that was removed on X since the backup goes again (decision 1909).
 - **Vectors** (search by meaning). They are made again from the text. Until then search works by words.
 - **The Librarian's own memory** of its conversations (its Durable Object). Everything it wrote is in the database: pages, cards, Chat, what it remembers about its member.
 - **The assistants' grants** (Workers KV). An assistant is connected again.
@@ -48,7 +48,7 @@ A run of the keeper may take 25,000 steps, and a store takes two or more of them
 - **Shared work** (the database and bucket of the Worker `apps/shared`). What it keeps can be done again, and a library has its own copy of what it used. What cannot be made again is its list of the addresses an admin removed, which was promised to somebody. So after that database was lost or made anew (a new `database_name` makes an empty one), press **Repeat the removals** on the portal's Shared work page: it tells the Worker every removal again from the audit log, which is in the backup (decision 1512). Until then a removed page can be kept and given again.
 - **Secrets.** They are in GitHub, or made again by the deploy. A new `VAPID_KEY` ends every device's notifications, which each member then turns on again.
 
-The list of tables left out is `LEFT_OUT` in `apps/keeper/src/schema.ts`. A new table is in the next backup by itself.
+The list of tables left out is `LEFT_OUT` in `apps/keeper/src/schema.ts`. A new table is in the next backup by itself. `search_entries`, where each entry of the search index is, is left out too: a restore writes it again from the index (decision 1518).
 
 ## Which way back
 

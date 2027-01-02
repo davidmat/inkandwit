@@ -20,13 +20,8 @@ import type { Item } from "@library/schema";
 import { integrationOn } from "./integrations/gateway";
 import { Library } from "./library";
 import { accountOpenIn } from "./members";
-import {
-  fetchPage,
-  incomingKey,
-  MIN_FETCHED_TEXT,
-  type PipelineMessage,
-  visibleTextLength,
-} from "./pipeline";
+import { type Page, saysEnough } from "./page-fetch";
+import { fetchPage, incomingKey, type PipelineMessage } from "./pipeline";
 import { now } from "./util";
 
 /** Most failed items sent through the pipeline again in one run. */
@@ -64,14 +59,14 @@ async function marked(
  * Starts the item's capture again, with the page if it was read already. False when the item was
  * no longer finished, or could not be queued: it then keeps what it had.
  */
-async function captureAgain(env: Needs, item: Marked, html?: string): Promise<boolean> {
+async function captureAgain(env: Needs, item: Marked, page?: Page): Promise<boolean> {
   const library = new Library(env.DB, item.user_id);
   if (!(await library.restartCapture(item.id))) return false;
   try {
-    if (html !== undefined)
-      await env.SNAPSHOTS.put(incomingKey(item.user_id, item.id), html, {
+    if (page)
+      await env.SNAPSHOTS.put(incomingKey(item.user_id, item.id), page.html, {
         httpMetadata: { contentType: "text/html; charset=utf-8" },
-        customMetadata: { captureMethod: "server" },
+        customMetadata: { captureMethod: "server", address: page.address },
       });
     await env.INGEST.send({
       stage: "snapshot",
@@ -103,12 +98,12 @@ export async function retryUnrendered(
     const library = new Library(env.DB, item.user_id);
     if (!(await library.takeUnrendered(item.id, item.unrendered_at))) continue;
     try {
-      const html = await fetchPage(env, item.url, fetchImpl, async (why) => {
+      const page = await fetchPage(env, item.url, fetchImpl, async (why) => {
         if (why === "off") await library.markUnrendered(item.id, now());
       });
       // A page that is short in a browser too: the item has what there is.
-      if (visibleTextLength(html) < MIN_FETCHED_TEXT) continue;
-      if (await captureAgain(env, item, html)) reread++;
+      if (!saysEnough(page.html)) continue;
+      if (await captureAgain(env, item, page)) reread++;
       // Not queued: it is tried on the next run.
       else await library.markUnrendered(item.id, item.unrendered_at);
     } catch (error) {

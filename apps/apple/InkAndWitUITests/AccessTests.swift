@@ -28,6 +28,7 @@ final class AccessTests: XCTestCase {
 
     private func open(_ arguments: [String], waitingFor words: String?) -> XCUIApplication {
         let app = XCUIApplication()
+        app.wakesInTheMorning()
         app.launchArguments = ["-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
         app.launch()
         // In large text the words may be further down than a list has drawn, so it is only given time.
@@ -68,11 +69,14 @@ final class AccessTests: XCTestCase {
 
     /// What the audit says of things this app does not draw, or cannot know of them (decision 1133).
     private static func isTheSystems(
-        _ issue: XCUIAccessibilityAuditIssue, _ between: ClosedRange<CGFloat>, card: CGRect?
+        _ issue: XCUIAccessibilityAuditIssue, _ between: ClosedRange<CGFloat>, card: CGRect?,
+        isPad: Bool
     ) -> Bool {
         // It names no element where it only saw a spot on the screen: glass, or the membership card.
+        // On an iPad it also takes the text that shows beside a sheet for text nobody can reach.
         guard let element = issue.element else {
             return issue.auditType == .contrast || issue.auditType == .dynamicType
+                || (isPad && issue.auditType == .elementDetection)
         }
         // It calls every small system style "partially unsupported", because those stop shrinking
         // below the usual size. Text that does not grow at all has other words, and is a fault.
@@ -92,6 +96,8 @@ final class AccessTests: XCTestCase {
         }
         // The button in the system's search field.
         if element.label == "Clear text" { return true }
+        // A line of code in an answer is read as it is written.
+        if issue.auditType == .sufficientElementDescription, element.label == "undo(change.before)" { return true }
         // A title in the demo library ends in the word "button".
         return issue.auditType == .trait && element.label.contains("undo button")
     }
@@ -129,10 +135,16 @@ final class AccessTests: XCTestCase {
             ).firstMatch
             // Turned a little, its words can reach a point past its frame.
             let card = printed.exists ? printed.frame.insetBy(dx: -8, dy: -8) : nil
+            let isPad = UIDevice.current.userInterfaceIdiom == .pad
+            // On an iPad it never ends looking at text that grows, and it measures contrast against what
+            // stands beside a column or behind a sheet. The same screens in the same inks are judged for
+            // both on an iPhone (decision 1575).
+            let kinds: XCUIAccessibilityAuditType =
+                isPad ? .all.subtracting([.textClipped, .dynamicType, .contrast]) : .all.subtracting(.textClipped)
             // Not for cut-off text: it makes the text larger and calls what then leaves the screen cut
             // off, in a page that scrolls. The pictures in large text are for that.
-            try app.performAccessibilityAudit(for: .all.subtracting(.textClipped)) { issue in
-                if Self.isTheSystems(issue, between, card: card) { return true }
+            try app.performAccessibilityAudit(for: kinds) { issue in
+                if Self.isTheSystems(issue, between, card: card, isPad: isPad) { return true }
                 let element = issue.element.map { "\($0.elementType.rawValue) “\($0.label.prefix(60))”" }
                 found.append("\(screen.name): \(issue.compactDescription) \(element ?? "")")
                 return true

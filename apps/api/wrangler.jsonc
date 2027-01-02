@@ -5,6 +5,20 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "library-api",
   "main": "src/index.ts",
+  // Large packages that only some requests need are modules of their own, read when they are first
+  // used, or Cloudflare can refuse a deploy because the Worker starts too slowly (error 10021,
+  // decision 1603). `build` makes them, `alias` puts a stand-in for each in the main file.
+  "build": { "command": "node scripts/apart.ts", "watch_dir": "scripts" },
+  "base_dir": "dist/apart",
+  "find_additional_modules": true,
+  "rules": [{ "type": "ESModule", "globs": ["*.mjs"] }],
+  "alias": {
+    "unpdf": "./src/apart/unpdf.ts",
+    "@simplewebauthn/server": "./src/apart/webauthn.ts",
+    "openai": "./src/apart/openai.js",
+    "@anthropic-ai/sdk": "./src/apart/anthropic.js",
+    "@google/genai": "./src/apart/google.js"
+  },
   "compatibility_date": "2026-12-01",
   // global_fetch_strictly_public: fetches always leave through the public internet, so fetching a
   // saved page cannot reach Cloudflare-internal addresses.
@@ -18,6 +32,10 @@
     "redact_query_string": true,
     "issues": { "enabled": true }
   },
+  // CPU for one request, one run of the schedule or one batch of the queue. The default is half a
+  // minute; a long PDF with fonts of its own takes longer, and a batch can hold several (decision
+  // 1883). The environments below inherit it.
+  "limits": { "cpu_ms": 120000 },
   // Feeds: queues due source checks and expires entries (decision 150).
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
@@ -54,7 +72,10 @@
         "model": "@cf/qwen/qwen3-embedding-0.6b",
         "protocol": "workers-ai",
         "dimensions": 1024,
-        "minSimilarity": 0.49
+        "minSimilarity": 0.49,
+        // A search is embedded apart from what is searched, with a floor of its own (decision 1980).
+        "queryInstruction": "Given a web search query, retrieve relevant passages that answer the query",
+        "queryMinSimilarity": 0.38
       },
       // Video and speech workloads (decision 138): watch takes a YouTube address in Gemini's request
       // shape; transcribe is speech to text, priced per million seconds of audio.
@@ -66,25 +87,30 @@
       // priced per million searches.
       "websearch": { "model": "ceramic", "limit": 8 },
       // Chat workloads, called by model name through the gateway (decision 179).
+      // Models and levels as measured on 02/01/2027 (decisions 1981 and 1982).
       "repair": {
         "model": "anthropic/claude-haiku-5.5",
+        "effort": "low",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
       "summarise": {
-        "model": "anthropic/claude-sonnet-5.5",
+        "model": "anthropic/claude-sonnet-5.6",
+        "effort": "low",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
       "relate": {
-        "model": "anthropic/claude-sonnet-5.5",
+        "model": "anthropic/claude-haiku-5.5",
+        "effort": "medium",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
-      "agent": { "model": "anthropic/claude-sonnet-5.5" },
+      "agent": { "model": "anthropic/claude-sonnet-5.5", "effort": "high", "chatEffort": "medium" },
       // Describes captured images, PDF regions and video frames (decision 280), and figures in a
       // body (decision 1064): reads images.
-      "describe": { "model": "anthropic/claude-haiku-5.5" },
+      "describe": { "model": "anthropic/claude-haiku-5.5", "effort": "low" },
       // Writes the recipe of a feed made from a page that has none (decision 1013).
       "recipe": {
         "model": "anthropic/claude-haiku-5.5",
+        "effort": "low",
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
       "prices": {
@@ -104,7 +130,19 @@
           }
         },
         "summarise": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
-        "relate": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
+        "relate": {
+          "input": 0.1,
+          "output": 0.5,
+          "cacheRead": 0.01,
+          "cacheWrite": 0.125,
+          "above": {
+            "tokens": 100000,
+            "input": 0.5,
+            "output": 2.5,
+            "cacheRead": 0.05,
+            "cacheWrite": 0.625
+          }
+        },
         "watch": { "input": 0.75, "output": 3.75 },
         "transcribe": { "input": 8.33, "output": 0 },
         "websearch": { "input": 250, "output": 0 },
@@ -233,7 +271,10 @@
             "model": "@cf/qwen/qwen3-embedding-0.6b",
             "protocol": "workers-ai",
             "dimensions": 1024,
-            "minSimilarity": 0.49
+            "minSimilarity": 0.49,
+            // A search is embedded apart from what is searched, with a floor of its own (decision 1980).
+            "queryInstruction": "Given a web search query, retrieve relevant passages that answer the query",
+            "queryMinSimilarity": 0.38
           },
           // Video and speech workloads (decision 138): watch takes a YouTube address in Gemini's request
           // shape; transcribe is speech to text, priced per million seconds of audio.
@@ -245,25 +286,34 @@
           // priced per million searches.
           "websearch": { "model": "ceramic", "limit": 8 },
           // Chat workloads, called by model name through the gateway (decision 179).
+          // Models and levels as measured on 02/01/2027 (decisions 1981 and 1982).
           "repair": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "low",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "summarise": {
-            "model": "anthropic/claude-sonnet-5.5",
+            "model": "anthropic/claude-sonnet-5.6",
+            "effort": "low",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "relate": {
-            "model": "anthropic/claude-sonnet-5.5",
+            "model": "anthropic/claude-haiku-5.5",
+            "effort": "medium",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
-          "agent": { "model": "anthropic/claude-sonnet-5.5" },
+          "agent": {
+            "model": "anthropic/claude-sonnet-5.5",
+            "effort": "high",
+            "chatEffort": "medium"
+          },
           // Describes captured images, PDF regions and video frames (decision 280), and figures in a
           // body (decision 1064): reads images.
-          "describe": { "model": "anthropic/claude-haiku-5.5" },
+          "describe": { "model": "anthropic/claude-haiku-5.5", "effort": "low" },
           // Writes the recipe of a feed made from a page that has none (decision 1013).
           "recipe": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "low",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "prices": {
@@ -283,7 +333,19 @@
               }
             },
             "summarise": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
-            "relate": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
+            "relate": {
+              "input": 0.1,
+              "output": 0.5,
+              "cacheRead": 0.01,
+              "cacheWrite": 0.125,
+              "above": {
+                "tokens": 100000,
+                "input": 0.5,
+                "output": 2.5,
+                "cacheRead": 0.05,
+                "cacheWrite": 0.625
+              }
+            },
             "watch": { "input": 0.75, "output": 3.75 },
             "transcribe": { "input": 8.33, "output": 0 },
             "websearch": { "input": 250, "output": 0 },
@@ -419,7 +481,10 @@
             "model": "@cf/qwen/qwen3-embedding-0.6b",
             "protocol": "workers-ai",
             "dimensions": 1024,
-            "minSimilarity": 0.49
+            "minSimilarity": 0.49,
+            // A search is embedded apart from what is searched, with a floor of its own (decision 1980).
+            "queryInstruction": "Given a web search query, retrieve relevant passages that answer the query",
+            "queryMinSimilarity": 0.38
           },
           // Video and speech workloads (decision 138): watch takes a YouTube address in Gemini's request
           // shape; transcribe is speech to text, priced per million seconds of audio.
@@ -431,25 +496,34 @@
           // priced per million searches.
           "websearch": { "model": "ceramic", "limit": 8 },
           // Chat workloads, called by model name through the gateway (decision 179).
+          // Models and levels as measured on 02/01/2027 (decisions 1981 and 1982).
           "repair": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "low",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "summarise": {
-            "model": "anthropic/claude-sonnet-5.5",
+            "model": "anthropic/claude-sonnet-5.6",
+            "effort": "low",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "relate": {
-            "model": "anthropic/claude-sonnet-5.5",
+            "model": "anthropic/claude-haiku-5.5",
+            "effort": "medium",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
-          "agent": { "model": "anthropic/claude-sonnet-5.5" },
+          "agent": {
+            "model": "anthropic/claude-sonnet-5.5",
+            "effort": "high",
+            "chatEffort": "medium"
+          },
           // Describes captured images, PDF regions and video frames (decision 280), and figures in a
           // body (decision 1064): reads images.
-          "describe": { "model": "anthropic/claude-haiku-5.5" },
+          "describe": { "model": "anthropic/claude-haiku-5.5", "effort": "low" },
           // Writes the recipe of a feed made from a page that has none (decision 1013).
           "recipe": {
             "model": "anthropic/claude-haiku-5.5",
+            "effort": "low",
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "prices": {
@@ -469,7 +543,19 @@
               }
             },
             "summarise": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
-            "relate": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
+            "relate": {
+              "input": 0.1,
+              "output": 0.5,
+              "cacheRead": 0.01,
+              "cacheWrite": 0.125,
+              "above": {
+                "tokens": 100000,
+                "input": 0.5,
+                "output": 2.5,
+                "cacheRead": 0.05,
+                "cacheWrite": 0.625
+              }
+            },
             "watch": { "input": 0.75, "output": 3.75 },
             "transcribe": { "input": 8.33, "output": 0 },
             "websearch": { "input": 250, "output": 0 },

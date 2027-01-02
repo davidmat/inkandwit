@@ -61,6 +61,29 @@ describe("a diagram's source", () => {
     expect(pre.hidden).toBe(true);
   });
 
+  it("is drawn in the page's colours, and again when the theme changes (#901)", async () => {
+    const real = window.getComputedStyle.bind(window);
+    const colour = vi.spyOn(window, "getComputedStyle");
+    let fill = "rgb(250, 250, 250)";
+    colour.mockImplementation(((element: HTMLElement, pseudo?: string) => {
+      if (element.style?.color?.includes("--reader-code-bg")) return { color: fill };
+      if (element.style?.color?.startsWith("var(--reader-")) return { color: "rgb(1, 2, 3)" };
+      return real(element, pseudo);
+    }) as typeof getComputedStyle);
+    const view = mount([diagram()]);
+    await drawn(view.root);
+    const { picture } = parts(view.root);
+    expect(decodeURIComponent(picture?.src ?? "")).toContain("rgb(250, 250, 250)");
+    fill = "rgb(18, 18, 18)";
+    document.documentElement.dataset.theme = "dark";
+    await vi.waitFor(() =>
+      expect(decodeURIComponent(picture?.src ?? "")).toContain("rgb(18, 18, 18)"),
+    );
+    expect(view.root.querySelectorAll(".reader-diagram").length).toBe(1);
+    delete document.documentElement.dataset.theme;
+    colour.mockRestore();
+  });
+
   it("takes the name its source gives the diagram", async () => {
     const view = mount([diagram("flowchart LR\n  accTitle: How a page is printed\n  A --> B")]);
     await drawn(view.root);

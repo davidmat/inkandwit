@@ -116,7 +116,7 @@ const Waiting: FC<{
     >
       <h2 id={`asks-${request.id}`}>{ASKS[request.kind].name}</h2>
       <p class="muted">
-        <MemberLink {...request.member} />, on <When at={request.createdAt} />. Answer by{" "}
+        <MemberLink {...request.member} />, <When at={request.createdAt} />. Answer by{" "}
         <Day at={request.dueAt} />. <Left dueAt={request.dueAt} at={at} />
       </p>
       {request.words ? (

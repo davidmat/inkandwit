@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://wizardzines.com/comics/life-of-a-dns-query/life-of-a-dns-query.png"
+  ],
+  "links": {
+    "https://github.com/jvns/tiny-resolver/blob/main/resolve.go": "https://github.com/jvns/tiny-resolver/blob/main/resolve.go",
+    "https://github.com/miekg/dns": "https://github.com/miekg/dns",
+    "this short “run a container” script": "https://gist.github.com/jvns/ea2e4d572b4e2285148b8e87f70eed73",
+    "https://github.com/jvns/tiny-resolver/blob/main/resolver.sh": "https://github.com/jvns/tiny-resolver/blob/main/resolver.sh",
+    "another 12 lines of code": "https://github.com/jvns/tiny-resolver/commit/8a2dada63ec214ecf01046e3f57eb5406706b302"
+  }
+}

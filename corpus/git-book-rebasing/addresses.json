@@ -1,0 +1,25 @@
+{
+  "pictures": [
+    "https://git-scm.com/book/en/v2/images/basic-rebase-1.png",
+    "https://git-scm.com/book/en/v2/images/basic-rebase-2.png",
+    "https://git-scm.com/book/en/v2/images/basic-rebase-3.png",
+    "https://git-scm.com/book/en/v2/images/basic-rebase-4.png",
+    "https://git-scm.com/book/en/v2/images/interesting-rebase-1.png",
+    "https://git-scm.com/book/en/v2/images/interesting-rebase-2.png",
+    "https://git-scm.com/book/en/v2/images/interesting-rebase-3.png",
+    "https://git-scm.com/book/en/v2/images/interesting-rebase-4.png",
+    "https://git-scm.com/book/en/v2/images/interesting-rebase-5.png",
+    "https://git-scm.com/book/en/v2/images/perils-of-rebasing-1.png",
+    "https://git-scm.com/book/en/v2/images/perils-of-rebasing-2.png",
+    "https://git-scm.com/book/en/v2/images/perils-of-rebasing-3.png",
+    "https://git-scm.com/book/en/v2/images/perils-of-rebasing-4.png",
+    "https://git-scm.com/book/en/v2/images/perils-of-rebasing-5.png"
+  ],
+  "links": {
+    "Basic Merging": "https://git-scm.com/book/en/v2/ch00/_basic_merging",
+    "the merge example": "https://git-scm.com/book/en/v2/ch00/rebasing-merging-example",
+    "Fast-forwarding your master branch to include the client branch changes": "https://git-scm.com/book/en/v2/ch00/rbdiag_g",
+    "Final commit history": "https://git-scm.com/book/en/v2/ch00/rbdiag_i",
+    "You merge in the same work again into a new merge commit": "https://git-scm.com/book/en/v2/ch00/_merge_rebase_work"
+  }
+}

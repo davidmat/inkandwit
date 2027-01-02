@@ -96,6 +96,9 @@ The expected values were not made with this project's parser. For the XML feeds 
 - `enclosures`: the number of files, each address once, from RSS `enclosure`, Atom `link rel="enclosure"`, Media RSS `media:content` (also inside `media:group`) and JSON Feed `attachments`.
 - The `content` label against the full, excerpt or none rule ([specification](periodicals-reader.md)): at least 90% of the labelled entries must be classed like their label. The rule is in `packages/sources/src/feed/kind.ts`.
 
+- The size and the number of entries its site sent (`meta.json`) against what a check reads: a feed that is over either is on a list in the test with the reason, since the saved copy is cut and cannot show it.
+- An entry without an address: it must still have a key and a place to open.
+
 - A feed in `baseline.json` must pass. A change that breaks one fails CI.
 - A feed in `pending.json` is one the parser does not read correctly yet, with what is wrong. CI fails when a listed feed passes, so the list only shrinks.
 - `FEED_CORPUS=report pnpm --filter @library/sources test feed-corpus --silent=false` prints every mismatch and every entry the rule classes unlike its label; `FEED_CORPUS=write` rewrites both lists (write the reasons in `pending.json` by hand afterwards).

@@ -23,6 +23,7 @@ import {
   publicFetch,
   readCapped,
 } from "@library/schema/fetch";
+import { USER_AGENT } from "@library/schema/robot";
 import { capBlocks, textBlocks } from "./periodicals";
 import { isClosed } from "./store/moving";
 import { now } from "./util";
@@ -32,7 +33,6 @@ export const PAGE_RETRY_MS = 3600_000;
 const PAGE_TIMEOUT_MS = 15_000;
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
 /** The feed connector's user agent: entry pages are read as the feed is. */
-const USER_AGENT = "Mozilla/5.0 (compatible; LibraryBot/1.0; feed reader)";
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -279,4 +279,5 @@ const PAGE_FAILURES: Record<FetchFailure, string> = {
   timeout: "The page took too long to answer",
   unreachable: "The page could not be reached",
   size: "The page is too large",
+  slow: "The page took too long to answer",
 };

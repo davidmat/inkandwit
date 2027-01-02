@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-08T00:49:44Z",
   "captureMethod": "client",
   "category": "engineering-blog",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Large Language Models can run tools in your terminal with LLM 0.26",
+    "author": "Simon Willison",
+    "published": "2025-05-27",
+    "language": "en-gb"
+  }
 }

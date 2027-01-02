@@ -46,6 +46,8 @@ const BOOK: Block[] = [
       {
         text: "Each pattern describes a problem that comes back again and again, and then the heart of its solution, so that you can use it a million times without doing it the same way twice.",
       },
+      { text: " " },
+      { text: "Read the last words first.", to: "last" },
     ],
   },
   {
@@ -55,6 +57,10 @@ const BOOK: Block[] = [
     caption: [{ text: "Paths and goals: people walk to what they can see." }],
   },
   ...F.ARTICLE.slice(0, 2),
+  {
+    type: "paragraph",
+    content: [{ text: "A pattern is finished when nobody asks what it is for.", id: "last" }],
+  },
 ];
 
 /** A plate in three flat colours, as a PNG: lines and a round square. */
@@ -243,10 +249,12 @@ const pages = Object.fromEntries(
   }),
 );
 
+/** What is in each Collection: from its own place in the list on, so that no item is in all of them. */
+const inCollection = F.COLLECTIONS.map(({ itemCount }, n) => ITEMS.slice(n, n + itemCount));
 const collections = Object.fromEntries(
-  F.COLLECTIONS.map(({ itemCount, ...collection }) => [
+  F.COLLECTIONS.map(({ itemCount: _count, ...collection }, n) => [
     `/collections/${collection.id}`,
-    { collection, items: ITEMS.slice(0, itemCount) } satisfies CollectionDetail,
+    { collection, items: inCollection[n] ?? [] } satisfies CollectionDetail,
   ]),
 );
 
@@ -276,6 +284,16 @@ export const DEMO = {
       texts: ITEMS.map((item) => ({ itemId: item.id, updatedAt: item.updatedAt })),
       highlights: [...highlights, PAPER_HIGHLIGHT],
       notes: F.NOTES,
+      collections: F.COLLECTIONS.map(({ itemCount: _count, ...collection }) => collection),
+      // The order of a Collection's page: what was put in last is first.
+      collectionItems: F.COLLECTIONS.flatMap(({ id, createdAt }, place) =>
+        (inCollection[place] ?? []).map((item, n) => ({
+          id: `${id}-${item.id}`,
+          collectionId: id,
+          itemId: item.id,
+          createdAt: createdAt - n * 1000,
+        })),
+      ),
       sources: F.SOURCES.map(({ unreadCount: _count, ...source }) => source),
       entries: F.ENTRIES,
       gone: [],
@@ -339,7 +357,7 @@ export const DEMO = {
     "/membership": F.MEMBERSHIP,
     "/push/key": { publicKey: null, apps: true } satisfies PushKey,
     "/push/devices": { devices: [] } satisfies PushDeviceList,
-    "/membership/card": F.MEMBERSHIP_CARD,
+    "/membership/card": { ...F.MEMBERSHIP_CARD, name: "Ada" },
     "/memories": { memories: F.OWNER_MEMORIES } satisfies OwnerMemoryList,
   },
 };

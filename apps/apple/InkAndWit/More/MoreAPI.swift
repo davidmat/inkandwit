@@ -13,34 +13,6 @@ extension API {
         try await send("GET", ["collections", id])
     }
 
-    /// Makes one, or answers the one of that name.
-    func makeCollection(_ name: String) async throws -> LibraryCollection {
-        try await send("POST", ["collections"], body: ["name": name])
-    }
-
-    func rename(collection id: String, to name: String) async throws -> LibraryCollection {
-        try await send("PATCH", ["collections", id], body: ["name": name])
-    }
-
-    func keep(collection id: String, fromPublication kept: Bool) async throws -> LibraryCollection {
-        try await send("PATCH", ["collections", id], body: ["notForPublication": kept])
-    }
-
-    func removeCollection(_ id: String) async throws { try await run("DELETE", ["collections", id]) }
-
-    func remove(_ item: String, fromCollection id: String) async throws {
-        try await run("DELETE", ["collections", id, "items", item])
-    }
-
-    func collections(of item: String) async throws -> ItemCollections {
-        try await send("GET", ["items", item, "collections"])
-    }
-
-    func put(_ item: String, in collections: [String]) async throws -> ItemCollections {
-        try await send(
-            "PUT", ["items", item, "collections"], body: ItemCollections(collectionIds: collections))
-    }
-
     // MARK: Deleted
 
     func deleted() async throws -> ItemList {

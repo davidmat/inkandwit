@@ -151,11 +151,13 @@ export const ReportPage: FC<{ report: PortalReportDetail }> = ({ report }) => {
       <header class="head">
         <div>
           <p class="muted">
-            <a href="/reports">Reports</a>
+            <a class="alone" href="/reports">
+              Reports
+            </a>
           </p>
           <h1 class="shared-title">{report.title?.trim() || report.url}</h1>
           <p class="lede">
-            Shared by <MemberLink {...report.member} /> on <When at={report.createdAt} />, until{" "}
+            Shared by <MemberLink {...report.member} />, <When at={report.createdAt} />, until{" "}
             <When at={report.until} />. Opening this page was written to the audit log.
           </p>
         </div>
@@ -330,7 +332,9 @@ export const ReportGonePage: FC<{ message: string; typed?: Typed }> = ({ message
     <p class="notice">{message}</p>
     {hasWritten(typed) ? <Written typed={typed} /> : null}
     <p>
-      <a href="/reports">The pages that are shared now</a>
+      <a class="alone" href="/reports">
+        The pages that are shared now
+      </a>
     </p>
   </>
 );

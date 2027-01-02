@@ -155,7 +155,7 @@ describe("fair use (#753)", () => {
     const html = await page("/fair-use");
     expect(html.indexOf('id="member-m2"')).toBeLessThan(html.indexOf('id="member-owner"'));
     expect(html).toContain("Something waits for 1 account now.");
-    expect(html).toContain('<a href="/fair-use?held=1">');
+    expect(html).toContain('<a class="alone" href="/fair-use?held=1">');
     const held = await page("/fair-use?held=1");
     expect(called("fairUse").at(-1)).toEqual(["fairUse", 0, true]);
     expect(held).not.toContain('id="member-owner"');

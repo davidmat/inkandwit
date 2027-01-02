@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "django.db.models.Model": "https://docs.djangoproject.com/en/5.2/ref/models/instances/#django.db.models.Model",
+    "primary_key": "https://docs.djangoproject.com/en/5.2/ref/models/fields/#django.db.models.Field.primary_key",
+    "ManyToManyField": "https://docs.djangoproject.com/en/5.2/ref/models/fields/#django.db.models.ManyToManyField",
+    "ordering": "https://docs.djangoproject.com/en/5.2/ref/models/options/#django.db.models.Options.ordering",
+    "related_name": "https://docs.djangoproject.com/en/5.2/ref/models/fields/#django.db.models.ForeignKey.related_name"
+  }
+}
