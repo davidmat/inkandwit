@@ -43,7 +43,7 @@ export function layoutKey(userId: string, itemId: string): string {
 /** The item type a stored file's media type means, if it is a file the library reads. */
 export function fileItemType(contentType: string): ItemType | null {
   const type = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (type in UPLOAD_TYPES) return UPLOAD_TYPES[type as keyof typeof UPLOAD_TYPES];
+  if (Object.hasOwn(UPLOAD_TYPES, type)) return UPLOAD_TYPES[type as keyof typeof UPLOAD_TYPES];
   if (type.startsWith("audio/")) return "audio";
   if (type.startsWith("video/")) return "video";
   return null;
@@ -56,13 +56,16 @@ export function fileItemType(contentType: string): ItemType | null {
  */
 export function uploadMediaType(declared: string | undefined, name: string): string | null {
   const type = declared?.split(";")[0]?.trim().toLowerCase();
-  if (type && type in UPLOAD_TYPES) return type;
+  if (type && Object.hasOwn(UPLOAD_TYPES, type)) return type;
   if (/\.pdf$/i.test(name)) return "application/pdf";
   if (/\.epub$/i.test(name)) return "application/epub+zip";
   // Browsers give Markdown no type or several: the name's ending says it. A file with no ending is
   // a text when its sender says so.
   const ending = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase();
-  if (ending) return UPLOAD_TEXT_TYPES[ending as keyof typeof UPLOAD_TEXT_TYPES] ?? null;
+  if (ending)
+    return Object.hasOwn(UPLOAD_TEXT_TYPES, ending)
+      ? UPLOAD_TEXT_TYPES[ending as keyof typeof UPLOAD_TEXT_TYPES]
+      : null;
   return type === "text/plain" || type === "text/markdown" ? type : null;
 }
 

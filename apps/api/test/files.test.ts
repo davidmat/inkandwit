@@ -311,5 +311,7 @@ describe("texts, and a file added twice (#1117)", () => {
     expect(uploadMediaType("text/plain", "server.log")).toBeNull();
     expect(uploadMediaType("text/plain", "settings.conf")).toBeNull();
     expect(uploadMediaType(undefined, "README")).toBeNull();
+    // Names every object of the language has are no endings and no types.
+    expect(uploadMediaType("constructor", "a.constructor")).toBeNull();
   });
 });
