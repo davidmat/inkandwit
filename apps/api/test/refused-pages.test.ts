@@ -1,6 +1,6 @@
 /** Pages a site refuses our server (issue #1270, decisions 1970 to 1972). */
 import { env } from "cloudflare:test";
-import { ItemContent, SyncPage, SaveResponse } from "@library/schema";
+import { ItemContent, SaveResponse, SyncPage } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Refused, SAVE_IT_YOURSELF } from "../src/reasons";
 import { goneMessage, refusedMessage } from "../src/what-came";
