@@ -530,7 +530,7 @@ mark {
 
 .band {
   overflow-x: clip;
-  padding-block: clamp(48px, 5.6vw, 80px);
+  padding-block: clamp(40px, 5.6vw, 80px);
   position: relative;
 }
 
@@ -543,7 +543,7 @@ mark {
   border-top: 2px solid var(--ink-line);
   content: "";
   display: block;
-  margin-bottom: clamp(28px, 3.4vw, 48px);
+  margin-bottom: clamp(24px, 3.4vw, 48px);
 }
 
 .ruled {
@@ -610,12 +610,12 @@ mark {
 
 .steps {
   display: grid;
-  gap: clamp(44px, 5vw, 72px);
+  gap: clamp(36px, 5vw, 72px);
 }
 
 .step {
   display: grid;
-  gap: 24px clamp(32px, 4.5vw, 64px);
+  gap: clamp(20px, 2.8vw, 24px) clamp(32px, 4.5vw, 64px);
 }
 
 .step-words {
@@ -894,7 +894,7 @@ mark {
 .ask-grid {
   align-items: start;
   display: grid;
-  gap: 48px clamp(32px, 5vw, 72px);
+  gap: clamp(40px, 5.6vw, 48px) clamp(32px, 5vw, 72px);
 }
 
 .ask-terms .standfirst {
