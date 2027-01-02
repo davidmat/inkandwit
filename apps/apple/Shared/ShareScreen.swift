@@ -15,6 +15,9 @@ struct ShareScreen: View {
             ContentUnavailableView {
                 Label {
                     Text(words)
+                        #if DEBUG
+                            .accessibilityValue(Text(verbatim: model.handed))
+                        #endif
                 } icon: {
                     sign
                 }

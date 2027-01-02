@@ -99,10 +99,15 @@ jobs:
       (needs.made-of.outputs.own == 'true' && needs.made-of.outputs.passed != 'true')
     runs-on: xcode-27
     timeout-minutes: 50
+    # Tried for the first time: made to count before this is merged.
+    continue-on-error: ${{ matrix.part == 'share from Safari' }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          # A page shared from Safari, through the system's own share sheet (decision 1143).
+          - part: share from Safari
+            only: --short -only-testing:InkAndWitUITests/SafariShareTests
           - &reading
             part: code and reading
             only: >-
@@ -147,7 +152,7 @@ jobs:
             only: >-
               --short -skip-testing:InkAndWitTests -skip-testing:InkAndWitUITests/StoreTests
               -skip-testing:InkAndWitUITests/AccessTests
-              -skip-testing:InkAndWitUITests/PadTests
+              -skip-testing:InkAndWitUITests/PadTests -skip-testing:InkAndWitUITests/SafariShareTests
               -skip-testing:InkAndWitUITests/ScreensTests/testReadIsASwipeWithUndo
               -skip-testing:InkAndWitUITests/ScreensTests/testTheViewsOfReadingAndSelectingSeveral
               -skip-testing:InkAndWitUITests/ScreensTests/testAnEntryIsReadAndSaved

@@ -72,6 +72,9 @@ final class ShareModel {
 
     func save(_ things: [Shared]) async {
         guard api.token != nil else {
+            #if DEBUG
+                handed = things.map(Self.contents).joined(separator: "\n")
+            #endif
             state = .refused(String(localized: "Open Ink & Wit and sign in first, then try again."))
             return
         }
@@ -259,6 +262,15 @@ final class ShareModel {
     }
 
     #if DEBUG
+        /// What came from the other app, for SafariShareTests: a test has no account to save it in.
+        private(set) var handed = ""
+
+        private static func contents(_ shared: Shared) -> String {
+            guard case .page(let url, let html) = shared else { return "\(shared)" }
+            guard let html else { return "\(url), no page" }
+            return "\(url), \(html.count) characters: \(html.prefix(20_000))"
+        }
+
         /// The sheet as the pictures draw it, in the app: `-share saved`, `waiting` or `refused`.
         static let demo: ShareModel? = {
             let state: State
