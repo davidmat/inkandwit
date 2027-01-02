@@ -29,7 +29,7 @@ describe("resourcesFor", () => {
       worker: `library-api-${env}`,
       d1: `library-${env}-weur`,
       r2: [`library-${env}-snapshots`],
-      queues: [`library-${env}-ingest`, `library-${env}-dead`],
+      queues: [`library-${env}-ingest`, `library-${env}-slow`, `library-${env}-dead`],
       vectorize: [`library-${env}-items`],
       kv: [],
     });
@@ -93,7 +93,7 @@ function fakeAccount(existing: {
       return {
         status: 200,
         result: existing.queue
-          ? [{ queue_name: "library-staging-ingest" }, { queue_name: "library-staging-dead" }]
+          ? ["ingest", "slow", "dead"].map((name) => ({ queue_name: `library-staging-${name}` }))
           : [],
       };
     if (path.startsWith("/vectorize/")) return { status: existing.index ? 200 : 404, result: null };
@@ -160,6 +160,7 @@ describe("provision", () => {
       'POST /d1/database {"name":"library-staging-weur","primary_location_hint":"weur"}',
       'POST /r2/buckets {"name":"library-staging-snapshots","locationHint":"weur"}',
       'POST /queues {"queue_name":"library-staging-ingest"}',
+      'POST /queues {"queue_name":"library-staging-slow"}',
       'POST /queues {"queue_name":"library-staging-dead"}',
       'POST /vectorize/v2/indexes {"name":"library-staging-items","config":{"dimensions":1024,"metric":"cosine"}}',
       'POST /storage/kv/namespaces {"title":"library-staging-oauth-kv"}',
