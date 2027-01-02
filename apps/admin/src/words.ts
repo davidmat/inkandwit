@@ -178,12 +178,16 @@ export const JOBS: Record<
   },
   "x-compliance": {
     name: "X compliance",
-    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private, or its account deactivated or suspended, and removes those copies, as X's terms ask. A post X reports as edited is read again, once, and the items made from it are captured again. Off when no X API token is set.",
+    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private, or its account deactivated or suspended, and removes those copies, as X's terms ask. What is left of a thread that lost a post is read again into the same items. A post X reports as edited is read again, once, and the items made from it are captured again. Off when no X API token is set.",
     counts: {
       started: ["check started", "checks started"],
       posts: ["post sent to X", "posts sent to X"],
       captures: ["capture removed", "captures removed"],
       items: ["item emptied", "items emptied"],
+      trimmed: ["item kept without the post", "items kept without the post"],
+      restored: ["item captured from what is left", "items captured from what is left"],
+      covered: ["item's posts put back under the check", "items' posts put back under the check"],
+      emptied: ["restored item emptied again", "restored items emptied again"],
       failed: ["check failed at X", "checks failed at X"],
       edits: ["post reported as edited", "posts reported as edited"],
       edited: ["edited post read again", "edited posts read again"],
@@ -338,6 +342,11 @@ export const INTEGRATION_WORDS: Record<
     name: "Podcast directory",
     does: "Looks up an episode linked from Apple Podcasts in Apple's public directory, which needs no key, to find its audio file, title, show and notes, so the episode is saved as audio with a player and a transcript (decision 852).",
     off: "A link to an episode on Apple Podcasts is read as a web page, which plays nothing: it is saved as a page, without its audio or a transcript. Links from other podcast apps, and episodes from feeds, are not affected.",
+  },
+  posts: {
+    name: "Mastodon and Bluesky",
+    does: "Reads a saved link to a post with the rest of its author's thread: from the Mastodon server the link names, or from Bluesky's public service (decision 1639). Neither needs a key or costs anything. A post that is gone, and one Mastodon server that does not answer, are not counted as failed calls.",
+    off: "A link to a post is read as a web page: it keeps what the page says of itself, which is the post's own words without its pictures or the rest of the thread.",
   },
   transcripts: {
     name: "Transcripts",

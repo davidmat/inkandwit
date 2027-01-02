@@ -1,0 +1,17 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Zettelkasten_%28514941699%29.jpg/500px-Zettelkasten_%28514941699%29.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Zettelkasten_paper_schematic.png/500px-Zettelkasten_paper_schematic.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/Houghton_GC6.P6904.689d_-_Placcius%2C_154.jpg/500px-Houghton_GC6.P6904.689d_-_Placcius%2C_154.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Card_file_examples_from_Principles_of_a_Note-System_for_Historical_Studies_by_Earle_W._Dow_1924.png/500px-Card_file_examples_from_Principles_of_a_Note-System_for_Historical_Studies_by_Earle_W._Dow_1924.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/A_card-file_number_hierarchy_recommended_in_How_to_Locate_Educational_Information_and_Data_by_Carter_Alexander_1935.svg/500px-A_card-file_number_hierarchy_recommended_in_How_to_Locate_Educational_Information_and_Data_by_Carter_Alexander_1935.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Roland_Desnerck_Oostends_Woordenboek.jpg/500px-Roland_Desnerck_Oostends_Woordenboek.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "German": "https://en.wikipedia.org/wiki/German_language",
+    "Gottfried Wilhelm Leibniz": "https://en.wikipedia.org/wiki/Gottfried_Wilhelm_Leibniz",
+    "Henry F. Graff": "https://en.wikipedia.org/wiki/Henry_F._Graff",
+    "A Syntopicon": "https://en.wikipedia.org/wiki/A_Syntopicon",
+    "Bob Hope": "https://en.wikipedia.org/wiki/Bob_Hope"
+  }
+}

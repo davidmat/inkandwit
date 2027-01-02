@@ -82,8 +82,8 @@ const FAILURE_WORDS: [FailureKind, string[]][] = [
   // The words of `NO_ROOM` in `storage.ts`.
   ["room", ["%no room for more files%"]],
   ["blocked", ["%bot check%", "%refused to give%"]],
-  ["address", ["%public host%", "%is not a web address%", "%redirects %"]],
-  ["too-large", ["%is larger than%", "%over the limit%", "%too long to%"]],
+  ["address", ["%public host%", "%is not a web address%", "%redirects %", "%leads to an address%"]],
+  ["too-large", ["%is larger than%", "%over the limit%", "%too long to%", "%too slowly%"]],
   ["file", ["%missing from R2%", "%was not stored%", "%ended before its size%"]],
   [
     "nothing",
@@ -97,7 +97,22 @@ const FAILURE_WORDS: [FailureKind, string[]][] = [
       "%needs a YouTube video%",
     ],
   ],
-  ["fetch", ["could not fetch%", "%the media file returned%", "%fetch failed%", "%timed out%"]],
+  [
+    "fetch",
+    [
+      "%could not be reached%",
+      "%took too long to answer%",
+      "%is having trouble%",
+      "%needs a browser to be read%",
+      "%says there is no %",
+      "%did not give this post%",
+      // As it was said before decision 1872.
+      "could not fetch%",
+      "%the media file returned%",
+      "%fetch failed%",
+      "%timed out%",
+    ],
+  ],
   ["model", ["%model%", "%gateway%", "%waits for now%", "%fair use%"]],
 ];
 const FAILURE_KIND_SQL = `CASE ${FAILURE_WORDS.map(

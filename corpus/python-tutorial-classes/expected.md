@@ -54,7 +54,7 @@ The `global` statement can be used to indicate that particular variables live in
 
 This is an example demonstrating how to reference the different scopes and namespaces, and how `global` and `nonlocal` affect variable binding:
 
-```
+```python3
 def scope_test():
     def do_local():
         spam = "local spam"
@@ -100,7 +100,7 @@ Classes introduce a little bit of new syntax, three new object types, and some n
 
 The simplest form of class definition looks like this:
 
-```
+```python3
 class ClassName:
     <statement-1>
     .
@@ -123,7 +123,7 @@ Class objects support two kinds of operations: attribute references and instanti
 
 *Attribute references* use the standard syntax used for all attribute references in Python: `obj.name`. Valid attribute names are all the names that were in the class’s namespace when the class object was created. So, if the class definition looked like this:
 
-```
+```python3
 class MyClass:
     """A simple example class"""
     i = 12345
@@ -136,7 +136,7 @@ then `MyClass.i` and `MyClass.f` are valid attribute references, returning an in
 
 Class *instantiation* uses function notation. Just pretend that the class object is a parameterless function that returns a new instance of the class. For example (assuming the above class):
 
-```
+```python3
 x = MyClass()
 ```
 
@@ -144,20 +144,20 @@ creates a new *instance* of the class and assigns this object to the local varia
 
 The instantiation operation (“calling” a class object) creates an empty object. Many classes like to create objects with instances customized to a specific initial state. Therefore a class may define a special method named `__init__()`, like this:
 
-```
+```python3
 def __init__(self):
     self.data = []
 ```
 
 When a class defines an `__init__()` method, class instantiation automatically invokes `__init__()` for the newly created class instance. So in this example, a new, initialized instance can be obtained by:
 
-```
+```python3
 x = MyClass()
 ```
 
 Of course, the `__init__()` method may have arguments for greater flexibility. In that case, arguments given to the class instantiation operator are passed on to `__init__()`. For example,
 
-```
+```python3
 >>> class Complex:
 ...     def __init__(self, realpart, imagpart):
 ...         self.r = realpart
@@ -174,7 +174,7 @@ Now what can we do with instance objects? The only operations understood by inst
 
 *Data attributes* correspond to “instance variables” in Smalltalk, and to “data members” in C++. Data attributes need not be declared; like local variables, they spring into existence when they are first assigned to. For example, if `x` is the instance of `MyClass` created above, the following piece of code will print the value `16`, without leaving a trace:
 
-```
+```python3
 x.counter = 1
 while x.counter < 10:
     x.counter = x.counter * 2
@@ -190,13 +190,13 @@ Valid method names of an instance object depend on its class. By definition, all
 
 Usually, a method is called right after it is bound:
 
-```
+```python3
 x.f()
 ```
 
 If `x = MyClass()`, as above, this will return the string `'hello world'`. However, it is not necessary to call a method right away: `x.f` is a method object, and can be stored away and called at a later time. For example:
 
-```
+```python3
 xf = x.f
 while True:
     print(xf())
@@ -214,7 +214,7 @@ In general, methods work as follows. When a non-data attribute of an instance is
 
 Generally speaking, instance variables are for data unique to each instance and class variables are for attributes and methods shared by all instances of the class:
 
-```
+```python3
 class Dog:
 
     kind = 'canine'         # class variable shared by all instances
@@ -236,7 +236,7 @@ class Dog:
 
 As discussed in A Word About Names and Objects, shared data can have possibly surprising effects involving mutable objects such as lists and dictionaries. For example, the *tricks* list in the following code should not be used as a class variable because just a single list would be shared by all *Dog* instances:
 
-```
+```python3
 class Dog:
 
     tricks = []             # mistaken use of a class variable
@@ -257,7 +257,7 @@ class Dog:
 
 Correct design of the class should use an instance variable instead:
 
-```
+```python3
 class Dog:
 
     def __init__(self, name):
@@ -281,7 +281,7 @@ class Dog:
 
 If the same attribute name occurs in both an instance and in a class, then attribute lookup prioritizes the instance:
 
-```
+```python3
 >>> class Warehouse:
 ...    purpose = 'storage'
 ...    region = 'west'
@@ -305,7 +305,7 @@ Often, the first argument of a method is called `self`. This is nothing more tha
 
 Any function object that is a class attribute defines a method for instances of that class. It is not necessary that the function definition is textually enclosed in the class definition: assigning a function object to a local variable in the class is also ok. For example:
 
-```
+```python3
 # Function defined outside the class
 def f1(self, x, y):
     return min(x, x+y)
@@ -323,7 +323,7 @@ Now `f`, `g` and `h` are all attributes of class `C` that refer to function obje
 
 Methods may call other methods by using method attributes of the `self` argument:
 
-```
+```python3
 class Bag:
     def __init__(self):
         self.data = []
@@ -344,7 +344,7 @@ Each value is an object, and therefore has a *class* (also called its *type*). I
 
 Of course, a language feature would not be worthy of the name “class” without supporting inheritance. The syntax for a derived class definition looks like this:
 
-```
+```python3
 class DerivedClassName(BaseClassName):
     <statement-1>
     .
@@ -355,7 +355,7 @@ class DerivedClassName(BaseClassName):
 
 The name `BaseClassName` must be defined in a namespace accessible from the scope containing the derived class definition. In place of a base class name, other arbitrary expressions are also allowed. This can be useful, for example, when the base class is defined in another module:
 
-```
+```python3
 class DerivedClassName(modname.BaseClassName):
 ```
 
@@ -377,7 +377,7 @@ Python has two built-in functions that work with inheritance:
 
 Python supports a form of multiple inheritance as well. A class definition with multiple base classes looks like this:
 
-```
+```python3
 class DerivedClassName(Base1, Base2, Base3):
     <statement-1>
     .
@@ -406,7 +406,7 @@ The private name mangling specifications for details and special cases.
 
 Name mangling is helpful for letting subclasses override methods without breaking intraclass method calls. For example:
 
-```
+```python3
 class Mapping:
     def __init__(self, iterable):
         self.items_list = []
@@ -437,7 +437,7 @@ Notice that code passed to `exec()` or `eval()` does not consider the classname 
 
 Sometimes it is useful to have a data type similar to the Pascal “record” or C “struct”, bundling together a few named data items. The idiomatic approach is to use `dataclasses` for this purpose:
 
-```
+```python3
 from dataclasses import dataclass
 
 @dataclass
@@ -447,7 +447,7 @@ class Employee:
     salary: int
 ```
 
-```
+```python3
 >>> john = Employee('john', 'computer lab', 1000)
 >>> john.dept
 'computer lab'
@@ -463,7 +463,7 @@ Instance method objects have attributes, too: `m.__self__` is the instance objec
 
 By now you have probably noticed that most container objects can be looped over using a `for` statement:
 
-```
+```python3
 for element in [1, 2, 3]:
     print(element)
 for element in (1, 2, 3):
@@ -478,7 +478,7 @@ for line in open("myfile.txt"):
 
 This style of access is clear, concise, and convenient. The use of iterators pervades and unifies Python. Behind the scenes, the `for` statement calls `iter()` on the container object. The function returns an iterator object that defines the method `__next__()` which accesses elements in the container one at a time. When there are no more elements, `__next__()` raises a `StopIteration` exception which tells the `for` loop to terminate. You can call the `__next__()` method using the `next()` built-in function; this example shows how it all works:
 
-```
+```python3
 >>> s = 'abc'
 >>> it = iter(s)
 >>> it
@@ -498,7 +498,7 @@ StopIteration
 
 Having seen the mechanics behind the iterator protocol, it is easy to add iterator behavior to your classes. Define an `__iter__()` method which returns an object with a `__next__()` method. If the class defines `__next__()`, then `__iter__()` can just return `self`:
 
-```
+```python3
 class Reverse:
     """Iterator for looping over a sequence backwards."""
     def __init__(self, data):
@@ -515,7 +515,7 @@ class Reverse:
         return self.data[self.index]
 ```
 
-```
+```python3
 >>> rev = Reverse('spam')
 >>> iter(rev)
 <__main__.Reverse object at 0x00A1DB50>
@@ -532,13 +532,13 @@ s
 
 Generators are a simple and powerful tool for creating iterators. They are written like regular functions but use the `yield` statement whenever they want to return data. Each time `next()` is called on it, the generator resumes where it left off (it remembers all the data values and which statement was last executed). An example shows that generators can be trivially easy to create:
 
-```
+```python3
 def reverse(data):
     for index in range(len(data)-1, -1, -1):
         yield data[index]
 ```
 
-```
+```python3
 >>> for char in reverse('golf'):
 ...     print(char)
 ...
@@ -560,7 +560,7 @@ Some simple generators can be coded succinctly as expressions using a syntax sim
 
 Examples:
 
-```
+```python3
 >>> sum(i*i for i in range(10))                 # sum of squares
 285
 
@@ -585,14 +585,14 @@ Examples:
 
 In most cases, generator expressions must be wrapped in parentheses. As a special case, however, when provided as the sole argument to a function (as in the examples involving `sum`, `set`, `max`, and `list` above), the generator expression does not need to be wrapped in an additional set of parentheses. That is to say, the following two pieces of code are semantically equivalent:
 
-```
+```python3
 >>> f(x for x in y)
 >>> f((x for x in y))
 ```
 
 as are the following:
 
-```
+```python3
 >>> f(*x for x in y)
 >>> f((*x for x in y))
 ```

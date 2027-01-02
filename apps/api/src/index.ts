@@ -58,6 +58,8 @@ import {
   type LinkChecks,
   type LinkList,
   LinkUpdate,
+  MAX_PDF_BYTES,
+  MAX_TEXT_UPLOAD_BYTES,
   MAX_UPLOAD_BYTES,
   type MarkedRead,
   MarkRead,
@@ -103,7 +105,7 @@ import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { accountEmail, askEmailChange } from "./account-email";
 import { acceptAcquisition, saveEntry } from "./acquire";
-import { highlightQuote, startProcessing } from "./actions";
+import { highlightQuote, retryIfFailed, startProcessing } from "./actions";
 import { Activities } from "./activity";
 import { adminSignIn } from "./admin-service";
 import { keepDeadLetters, sendOrKeep } from "./again";
@@ -138,8 +140,11 @@ import { askDataRequest, myDataRequests } from "./data-requests";
 import { Deletion } from "./deletion";
 import {
   fileSnapshotKey,
+  forgetFetchedFile,
+  hashObject,
+  hashStream,
+  layoutKey,
   mapImages,
-  pageLayout,
   titleFromName,
   uploadMediaType,
 } from "./documents";
@@ -165,7 +170,7 @@ import {
 import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
-import { xArticleLacksText } from "./integrations/x-api";
+import { xHasMore } from "./integrations/x-api";
 import { requestInvite } from "./invite-requests";
 import { invites } from "./invites";
 import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
@@ -174,11 +179,12 @@ import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
 import { checkLinks, keptAs } from "./link-check";
 import { makeSource } from "./made-feeds";
-import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
-import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
+import { fileKey, forgetCopy, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
+import { ASSET_PATH, assetKey, CaptureError, createCapture, describeAgain } from "./media-captures";
 import { leave, tellClosed, tellWays } from "./members";
 import { Members } from "./membership";
 import { OwnerMemories } from "./memories";
+import { canBeHeard, pageMedia } from "./page-media";
 import { removePassages } from "./passages";
 import { Periodicals } from "./periodicals";
 import {
@@ -222,7 +228,7 @@ import { door } from "./store/door";
 import { serveLibraryWith } from "./store/member-store";
 import { isClosed, LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
 import { madeAt, syncPage } from "./sync";
-import { now, sha256Hex } from "./util";
+import { newId, now, sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
 
@@ -408,13 +414,13 @@ api.post("/items", async (c) => {
   // tried again, and any other item the owner already keeps is answered as it is.
   const html = body.data.html;
   const known = await library.savedPage(body.data.url, html !== undefined);
-  // A link to an X Article that X gave only the title of is read again when it is saved again,
-  // into the same item (decision 670): X may have the text by now.
+  // A link to an X post that X may have more of than what is kept is read again when it is saved
+  // again, into the same item (decisions 670, 1900 and 1908).
   if (
     known?.action === "same" &&
     html === undefined &&
     known.fetched &&
-    (await xArticleLacksText(c.env.DB, body.data.url))
+    (await xHasMore(c.env.DB, c.var.userId, known.item.id, body.data.url))
   )
     known.action = "recapture";
   if (known?.action === "same")
@@ -431,6 +437,7 @@ api.post("/items", async (c) => {
   const found = known?.action === "recapture" ? known.item : null;
   if (found && (await library.restartCapture(found.id))) {
     try {
+      await forgetFetchedFile(c.env, library.userId, found);
       // Without a page from the browser, the snapshot stage fetches it.
       if (html !== undefined)
         await c.env.SNAPSHOTS.put(incomingKey(library.userId, found.id), html, {
@@ -482,47 +489,87 @@ api.post("/items", async (c) => {
 });
 
 /**
- * Uploads a PDF or EPUB (docs/product-spec.md, "Uploads"). The body is the file itself, with its
+ * Uploads a PDF, an EPUB or a text (docs/product-spec.md, "Uploads"). The body is the file itself, with its
  * media type, and `name` its file name. Like a save, the request only stores the file and queues
- * the pipeline; extraction follows.
+ * the pipeline; extraction follows. A file the library has already is answered with its item
+ * (decision 1885), so it is stored and its hash taken before an item is made.
  */
 api.post("/uploads", async (c) => {
   const name = (c.req.query("name") ?? "").trim().slice(0, 300);
   if (!name) return c.json({ error: "the file's name is missing" }, 400);
   const contentType = uploadMediaType(c.req.header("content-type"), name);
-  if (!contentType) return c.json({ error: "only PDF and EPUB files can be uploaded" }, 415);
+  if (!contentType)
+    return c.json({ error: "Only PDF, EPUB, Markdown and text files can be added." }, 415);
   const length = Number(c.req.header("content-length") ?? Number.NaN);
   if (!Number.isFinite(length) || length <= 0)
     return c.json({ error: "the upload needs a Content-Length" }, 411);
-  if (length > MAX_UPLOAD_BYTES) return c.json({ error: "the file is too large" }, 413);
+  const text = contentType.startsWith("text/");
+  const most = text
+    ? MAX_TEXT_UPLOAD_BYTES
+    : contentType === "application/pdf"
+      ? MAX_PDF_BYTES
+      : MAX_UPLOAD_BYTES;
+  if (length > most)
+    return c.json(
+      { error: `The file is larger than the Library takes, which is ${most / 1024 / 1024} MB.` },
+      413,
+    );
   const body = c.req.raw.body;
   if (!body) return c.json({ error: "the file is empty" }, 400);
   const refusal = await savingRefused(c.env, c.var.userId);
   if (refusal) return refuseSave(c, refusal);
-  // A file needs room (decision 870): held before the item is made, so a library that is full
-  // gains no item that failed. What was held for a file that was not kept is given back.
-  if (!(await holdRoom(c.env.DB, c.var.userId, length))) return c.json({ error: NO_ROOM }, 403);
-  const giveBack = () => addStored(c.env.DB, c.var.userId, -length).catch(() => {});
   const library = new Library(c.env.DB, c.var.userId);
-  const type = contentType === "application/pdf" ? "pdf" : "epub";
+  const keptAnswer = async (same: Item) => {
+    await retryIfFailed(c.env, library, { action: "same", item: same });
+    const kept = (await library.getItem(same.id)) ?? same;
+    return c.json(
+      {
+        id: kept.id,
+        type: kept.type,
+        status: kept.status,
+        shelf: kept.shelf,
+        keptBefore: true,
+      } satisfies SaveResponse,
+      202,
+    );
+  };
+  // A file needs room (decision 870): held before the item is made, so a library that is full
+  // gains no item that failed. What was held for a file that was not kept is given back. One the
+  // library has already needs none: it is only read through, to be known.
+  if (!(await holdRoom(c.env.DB, c.var.userId, length))) {
+    const same = await library.itemOfFile(await hashStream(body));
+    return same ? keptAnswer(same) : c.json({ error: NO_ROOM }, 403);
+  }
+  const id = newId();
+  const key = fileSnapshotKey(library.userId, id);
+  const giveBack = async () => {
+    await c.env.SNAPSHOTS.delete(key).catch(() => {});
+    await addStored(c.env.DB, c.var.userId, -length).catch(() => {});
+  };
+  let hash: string;
+  try {
+    await c.env.SNAPSHOTS.put(key, body, {
+      httpMetadata: { contentType },
+      customMetadata: { name },
+    });
+    hash = await hashObject(c.env.SNAPSHOTS, key);
+  } catch (error) {
+    await giveBack();
+    stageFault("snapshot");
+    return c.json({ error: `could not store the upload: ${(error as Error).message}` }, 503);
+  }
+  const same = await library.itemOfFile(hash);
+  if (same) {
+    await giveBack();
+    return keptAnswer(same);
+  }
+  const type = text ? "article" : contentType === "application/pdf" ? "pdf" : "epub";
   const item = await library
-    .createItem(uploadUrl(name), { type, title: titleFromName(name, false) })
+    .createItem(uploadUrl(name), { id, type, title: titleFromName(name, false) })
     .catch(async (error) => {
       await giveBack();
       throw error;
     });
-  try {
-    await c.env.SNAPSHOTS.put(fileSnapshotKey(library.userId, item.id), body, {
-      httpMetadata: { contentType },
-      customMetadata: { name },
-    });
-  } catch (error) {
-    await giveBack();
-    const reason = `could not store the upload: ${(error as Error).message}`;
-    stageFault("snapshot");
-    await library.recordFailure(item.id, "snapshot", reason);
-    return c.json({ error: reason, id: item.id }, 503);
-  }
   try {
     await c.env.INGEST.send({
       stage: "snapshot",
@@ -738,8 +785,18 @@ api.get("/items/:id/file", async (c) => {
 api.get("/items/:id/layout", async (c) => {
   if (!(await new Library(c.env.DB, c.var.userId).getItem(c.req.param("id"))))
     return c.json({ error: "not found" }, 404);
-  const layout = await pageLayout(c.env.SNAPSHOTS, c.var.userId, c.req.param("id"));
-  return layout ? c.json(layout) : c.json({ error: "the item has no page layout" }, 404);
+  // As it was written: it was checked then, and a long PDF's is tens of megabytes (#1116).
+  const object = await c.env.SNAPSHOTS.get(layoutKey(c.var.userId, c.req.param("id")), {
+    onlyIf: c.req.raw.headers,
+  });
+  if (!object) return c.json({ error: "the item has no page layout" }, 404);
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    "Cache-Control": "private, no-cache",
+    ETag: object.httpEtag,
+  });
+  if (!("body" in object)) return new Response(null, { status: 304, headers });
+  return new Response(object.body, { headers });
 });
 
 /**
@@ -788,6 +845,22 @@ api.post("/items/:id/transcript", async (c) => {
   if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
   const status = await library.jobStatus(item.id, "transcribe");
   if (status === "queued" || status === "running") return c.body(null, 202);
+  const snapshot = await library.getSnapshot(item.id);
+  const heard =
+    snapshot &&
+    canBeHeard(
+      item,
+      snapshot,
+      await pageMedia(c.env.SNAPSHOTS, c.var.userId, item, snapshot),
+      (await library.getContent(item.id))?.blocks,
+    );
+  if (!heard) return c.json({ error: "no transcript of this can be made" }, 409);
+  // A copy no transcript came of may be the reason: the recording is fetched again. Of two who ask
+  // at once one takes the job first, so a run the other started never loses the copy it made.
+  if (status === "failed") {
+    if (!(await library.takeFailed(item.id, "transcribe"))) return c.body(null, 202);
+    await forgetCopy(c.env, c.var.userId, item.id);
+  }
   if (item.enrichment !== "pending" && !item.doNotProcess)
     await c.env.DB.batch(library.itemUpdate(item.id, { enrichment: "pending" }, Date.now()));
   await sendTranscribe(c.env, library, item.id);
@@ -984,6 +1057,18 @@ function imageResponse(object: R2ObjectBody | R2Object, contentType: string): Re
     },
   });
 }
+
+/** Asks again for a capture's description that could not be made (decision 1899). */
+api.post("/highlights/:id/describe", async (c) => {
+  const highlight = await new Highlights(c.env.DB, c.var.userId).get(c.req.param("id"));
+  if (!highlight) return c.json({ error: "not found" }, 404);
+  const library = new Library(c.env.DB, c.var.userId);
+  if ((await library.getItem(highlight.itemId))?.doNotProcess)
+    return c.json({ error: "the item is marked do not process" }, 409);
+  if (!(await describeAgain(c.env, library, highlight)))
+    return c.json({ error: "there is no description to make again" }, 409);
+  return c.body(null, 202);
+});
 
 api.delete("/highlights/:id", async (c) => {
   const highlights = new Highlights(c.env.DB, c.var.userId);

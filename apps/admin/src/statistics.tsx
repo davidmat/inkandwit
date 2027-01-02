@@ -577,6 +577,7 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
     rendering: "–",
     transcripts: sound ? `${duration(sound * 1000)} of sound` : "–",
     podcasts: "–",
+    posts: "–",
   };
   const spent: Record<Integration, number | null> = {
     x: total(stats, "spend.x") + total(stats, UPKEEP.spend),
@@ -584,8 +585,9 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
     // Billed to the Cloudflare account by browser time: nothing is booked for it here.
     rendering: null,
     transcripts: total(stats, "spend.transcribe") + total(stats, "spend.watch"),
-    // Apple's directory is free to ask.
+    // Apple's directory, Bluesky and the Mastodon servers are free to ask.
     podcasts: null,
+    posts: null,
   };
   // A member's use of a day cannot be added over days: the same member is in each.
   const active = ended(stats, of(stats, "members.active"));

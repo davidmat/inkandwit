@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "consumer Worker": "https://developers.cloudflare.com/queues/reference/how-queues-works#consumers",
+    "dead-letter queue": "https://developers.cloudflare.com/queues/configuration/dead-letter-queues/",
+    "Consumer concurrency": "https://developers.cloudflare.com/queues/configuration/consumer-concurrency/",
+    "Queues REST API documentation": "https://developers.cloudflare.com/api/resources/queues/subresources/consumers/methods/get/",
+    "JavaScript API": "https://developers.cloudflare.com/queues/configuration/javascript-apis/"
+  }
+}

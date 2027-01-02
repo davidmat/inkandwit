@@ -1,0 +1,14 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Bubblesort-edited-color.svg/500px-Bubblesort-edited-color.svg.png?utm_source=de.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://upload.wikimedia.org/wikipedia/commons/c/c8/Bubble-sort-example-300px.gif?utm_source=de.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://upload.wikimedia.org/wikipedia/commons/d/d3/Bubblesort_Animation.gif?utm_source=de.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled"
+  ],
+  "links": {
+    "Algorithmus": "https://de.wikipedia.org/wiki/Algorithmus",
+    "stabil": "https://de.wikipedia.org/wiki/Stabilit%C3%A4t_(Sortierverfahren)",
+    "Korrektheitsanalyse": "https://de.wikipedia.org/wiki/Korrektheit_(Informatik)",
+    "Iteration": "https://de.wikipedia.org/wiki/Iteration",
+    "Mergesort": "https://de.wikipedia.org/wiki/Mergesort"
+  }
+}

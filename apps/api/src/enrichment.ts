@@ -43,11 +43,11 @@ import type {
 import { changeRow } from "./changes";
 import { writeSourcePage } from "./encyclopedia/sources";
 import { foldTags, handMade, type Membership, NO_NEIGHBOURS, neighbours } from "./filing";
+import { entryStatements } from "./item-entry";
 import { Library } from "./library";
-import { visualIndexText } from "./media";
 import { accountOpenIn } from "./members";
 import { passagesOfEnriched } from "./passages";
-import { indexStatements, MAX_BODY } from "./search";
+import { Missing } from "./reasons";
 import { onceFor } from "./shared-work";
 import { newId, now, sha256Hex } from "./util";
 import { deleteVectors, upsertVector, vectorId } from "./vectors";
@@ -444,7 +444,7 @@ async function writeEnrichment(
     )),
     // Built whole, so what an earlier enrichment said, and a tag that was taken off, are not
     // found any more.
-    ...itemEntry(db, userId, item, input, {
+    ...entryStatements(db, userId, item, input.text, {
       renditions,
       tags: names(tags, tagsByHand.live),
       topics: names(topics, topicsByHand.live),
@@ -454,43 +454,6 @@ async function writeEnrichment(
     library.jobDone(itemId, "enrich", at),
   );
   await db.batch(statements);
-}
-
-/**
- * The statements that build an item's search entry whole. The text goes first, so an excerpt reads
- * as the item does (#499), and leaves room within the entry's size limit for what was made of it.
- */
-function itemEntry(
-  db: D1Database,
-  userId: string,
-  item: Pick<Item, "id" | "title">,
-  input: Pick<EnrichInput, "text">,
-  about: {
-    renditions: Pick<Renditions, "summary" | "keyPoints"> | null;
-    tags: string[];
-    topics: string[];
-    scenes: VisualScene[];
-  },
-): D1PreparedStatement[] {
-  const added = [
-    about.renditions?.summary,
-    ...(about.renditions?.keyPoints ?? []),
-    about.tags.join(" "),
-    about.topics.join(" "),
-    visualIndexText(about.scenes),
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-  const text = input.text.slice(0, Math.max(0, MAX_BODY - added.length - 2));
-  return indexStatements(
-    db,
-    userId,
-    "item",
-    item.id,
-    item.id,
-    item.title ?? "",
-    [text, added].filter(Boolean).join("\n\n"),
-  );
 }
 
 /** What a video's visual pass saw, which its search entry keeps. */
@@ -537,7 +500,7 @@ async function enrichInput(
   item: Pick<Item, "id" | "url" | "title" | "site" | "type" | "language">,
 ): Promise<EnrichInput> {
   const content = await library.getContent(item.id);
-  if (!content) throw new Error("no content to enrich");
+  if (!content) throw new Missing("no content to enrich");
   const settled = await db
     .prepare("SELECT type_settled FROM items WHERE user_id = ? AND id = ?")
     .bind(library.userId, item.id)
@@ -623,7 +586,7 @@ export async function rewriteSummary(
     await db.batch([
       ...(await renditionsGone(db, userId, itemId, at)),
       ...library.itemUpdate(itemId, { enrichment: "skipped" }, at),
-      ...itemEntry(db, userId, item, input, { renditions: null, ...about }),
+      ...entryStatements(db, userId, item, input.text, { renditions: null, ...about }),
     ]);
     return true;
   }
@@ -642,7 +605,7 @@ export async function rewriteSummary(
       generatorOf(asked),
       at,
     ),
-    ...itemEntry(db, userId, item, input, { renditions: gist, ...about }),
+    ...entryStatements(db, userId, item, input.text, { renditions: gist, ...about }),
   ]);
   return true;
 }

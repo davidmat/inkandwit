@@ -3,7 +3,7 @@
  * user's Library cannot reach another user's rows (docs/data-model.md, "Scoping").
  */
 
-import { anchor, contentText, describe, describedText } from "@library/reader/text";
+import { anchor, contentText, describe } from "@library/reader/text";
 import {
   type Block,
   type EnrichmentStatus,
@@ -22,9 +22,11 @@ import {
   type Progress,
   type ProgressUpdate,
   pageKey,
+  pageSites,
   type Shelf,
   type ShelfCounts,
   type ShelfMover,
+  savedAddress,
   withPlace,
 } from "@library/schema";
 import {
@@ -39,9 +41,11 @@ import { CHANGED_ROW, changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
+import { itemEntry } from "./item-entry";
 import { plainReason, shown, stageFault } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { registerOf } from "./store/database";
+import { fitBlocks, MAX_CONTENT_BYTES, storedBytes, whatIsMissing } from "./stored-content";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
 
@@ -186,6 +190,10 @@ export function nextTry(times: number, at: number): number | null {
   const wait = WAITS_MS[times];
   return wait === undefined ? null : at + wait;
 }
+
+/** A content's trace, with the line that its end was left out. */
+const cutTrace = (trace: string | null) =>
+  JSON.stringify({ ...(JSON.parse(trace ?? "null") as object | null), cut: true });
 
 export class Library {
   constructor(
@@ -366,7 +374,7 @@ export class Library {
    * the hold is given back when the item was not made.
    */
   async createItem(
-    url: string,
+    given: string,
     options: {
       type?: ItemType;
       title?: string;
@@ -378,6 +386,7 @@ export class Library {
     } = {},
   ): Promise<Item> {
     const at = now();
+    const url = savedAddress(given);
     const type = options.type ?? itemTypeForUrl(url);
     const item: Item = {
       id: options.id ?? newId(),
@@ -481,21 +490,19 @@ export class Library {
     carriesPage: boolean,
     exceptId?: string,
   ): Promise<{ action: "recapture" | "same"; item: Item; fetched: boolean } | null> {
-    let site: string;
-    try {
-      site = siteOf(url);
-    } catch {
-      return null;
-    }
+    const sites = pageSites(url);
+    if (!sites.length) return null;
     const key = pageKey(url);
+    // A video and a post have addresses on several sites, and a page one for phones (`pageSites`).
     // Every item of the site is looked at, not only the newest: a page kept long ago on a site
     // with many items (X, YouTube) is still the one item for its address.
     const rows = await this.db
       .prepare(
         `SELECT id, url, status FROM items
-         WHERE user_id = ? AND site = ? AND deleted_at IS NULL ORDER BY created_at DESC`,
+         WHERE user_id = ? AND site IN (${sites.map(() => "?").join(", ")}) AND deleted_at IS NULL
+         ORDER BY created_at DESC`,
       )
-      .bind(this.userId, site)
+      .bind(this.userId, ...sites)
       .all<{ id: string; url: string; status: ItemStatus }>();
     const row = rows.results.find((r) => r.id !== exceptId && pageKey(r.url) === key);
     if (!row) return null;
@@ -567,6 +574,21 @@ export class Library {
     return Boolean(claim?.results.length);
   }
 
+  /** Ends an item's capture without one: it says why, and its job is gone. */
+  async endCapture(itemId: string, why: string): Promise<void> {
+    await this.db.batch(this.itemUpdate(itemId, { status: "failed", error: why }, now()));
+    await this.forgetJob(itemId, "snapshot", "");
+  }
+
+  /** Takes back `endCapture`: the stage that called it goes on, or fails for a reason of its own. */
+  async goOnWithCapture(itemId: string): Promise<void> {
+    const at = now();
+    await this.db.batch([
+      ...this.itemUpdate(itemId, { status: "queued", error: null }, at),
+      this.jobRow(itemId, "snapshot", "running", at),
+    ]);
+  }
+
   /** Puts an item back as it was before a restarted capture that could not be started. */
   async abandonRestart(item: Pick<Item, "id" | "status" | "error" | "enrichment">): Promise<void> {
     const at = now();
@@ -585,6 +607,24 @@ export class Library {
         at,
       ),
     ]);
+  }
+
+  /**
+   * The item the member keeps of the file with this hash, the newest first; not one in Deleted. A
+   * link whose file could not be read is none: its address is read again, so the file the member
+   * brings would be lost.
+   */
+  async itemOfFile(hash: string): Promise<Item | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT s.item_id AS id FROM snapshots s JOIN items i ON i.id = s.item_id AND i.user_id = s.user_id
+         WHERE s.user_id = ? AND s.content_hash = ? AND s.deleted_at IS NULL AND i.deleted_at IS NULL
+           AND (i.status <> 'failed' OR i.url LIKE 'upload:%')
+         ORDER BY s.created_at DESC LIMIT 1`,
+      )
+      .bind(this.userId, hash)
+      .first<{ id: string }>();
+    return row && this.getItem(row.id);
   }
 
   async getSnapshot(itemId: string): Promise<SnapshotRecord | null> {
@@ -642,10 +682,13 @@ export class Library {
     itemId: string,
     {
       type,
+      movedTo,
       ...snapshot
     }: Omit<SnapshotRecord, "id"> & {
-      /** Set when what came is not what the address said: open again until the content settles it. */
+      /** Set when what came is not what the address said: an article is open until the content settles it. */
       type?: ItemType;
+      /** The address the item is kept under from now on (decision 1871). */
+      movedTo?: string | null;
     },
   ): Promise<void> {
     const at = now();
@@ -677,12 +720,20 @@ export class Library {
         createdAt: at,
         updatedAt: at,
       }),
-      ...this.itemUpdate(itemId, { status: "extracting", ...(type ? { type } : {}) }, at),
+      ...this.itemUpdate(
+        itemId,
+        {
+          status: "extracting",
+          ...(type ? { type } : {}),
+          ...(movedTo ? { url: movedTo, site: siteOf(movedTo) || null } : {}),
+        },
+        at,
+      ),
       ...(type
         ? [
             this.db
-              .prepare("UPDATE items SET type_settled = 0 WHERE user_id = ? AND id = ?")
-              .bind(this.userId, itemId),
+              .prepare("UPDATE items SET type_settled = ? WHERE user_id = ? AND id = ?")
+              .bind(type === "article" ? 0 : 1, this.userId, itemId),
           ]
         : []),
       this.jobUpdate(itemId, "snapshot", "done", null, at),
@@ -776,7 +827,10 @@ export class Library {
         await this.jobDone(itemId, "transcribe", at, src).run();
         return;
       }
-      const blocks = withTranscript(stored.blocks, src, transcript);
+      // A transcript gets the room the item's own words leave (decision 1882).
+      const room = MAX_CONTENT_BYTES - storedBytes(withTranscript(stored.blocks, src, []));
+      const said = fitBlocks(transcript, room);
+      const blocks = withTranscript(stored.blocks, src, said.blocks);
       const text = contentText(blocks);
       const enrich = item.do_not_process !== 1;
       const place = item.reading_offset
@@ -789,9 +843,13 @@ export class Library {
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
         // Added to what is indexed, which holds the item's summary and tags too.
-        appendToItemIndex(this.db, this.userId, itemId, contentText(transcript)),
+        appendToItemIndex(this.db, this.userId, itemId, contentText(said.blocks)),
         ...(enrich ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
-        ...this.contentWrite(itemId, { ...stored, blocks }, at),
+        ...this.contentWrite(
+          itemId,
+          { ...stored, blocks, ...(said.cut ? { trace: cutTrace(stored.trace) } : {}) },
+          at,
+        ),
         ...(Object.keys(fields).length ? this.itemUpdate(itemId, fields, at) : []),
         this.jobDone(itemId, "transcribe", at, src),
         ...(await new Highlights(this.db, this.userId).reanchorStatements(
@@ -823,6 +881,12 @@ export class Library {
         await this.jobDone(itemId, "visual", at, target).run();
         return;
       }
+      const described = withDescription(stored.blocks, src, description);
+      // No room for it beside the text: the picture stays without (decision 1882).
+      if (storedBytes(described) > MAX_CONTENT_BYTES) {
+        await this.jobDone(itemId, "visual", at, target).run();
+        return;
+      }
       const enrich = !item.doNotProcess;
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
@@ -833,11 +897,7 @@ export class Library {
               ...this.itemUpdate(itemId, { enrichment: "pending" }, at),
             ]
           : []),
-        ...this.contentWrite(
-          itemId,
-          { ...stored, blocks: withDescription(stored.blocks, src, description) },
-          at,
-        ),
+        ...this.contentWrite(itemId, { ...stored, blocks: described }, at),
         this.jobDone(itemId, "visual", at, target),
       ]);
     });
@@ -933,8 +993,11 @@ export class Library {
   ): Promise<{ enrich: boolean }> {
     return this.fromStored(itemId, (stored) => {
       const before = stored?.blocks ?? [];
-      const blocks = keepDescriptions(keepTranscripts(content.blocks, before), before);
-      return this.replaceContent(itemId, { ...content, blocks }, stored);
+      const { blocks, cut } = fitBlocks(
+        keepDescriptions(keepTranscripts(content.blocks, before), before),
+      );
+      const trace = cut ? { ...(content.trace as object | null), cut } : content.trace;
+      return this.replaceContent(itemId, { ...content, blocks, trace }, stored);
     });
   }
 
@@ -984,19 +1047,17 @@ export class Library {
       content.blocks,
       content.layout ?? null,
     );
+    const entry = await itemEntry(this.db, this.userId, itemId, {
+      title: content.title,
+      blocks: content.blocks,
+      // What is made again is added when it is there.
+      ...(enrichment === "pending" ? { enriched: false } : {}),
+    });
     await this.db.batch([
       this.contentUnchanged(itemId, stored),
       this.placesUnchanged(itemId, places),
       ...settled,
-      ...indexStatements(
-        this.db,
-        this.userId,
-        "item",
-        itemId,
-        itemId,
-        content.title ?? "",
-        describedText(content.blocks),
-      ),
+      ...entry,
       ...(enrichment === "pending" ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
       ...this.contentWrite(itemId, { ...content, trace: JSON.stringify(content.trace) }, at),
       ...this.itemUpdate(
@@ -1254,7 +1315,7 @@ export class Library {
     const row = await this.db
       .prepare(
         // A deleted item's content stays in place for restore, but is not read (#255).
-        `SELECT c.blocks, c.extractor_name, c.extractor_version, c.quality FROM contents c
+        `SELECT c.blocks, c.extractor_name, c.extractor_version, c.quality, c.trace, i.type FROM contents c
          JOIN items i ON i.id = c.item_id AND i.user_id = c.user_id AND i.deleted_at IS NULL
          WHERE c.user_id = ? AND c.item_id = ? AND c.deleted_at IS NULL`,
       )
@@ -1264,13 +1325,18 @@ export class Library {
         extractor_name: string;
         extractor_version: string;
         quality: number;
+        trace: string | null;
+        type: ItemType;
       }>();
     if (!row) return null;
+    const blocks = JSON.parse(row.blocks) as Block[];
+    const missing = whatIsMissing(row.type, blocks, JSON.parse(row.trace ?? "null"));
     return {
       itemId,
-      blocks: JSON.parse(row.blocks) as Block[],
+      blocks,
       extractor: { name: row.extractor_name, version: row.extractor_version },
       quality: row.quality,
+      ...(missing ? { missing } : {}),
     };
   }
 
@@ -1402,6 +1468,18 @@ export class Library {
     return taken.meta.changes === 1;
   }
 
+  /** Queues a stage that failed, for the one caller that gets to ask for it again. */
+  async takeFailed(itemId: string, stage: Stage): Promise<boolean> {
+    const taken = await this.db
+      .prepare(
+        `UPDATE jobs SET status = 'queued', attempts = 0, again_at = NULL, updated_at = ?
+         WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = '' AND status = 'failed'`,
+      )
+      .bind(now(), this.userId, itemId, stage)
+      .run();
+    return taken.meta.changes === 1;
+  }
+
   async jobStatus(itemId: string, stage: Stage, target = ""): Promise<string | null> {
     const row = await this.db
       .prepare(
@@ -1443,15 +1521,18 @@ export class Library {
   }
 
   /**
-   * A resting account's summaries and transcripts that looked stalled wait on: queued, not
-   * counted, and looked at again after as long as a stalled job is.
+   * A resting account's stages of these kinds that looked stalled wait on: queued, not
+   * counted, and looked at again after as long as a stalled job is. Of the highlights only a
+   * capture without its description waits.
    */
-  async keepWaiting(at: number, stalledBefore: number): Promise<void> {
+  async keepWaiting(stages: Stage[], at: number, stalledBefore: number): Promise<void> {
     await this.db
       .prepare(
-        "UPDATE jobs SET status = 'queued', updated_at = ? WHERE user_id = ? AND stage IN ('enrich', 'transcribe') AND status IN ('queued', 'running') AND updated_at < ?",
+        `UPDATE jobs SET status = 'queued', updated_at = ? WHERE user_id = ? AND stage IN (${stages.map(() => "?").join(", ")}) AND status IN ('queued', 'running') AND updated_at < ?
+           AND (stage <> 'connect' OR EXISTS (SELECT 1 FROM highlights h
+             WHERE h.id = jobs.target_id AND h.user_id = jobs.user_id AND h.description_status = 'pending'))`,
       )
-      .bind(at, this.userId, stalledBefore)
+      .bind(at, this.userId, ...stages, stalledBefore)
       .run();
   }
 
@@ -1485,6 +1566,8 @@ export class Library {
       Pick<
         Item,
         | "type"
+        | "url"
+        | "site"
         | "status"
         | "error"
         | "title"

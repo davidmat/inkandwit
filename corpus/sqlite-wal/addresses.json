@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "atomic commit and rollback": "https://sqlite.org/atomiccommit.html",
+    "COMMIT": "https://sqlite.org/lang_transaction.html",
+    "sqlite3_wal_hook()": "https://sqlite.org/c3ref/wal_hook.html",
+    "WAL file format": "https://sqlite.org/fileformat2.html#walformat",
+    "VFSes": "https://sqlite.org/vfs.html"
+  }
+}

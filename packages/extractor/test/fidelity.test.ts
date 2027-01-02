@@ -121,6 +121,14 @@ describe("code", () => {
     expect(of(feed(html), "code")[0]?.text).toBe("def f():\n    return 1");
   });
 
+  it("reads an example that a script would make an editor, without its buttons", async () => {
+    const html = `<div class="sandpack"><div><a href="https://codesandbox.io/api/v1/sandboxes/define?x=1"><span>Fork</span></a></div><div class="sp-code-editor"><div class="sp-pristine sp-javascript sp-cm" role="textbox"><pre class="sp-pre-placeholder"><span>const</span> a = 1;</pre></div></div></div>`;
+    for (const blocks of await both(html)) {
+      expect(of(blocks, "code")).toEqual([{ type: "code", language: "js", text: "const a = 1;" }]);
+      expect(JSON.stringify(blocks)).not.toContain("Fork");
+    }
+  });
+
   it("reads lines that are elements, and the language from its other places", () => {
     const code = (html: string) => of(feed(html), "code")[0];
     expect(code("<pre><ol><li>one</li><li>two</li></ol></pre>")?.text).toBe("one\ntwo");

@@ -134,6 +134,15 @@ export const UPLOAD_TYPES = {
 } as const satisfies Record<string, ItemType>;
 export type UploadMediaType = keyof typeof UPLOAD_TYPES;
 /**
+ * Texts that can be uploaded too (decision 1885), by how the file's name ends: an item made of one
+ * is an article, whose original is the file.
+ */
+export const UPLOAD_TEXT_TYPES = {
+  md: "text/markdown",
+  markdown: "text/markdown",
+  txt: "text/plain",
+} as const;
+/**
  * What a link is to Feeds: a source to subscribe to (`self`), a page that names one, or
  * neither (`source` null). `settings` subscribe to it as they are; `label` names its kind.
  */
@@ -158,6 +167,10 @@ export type LinkChecks = z.infer<typeof LinkChecks>;
 
 /** The largest upload the API takes (Workers accept request bodies up to 100 MB). */
 export const MAX_UPLOAD_BYTES = 95 * 1024 * 1024;
+/** The largest PDF: it is held in memory whole while its text is read (decision 1883). */
+export const MAX_PDF_BYTES = 80 * 1024 * 1024;
+/** The largest text file. */
+export const MAX_TEXT_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export const SaveResponse = z.object({
   id: z.string(),
@@ -180,6 +193,8 @@ export const MediaPlayer = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("youtube"), videoId: z.string() }),
   /** An audio or video file, played from `src` (the API's copy, or the original address). */
   z.object({ kind: z.enum(["audio", "video"]), src: z.string() }),
+  /** A video on Vimeo, by the address of its page, played in Vimeo's embedded player. */
+  z.object({ kind: z.literal("vimeo"), src: z.string() }),
 ]);
 export type MediaPlayer = z.infer<typeof MediaPlayer>;
 
@@ -230,6 +245,11 @@ export const ItemMedia = z.object({
      */
     partial: z.boolean(),
     error: z.string().nullable(),
+    /**
+     * False when nothing of the item can be heard or read for one: no captions, no file, a player
+     * of another site's. Then none is tried, and none is offered (decision 1894).
+     */
+    possible: z.boolean().optional(),
   }),
   visual: z.object({
     status: MediaStageStatus,
@@ -260,6 +280,16 @@ export const PdfSpan = z.object({
 });
 export type PdfSpan = z.infer<typeof PdfSpan>;
 
+/** A link drawn on a PDF's page to an address on the web, and its box, as shares of the page. */
+export const PdfLink = z.object({
+  href: z.string(),
+  x: z.number(),
+  y: z.number(),
+  w: z.number(),
+  h: z.number(),
+});
+export type PdfLink = z.infer<typeof PdfLink>;
+
 export const PdfLayout = z.object({
   pages: z.array(
     z.object({
@@ -267,6 +297,8 @@ export const PdfLayout = z.object({
       width: z.number().positive(),
       height: z.number().positive(),
       spans: z.array(PdfSpan),
+      /** Left out of a page that has none. */
+      links: z.array(PdfLink).optional(),
     }),
   ),
 });
@@ -282,6 +314,8 @@ export const ItemContent = z.object({
   blocks: z.array(Block),
   extractor: ExtractorInfo,
   quality: z.number(),
+  /** What the text lacks of its file, as a line to show above it; left out when it is whole. */
+  missing: z.string().optional(),
 });
 export type ItemContent = z.infer<typeof ItemContent>;
 

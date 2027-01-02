@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:51:27Z",
   "captureMethod": "client",
   "category": "long-form",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Programming Sucks",
+    "author": null,
+    "published": null,
+    "language": "en"
+  }
 }

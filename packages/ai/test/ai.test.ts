@@ -553,6 +553,21 @@ describe("models", () => {
     ]);
   });
 
+  it("holds a search to a floor of its own only where it embeds one apart (decision 1980)", () => {
+    const floors = (more: Partial<typeof config.embed>) => {
+      const models = new Models(
+        { ...config, embed: { ...config.embed, ...more } },
+        async () => ({}),
+        gate().gate,
+      );
+      return [models.minSimilarity, models.queryMinSimilarity];
+    };
+    expect(floors({})).toEqual([0.5, 0.5]);
+    expect(floors({ queryInstruction: "Find it", queryMinSimilarity: 0.3 })).toEqual([0.5, 0.3]);
+    expect(floors({ queryInstruction: "Find it" })).toEqual([0.5, 0.5]);
+    expect(floors({ queryMinSimilarity: 0.3 })).toEqual([0.5, 0.5]);
+  });
+
   it("sends how hard to think to a model that takes a level, and to no other (#984)", async () => {
     const bodies: [string, unknown][] = [];
     const runner: Runner = async (model, body) => {

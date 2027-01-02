@@ -235,6 +235,13 @@ export function normaliseCodeBlocks(document: Document): void {
     if (language) pre.setAttribute("data-lang", language === "javascript" ? "js" : language);
     (content.closest(".cm-editor") ?? content).replaceWith(pre);
   }
+  // Sandpack's examples (react.dev) stand as plain text until a script makes them editors.
+  for (const pre of Array.from(document.querySelectorAll("pre.sp-pre-placeholder"))) {
+    const language = /\bsp-(javascript|typescript|css|html)\b/.exec(
+      pre.parentElement?.getAttribute("class") ?? "",
+    )?.[1];
+    if (language) pre.setAttribute("data-lang", language === "javascript" ? "js" : language);
+  }
   // CodeMirror 5 editors (Kotlin Playground) set each line in its own <pre>, and an empty line
   // holds a zero-width space; a measuring <pre> holds placeholder text.
   for (const content of Array.from(document.querySelectorAll(".CodeMirror-code"))) {
@@ -304,6 +311,11 @@ export function normaliseWidgets(document: Document): void {
     panel.removeAttribute("aria-hidden");
   }
   for (const list of Array.from(document.querySelectorAll('[role="tablist"]'))) list.remove();
+  // A link that makes a copy of an example to edit is a button ("Fork").
+  for (const link of Array.from(
+    document.querySelectorAll('a[href*="codesandbox.io/api/v1/sandboxes/define"]'),
+  ))
+    link.remove();
   // A code block's title bar repeats its language after the file name ("index.jsjs").
   for (const label of Array.from(document.querySelectorAll(".nb-code-title-lang"))) label.remove();
   // Icon-font glyphs (a language logo in a code block's corner) are private-use characters.
@@ -731,6 +743,15 @@ function removeMainPlayer(
   if (!gone) first?.remove();
 }
 
+/** Who a quotation is by stands in a `<footer>` of it, which extractors take for the page's own. */
+function keepAttributions(document: Document): void {
+  for (const footer of Array.from(document.querySelectorAll("blockquote footer, figure footer"))) {
+    const line = document.createElement(footer.querySelector("p, div, ul, ol") ? "div" : "p");
+    line.append(...Array.from(footer.childNodes));
+    footer.replaceWith(line);
+  }
+}
+
 /** Every normalisation a generic extractor's input gets; `url` is the page's address. */
 export function prepareForExtraction(document: Document, url?: string): void {
   removeNewsFurniture(document, url);
@@ -741,6 +762,7 @@ export function prepareForExtraction(document: Document, url?: string): void {
   removeUnseen(document);
   normaliseMath(document);
   writeTicks(document);
+  keepAttributions(document);
   normaliseFootnoteBacklinks(document);
   normaliseWidgets(document);
   normaliseCodeBlocks(document);

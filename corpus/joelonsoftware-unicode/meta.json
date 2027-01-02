@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-08T00:50:46Z",
   "captureMethod": "client",
   "category": "long-form",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "The Absolute Minimum Every Software Developer Absolutely, Positively Must Know About Unicode and Character Sets (No Excuses!)",
+    "author": "Joel Spolsky",
+    "published": "2003-10-08",
+    "language": "en-US"
+  }
 }

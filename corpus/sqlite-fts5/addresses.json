@@ -1,0 +1,14 @@
+{
+  "pictures": [
+    "https://sqlite.org/images/fts5_formula1.png",
+    "https://sqlite.org/images/fts5_formula2.png",
+    "https://sqlite.org/images/fts5_formula3.png"
+  ],
+  "links": {
+    "virtual table module": "https://sqlite.org/c3ref/module.html",
+    "DELETE": "https://sqlite.org/lang_delete.html",
+    "Compiling Loadable Extensions": "https://sqlite.org/loadext.html#build",
+    "more information regarding BM25": "https://en.wikipedia.org/wiki/Okapi_BM25",
+    "scalar SQL function": "https://sqlite.org/appfunc.html"
+  }
+}

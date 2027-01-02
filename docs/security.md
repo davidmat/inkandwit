@@ -94,6 +94,10 @@ A page somebody else made is the one thing every member brings in by hand. It me
 
 Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker. A feed is read in time that grows with its length alone, each entry is cut to a million characters before it is read, and a check that did not come to its end counts as one that failed, so its source is asked less and less often (`packages/sources/test/parse.test.ts`, `apps/api/test/periodicals.test.ts`).
 
+### When it is read
+
+A page is turned into text in time that grows with its length, whatever it holds: a long run of spaces in a code block is read in one pass, boxes nested more than 80 deep give way to what they hold before any reader sees them, and a page's own links and a drawing's reused shapes are looked up in a list made once ([#1096](https://github.com/davidmat/inkandwit/issues/1096), [#1097](https://github.com/davidmat/inkandwit/issues/1097)). Saves are read one after another, so a page that took minutes would hold up other members' too. The tests under "large pages" measure the processor time of each (`packages/extractor/test/fidelity.test.ts`). A Mastodon server may be any host, so what it answers is trusted no more than a page from it, and is written as a page and read like one (decision 1639).
+
 ### When it is shown
 
 A saved page is not shown as a page. It becomes blocks of text, and the reader builds its own elements from those: no HTML of the page reaches the app, a link is `http`, `https` or `mailto` or is no link (`packages/reader/test/render.test.ts`). An inline drawing is cleaned, and a diagram is drawn into a picture (`apps/web/test/diagrams.test.ts`). A file is served with a policy under which nothing runs.

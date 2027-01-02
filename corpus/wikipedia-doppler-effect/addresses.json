@@ -1,0 +1,21 @@
+{
+  "pictures": [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Doppler_effect_diagrammatic.svg/960px-Doppler_effect_diagrammatic.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://upload.wikimedia.org/wikipedia/commons/9/90/Dopplerfrequenz.gif?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Picture_of_the_first_%27wall_formula%27_in_the_city_of_Utrecht_01.jpg/500px-Picture_of_the_first_%27wall_formula%27_in_the_city_of_Utrecht_01.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://upload.wikimedia.org/wikipedia/commons/e/e3/Dopplereffectstationary.gif?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://upload.wikimedia.org/wikipedia/commons/c/c9/Dopplereffectsourcemovingrightatmach0.7.gif?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://upload.wikimedia.org/wikipedia/commons/d/d1/Dopplereffectsourcemovingrightatmach1.0.gif?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://upload.wikimedia.org/wikipedia/commons/e/e4/Dopplereffectsourcemovingrightatmach1.4.gif?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6a/Redshift.svg/500px-Redshift.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    "https://upload.wikimedia.org/wikipedia/commons/c/cc/Radar_gun.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail_unscaled",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/CarotidDoppler1.jpg/500px-CarotidDoppler1.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+  ],
+  "links": {
+    "frequency": "https://en.wikipedia.org/wiki/Frequency",
+    "velocities": "https://en.wikipedia.org/wiki/Velocity",
+    "detect exoplanets": "https://en.wikipedia.org/wiki/Doppler_spectroscopy",
+    "echocardiogram": "https://en.wikipedia.org/wiki/Echocardiogram",
+    "Transit": "https://en.wikipedia.org/wiki/Transit_(satellite)"
+  }
+}

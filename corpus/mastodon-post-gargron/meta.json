@@ -1,0 +1,13 @@
+{
+  "url": "https://mastodon.social/@Gargron/1",
+  "capturedAt": "2027-01-01T15:52:29Z",
+  "captureMethod": "client",
+  "category": "discussion",
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Eugen Rochko on mastodon.social: \"Hello world\"",
+    "author": "Eugen Rochko (@Gargron@mastodon.social)",
+    "published": "2016-03-16",
+    "language": "en-GB"
+  }
+}

@@ -878,6 +878,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/highlights/{id}/describe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes the description of a capture again, when it could not be made */
+        post: operations["describeCapture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/highlights/{id}": {
         parameters: {
             query?: never;
@@ -2676,6 +2693,7 @@ export interface components {
             dimensions?: number;
             minSimilarity?: number;
             queryInstruction?: string;
+            queryMinSimilarity?: number;
             chunkBytes?: number;
             limit?: number;
         };
@@ -2702,6 +2720,8 @@ export interface components {
             /** Format: date */
             date: string;
             version: string;
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
             older?: boolean;
         };
         AiSetting: {
@@ -2730,6 +2750,7 @@ export interface components {
             dimensions: number;
             minSimilarity: number;
             queryInstruction?: string;
+            queryMinSimilarity?: number;
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */
@@ -3914,6 +3935,7 @@ export interface components {
             blocks: components["schemas"]["Block"][];
             extractor: components["schemas"]["ExtractorInfo"];
             quality: number;
+            missing?: string;
         };
         ItemEnrichment: {
             itemId: string;
@@ -3939,6 +3961,7 @@ export interface components {
                 source: ("captions" | "transcribe" | "watch" | "page") | null;
                 partial: boolean;
                 error: string | null;
+                possible?: boolean;
             };
             visual: {
                 status: components["schemas"]["MediaStageStatus"];
@@ -4152,6 +4175,10 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "audio" | "video";
+            src: string;
+        } | {
+            /** @constant */
+            kind: "vimeo";
             src: string;
         };
         /** @enum {string} */
@@ -4488,7 +4515,15 @@ export interface components {
                 width: number;
                 height: number;
                 spans: components["schemas"]["PdfSpan"][];
+                links?: components["schemas"]["PdfLink"][];
             }[];
+        };
+        PdfLink: {
+            href: string;
+            x: number;
+            y: number;
+            w: number;
+            h: number;
         };
         PdfSpan: {
             o: number;
@@ -6924,6 +6959,35 @@ export interface operations {
                 content: {
                     "application/octet-stream": string;
                 };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    describeCapture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request failed; `error` says why. */
             default: {

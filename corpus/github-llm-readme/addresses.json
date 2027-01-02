@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "Language models on the command-line": "https://www.youtube.com/watch?v=QUXQNi6jQ30",
+    "Tips for using LLM with Bash or Zsh": "https://llm.datasette.io/en/stable/usage.html#tips-for-using-llm-with-bash-or-zsh",
+    "Viewing fragments in your logs": "https://llm.datasette.io/en/stable/fragments.html#viewing-fragments-in-your-logs",
+    "Prompts and responses are logged to the database": "https://llm.datasette.io/en/stable/plugins/tutorial-model-plugin.html#prompts-and-responses-are-logged-to-the-database",
+    "-s/–short mode": "https://llm.datasette.io/en/stable/logging.html#s-short-mode"
+  }
+}

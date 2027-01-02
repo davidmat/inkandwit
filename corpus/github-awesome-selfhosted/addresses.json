@@ -1,0 +1,12 @@
+{
+  "pictures": [
+    "https://github.com/awesome-selfhosted/awesome-selfhosted/raw/master/_static/awesome.png"
+  ],
+  "links": {
+    "awesome-selfhosted.net/": "https://awesome-selfhosted.net/",
+    "BigBlueButton": "https://bigbluebutton.org/",
+    "browser games": "https://en.wikipedia.org/wiki/Browser_game",
+    "ESMira": "https://esmira.kl.ac.at/",
+    "OpenMediaVault": "https://www.openmediavault.org/"
+  }
+}

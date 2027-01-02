@@ -13,7 +13,7 @@ Components often need to change what’s on the screen as a result of an interac
 
 Here’s a component that renders a sculpture image. Clicking the “Next” button should show the next sculpture by changing the `index` to `1`, then `2`, and so on. However, this **won’t work** (you can try it!):
 
-```
+```js
 import { sculptureList } from './data.js';
 
 export default function Gallery() {
@@ -97,7 +97,7 @@ function handleClick() {
 
 Now clicking the “Next” button switches the current sculpture:
 
-```
+```js
 import { useState } from 'react';
 import { sculptureList } from './data.js';
 
@@ -181,7 +181,7 @@ const [index, setIndex] = useState(0);
 
 You can have as many state variables of as many types as you like in one component. This component has two state variables, a number `index` and a boolean `showMore` that’s toggled when you click “Show details”:
 
-```
+```js
 import { useState } from 'react';
 import { sculptureList } from './data.js';
 
@@ -237,7 +237,7 @@ Internally, React holds an array of state pairs for every component. It also mai
 
 This example **doesn’t use React** but it gives you an idea of how `useState` works internally:
 
-```
+```js
 let componentHooks = [];
 let currentHookIndex = 0;
 
@@ -411,7 +411,7 @@ State is local to a component instance on the screen. In other words, **if you r
 
 In this example, the `Gallery` component from earlier is rendered twice with no changes to its logic. Try clicking the buttons inside each of the galleries. Notice that their state is independent:
 
-```
+```js
 import Gallery from './Gallery.js';
 
 export default function Page() {
@@ -452,7 +452,7 @@ When you press “Next” on the last sculpture, the code crashes. Fix the logic
 
 After fixing the crash, add a “Previous” button that shows the previous sculpture. It shouldn’t crash on the first sculpture.
 
-```
+```js
 import { useState } from 'react';
 import { sculptureList } from './data.js';
 

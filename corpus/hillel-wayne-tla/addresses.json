@@ -1,0 +1,10 @@
+{
+  "pictures": [],
+  "links": {
+    "a free online guide": "https://old.learntla.com/",
+    "search page": "https://www.learntla.com/search.html",
+    "roadmap": "https://www.learntla.com/whatsnew.html#roadmap",
+    "Sphinx": "https://www.sphinx-doc.org/en/master/",
+    "spec": "https://github.com/hwayne/learntla-v2/blob/master/docs/_extensions/specification.py"
+  }
+}

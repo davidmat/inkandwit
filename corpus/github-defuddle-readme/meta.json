@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:22:46Z",
   "captureMethod": "client",
   "category": "github-readme",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load",
+  "expect": {
+    "title": "kepano/defuddle",
+    "author": null,
+    "published": null,
+    "language": "en"
+  }
 }

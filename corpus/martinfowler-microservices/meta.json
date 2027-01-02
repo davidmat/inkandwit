@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-08T00:50:42Z",
   "captureMethod": "client",
   "category": "long-form",
-  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Microservices",
+    "author": "James Lewis, Martin Fowler",
+    "published": "2014-03-25",
+    "language": null
+  }
 }

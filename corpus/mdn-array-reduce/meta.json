@@ -3,5 +3,11 @@
   "capturedAt": "2026-12-07T21:23:56Z",
   "captureMethod": "client",
   "category": "documentation",
-  "capturedWith": "Chrome (desktop), rendered DOM serialised after load"
+  "capturedWith": "Chrome (desktop), rendered DOM serialised after load",
+  "expect": {
+    "title": "Array.prototype.reduce()",
+    "author": null,
+    "published": "2026-10-26",
+    "language": "en-US"
+  }
 }
