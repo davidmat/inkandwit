@@ -205,8 +205,11 @@ export function useLibraryList({
     }
   }, []);
 
+  /** How many rows the read on its way is for, so that one asked in its place is for as many. */
+  const wants = useRef(0);
   const load = useCallback(
     async (wanted: number) => {
+      wants.current = wanted;
       const turn = ++latest.current;
       const aroundTurn = ++around.current;
       addingFrom.current = null;
@@ -261,7 +264,10 @@ export function useLibraryList({
     [asks, readAround, during, put, shown],
   );
 
-  const reload = useCallback(() => void load(shown()?.items.length ?? 0), [load, shown]);
+  const reload = useCallback(
+    () => void load(shown()?.items.length ?? wants.current),
+    [load, shown],
+  );
 
   const more = useCallback(async () => {
     const list = shown();
@@ -296,7 +302,7 @@ export function useLibraryList({
   /** Reads the first page alone, and what stands around the list only when something is new. */
   const look = useCallback(async () => {
     const list = shown();
-    if (!list) return load(0);
+    if (!list) return load(wants.current);
     const turn = latest.current;
     try {
       const { answer, since } = await during(() => asks({ limit: PAGE_SIZE }));

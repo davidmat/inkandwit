@@ -290,6 +290,22 @@ describe("a long list", () => {
     expect(api.listItems.mock.calls).toEqual([[{ limit: 150, shelf: "reading" }]]);
     window.history.replaceState(null, "", "/");
   });
+
+  it("is as long as it was when something changes while it is read again (#870)", async () => {
+    window.history.replaceState({ __TSR_key: "busy" }, "", "/");
+    const { api } = library(many(120));
+    const first = render(show(api));
+    fireEvent.click(await screen.findByRole("button", { name: /^Show 50 more/ }));
+    await settled();
+    expect(titles()).toHaveLength(100);
+    first.unmount();
+    render(show(api));
+    // The reader saved its place as it was left, which the list hears before its rows are here.
+    libraryChanged();
+    await settled();
+    expect(titles()).toHaveLength(100);
+    window.history.replaceState(null, "", "/");
+  });
 });
 
 describe("what changed elsewhere (#871)", () => {
