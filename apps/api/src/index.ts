@@ -170,7 +170,7 @@ import {
 import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
-import { xHasMore } from "./integrations/x-compliance";
+import { xHasMore } from "./integrations/x-api";
 import { requestInvite } from "./invite-requests";
 import { invites } from "./invites";
 import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";

@@ -7,7 +7,7 @@
 import type { LinkCheck } from "@library/schema";
 import { type Connector, type Discovery, recognise, type SourceIo } from "@library/sources";
 import { podcastFeed } from "./integrations/podcasts";
-import { xHasMore } from "./integrations/x-compliance";
+import { xHasMore } from "./integrations/x-api";
 import type { Library } from "./library";
 import { now } from "./util";
 

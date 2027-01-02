@@ -1427,6 +1427,33 @@ export async function anyCopy(library: D1Database, url: string): Promise<string 
   return thread?.length ? renderXCapture(thread, url) : null;
 }
 
+/** The step that writes an emptied item's content, and marks a snapshot that was overwritten. */
+export const REMOVER = "x-compliance";
+
+/**
+ * Whether saving a kept link again reads X again (decisions 1900 and 1908): the kept copy is not
+ * whole or may have grown, or the item was emptied for a post that went and what X still has of
+ * the thread is kept by now. The item is the member's own: whoever asks found it in their library.
+ * It is here and not in `x-compliance.ts` because what checks a link must not import that step: the
+ * circle it closes leaves constants undefined.
+ */
+export async function xHasMore(
+  library: D1Database,
+  userId: string,
+  itemId: string,
+  url: string,
+): Promise<boolean> {
+  if (!postOf(url)) return false;
+  if (await xCopyFallsShort(library, url)) return true;
+  const emptied = await library
+    .prepare(
+      "SELECT 1 AS found FROM contents WHERE user_id = ? AND item_id = ? AND extractor_name = ?",
+    )
+    .bind(userId, itemId, REMOVER)
+    .first<{ found: number }>();
+  return emptied !== null && (await anyCopy(library, url)) !== null;
+}
+
 /** A claim older than this is taken over: the save holding it has died. */
 const CLAIM_EXPIRES_MS = 60_000;
 /** How long a second save waits for the first one's capture, and how often it looks. */

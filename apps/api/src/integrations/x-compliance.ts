@@ -17,15 +17,14 @@ import { unindexStatements } from "../search";
 import { deleteVectors } from "../vectors";
 import { integrationOn } from "./gateway";
 import {
-  anyCopy,
   captureIds,
   postOf,
+  REMOVER,
   replacedCopy,
   X_FILE_TIMEOUT_MS,
   type XApi,
   XPostUnavailable,
   xCapture,
-  xCopyFallsShort,
 } from "./x-api";
 import { xUpkeep } from "./x-booking";
 import { noteEdits } from "./x-edits";
@@ -64,9 +63,6 @@ export const REMOVED_BLOCKS = removedBlocks(NOTICE);
 export const PART_REMOVED_BLOCKS = removedBlocks(PART_NOTICE);
 
 const REMOVED_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Removed from X</title></head><body><p>${NOTICE}</p></body></html>`;
-
-/** What writes an emptied item's content, and marks a snapshot that was overwritten. */
-const REMOVER = "x-compliance";
 
 type Compliance = Libraries & Pick<Env, "SNAPSHOTS" | "VECTORS" | "INGEST" | "WORKLOADS">;
 
@@ -537,28 +533,6 @@ export async function readWhatIsLeft(
         .run();
   }
   return restored ? { restored } : {};
-}
-
-/**
- * Whether saving a kept link again reads X again (decisions 1900 and 1908): the kept copy is not
- * whole or may have grown, or the item was emptied for a post that went and what X still has of
- * the thread is kept by now. The item is the member's own: whoever asks found it in their library.
- */
-export async function xHasMore(
-  library: D1Database,
-  userId: string,
-  itemId: string,
-  url: string,
-): Promise<boolean> {
-  if (!postOf(url)) return false;
-  if (await xCopyFallsShort(library, url)) return true;
-  const emptied = await library
-    .prepare(
-      "SELECT 1 AS found FROM contents WHERE user_id = ? AND item_id = ? AND extractor_name = ?",
-    )
-    .bind(userId, itemId, REMOVER)
-    .first<{ found: number }>();
-  return emptied !== null && (await anyCopy(library, url)) !== null;
 }
 
 /** Most items looked into before one check: each costs a read of its snapshot. */
