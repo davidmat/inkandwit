@@ -48,6 +48,17 @@ export const librarianScreens: Screen[] = [
       await page.locator(".chat-count.over").waitFor();
     },
   },
+  {
+    // An answer that stopped at its length, over the many changes its run made (#919, #925).
+    name: "chat-at-length",
+    path: "/chat",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByLabel("Message the Librarian").fill("Tag and sum up all I have on undo.");
+      await page.getByRole("button", { name: "Send" }).click();
+      await page.getByRole("button", { name: "Ask for the rest" }).waitFor();
+    },
+  },
   { name: "activity", path: "/activity", states: ["ready", "empty"] },
 ];
 

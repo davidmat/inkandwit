@@ -13,13 +13,16 @@ import "@library/reader/lazy";
 import "@library/reader/text.css";
 import type { ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useAction } from "./action";
+import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
 import { useBarsAway } from "./bars";
 import { Icon } from "./Icon";
-import { Failure, Loading, Menu, Said } from "./Layout";
+import { Failure, Loading, Menu } from "./Layout";
 import { PlayerControls, YouTubePlayer } from "./Media";
 import { notify } from "./notify";
 import { hideRepeatedTitle, offerWayBack } from "./text-body";
+import { textScale } from "./use-media";
 import { Time } from "./when";
 
 /** What the article pane does for the keyboard (`m`, `s`, `v`, `c`). */
@@ -46,6 +49,7 @@ export function firstOrigin(setting: Source["content"] | undefined, kind: Entry[
  * toolbar keeps Save or "Saved", previous and next, and the rest moves behind More (decision 790).
  * The article is as wide as the reader's measure on an upright tablet (decision 834), which is
  * between the two at the default text size.
+ * They are for text at the usual size, and grow with the size set in the browser (`textScale`).
  */
 export const BAR_NEEDS = { save: 540, saved: 630 };
 
@@ -143,7 +147,7 @@ export function PeriodicalsArticle({
   const [expired, setExpired] = useState(false);
   /** The page version is being fetched while the feed's version is shown. */
   const [fetchingPage, setFetchingPage] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const { run: act, fail } = useAction({ name: "entry-failed" });
   const [selected, setSelected] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -186,7 +190,7 @@ export function PeriodicalsArticle({
     setContent(null);
     setLoadError(null);
     setExpired(false);
-    setActionError(null);
+    fail(null);
     setSelected(false);
     setFetchingPage(false);
     const failed = (error: unknown) => {
@@ -267,15 +271,6 @@ export function PeriodicalsArticle({
     return () => document.removeEventListener("selectionchange", onSelection);
   }, []);
 
-  const act = useCallback(async (action: () => Promise<unknown>) => {
-    try {
-      setActionError(null);
-      await action();
-    } catch (error) {
-      setActionError((error as Error).message);
-    }
-  }, []);
-
   const read = entry?.readAt != null;
   const toggleRead = useCallback(() => {
     if (!entry) return;
@@ -335,7 +330,7 @@ export function PeriodicalsArticle({
   /** The saved entry's place in the library. */
   const saved =
     entry?.state === "saved" && entry.itemId ? `/items/${encodeURIComponent(entry.itemId)}` : null;
-  const compact = room !== null && room < (saved ? BAR_NEEDS.saved : BAR_NEEDS.save);
+  const compact = room !== null && room < (saved ? BAR_NEEDS.saved : BAR_NEEDS.save) * textScale();
   const sourceName = source?.title ?? entry?.sourceTitle ?? source?.address ?? "";
   const pageFailed = content?.pageError ?? null;
 
@@ -452,11 +447,10 @@ export function PeriodicalsArticle({
           </Menu>
         ) : null}
       </nav>
-      <Said message={actionError} />
       {expired ? (
         // Nothing went wrong: an entry leaves after its 30 days. Said calmly, as a thing that is
         // no longer here (decision 906), not in the red of a fault.
-        <div className="failure calm" role="status">
+        <Status as="div" className="failure calm">
           <p>
             <strong>This entry has expired.</strong> Entries leave Feeds 30 days after they arrive
             unless you save them.
@@ -466,12 +460,12 @@ export function PeriodicalsArticle({
               Open original
             </a>
           ) : null}
-        </div>
+        </Status>
       ) : loadError ? (
         <Failure message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
       ) : !entry && entryError === "gone" ? (
         <div className="failure calm">
-          <p role="status">This entry is not in Feeds: it was removed, or the link is wrong.</p>
+          <Status>This entry is not in Feeds: it was removed, or the link is wrong.</Status>
           <a className="button" href={listHref}>
             Back to the list
           </a>
@@ -514,14 +508,12 @@ export function PeriodicalsArticle({
             />
           ) : null}
           {fetchingPage ? (
-            <p className="muted feed-note" role="status">
-              Reading the full page…
-            </p>
+            <Status className="muted feed-note">Reading the full page…</Status>
           ) : null}
           {pageFailed && content?.origin === "feed" ? (
             // The site kept its page to itself; the feed's own text follows. A thing that is
             // away, said calmly (decision 906).
-            <div className="feed-note failure calm" role="status">
+            <Status as="div" className="feed-note failure calm">
               <p>
                 <strong>The full page could not be read.</strong> {pageFailed}
               </p>
@@ -533,7 +525,7 @@ export function PeriodicalsArticle({
               >
                 Open original
               </a>
-            </div>
+            </Status>
           ) : null}
           {content === null ? <Loading rows={8} label="Loading the article…" /> : null}
           {content && content.blocks.length === 0 ? (
@@ -546,7 +538,7 @@ export function PeriodicalsArticle({
           ) : null}
           <div ref={root} data-testid="reader" className="feed-reader" />
           {selected ? (
-            <div className="feed-selection" role="status">
+            <Status as="div" className="feed-selection">
               <span>Entries cannot be highlighted. Save it to highlight in the library.</span>
               <button
                 type="button"
@@ -561,7 +553,7 @@ export function PeriodicalsArticle({
               >
                 Save to highlight
               </button>
-            </div>
+            </Status>
           ) : null}
         </>
       )}

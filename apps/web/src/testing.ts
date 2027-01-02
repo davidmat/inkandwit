@@ -138,6 +138,8 @@ export function emptyApi(): Api {
     pageKinds: vi.fn(async () => ({ kinds: [] })),
     pages: vi.fn(async () => ({ pages: [], next: null })),
     page: fail("page"),
+    pageVersion: fail("pageVersion"),
+    restorePageVersion: fail("restorePageVersion"),
     commentOnPage: fail("commentOnPage"),
     replyToComment: fail("replyToComment"),
     librarianRuns: fail("librarianRuns"),

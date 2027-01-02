@@ -66,6 +66,9 @@ export const toBeShown = async (page: Page) => {
   await page.addInitScript(() => localStorage.setItem("screens.show", "1"));
 };
 
+/** The size of text in a browser whose member never changed it. */
+const USUAL_TEXT = 16;
+
 /** Starts the fixture server and Chromium; `open` draws one screen and gives its page. */
 export async function startHarness(port = 5199) {
   const root = fileURLToPath(new URL("..", import.meta.url));
@@ -80,11 +83,27 @@ export async function startHarness(port = 5199) {
     logLevel: "error",
   });
   await server.listen();
-  const browser: Browser = await chromium.launch(
-    process.env.PLAYWRIGHT_CHROMIUM_PATH
-      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
-      : {},
-  );
+  const launch = (args: string[] = []): Promise<Browser> =>
+    chromium.launch({
+      args,
+      ...(process.env.PLAYWRIGHT_CHROMIUM_PATH
+        ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
+        : {}),
+    });
+  const usual = await launch();
+  // The size of text is set for a whole browser, so each other size has one of its own.
+  const resized = new Map<number, Promise<Browser>>();
+  const browserAt = (textSize: number) => {
+    if (textSize === USUAL_TEXT) return usual;
+    const known = resized.get(textSize);
+    if (known) return known;
+    // The flag replaces the one Playwright gives a mouse with, so that is said again.
+    const mouse =
+      "primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+    const started = launch([`--blink-settings=${mouse},defaultFontSize=${textSize}`]);
+    resized.set(textSize, started);
+    return started;
+  };
   return {
     async open(
       screen: Screen,
@@ -93,8 +112,10 @@ export async function startHarness(port = 5199) {
       state: State,
       /** Runs before the page loads, such as an init script or an emulated media feature. */
       before?: (page: Page) => Promise<void>,
+      /** The size of text its member set in the browser (decision 1653). */
+      textSize = USUAL_TEXT,
     ): Promise<Page> {
-      const page = await browser.newPage({
+      const page = await (await browserAt(textSize)).newPage({
         viewport: SIZES[size],
         colorScheme: theme,
         deviceScaleFactor: 1,
@@ -150,7 +171,8 @@ export async function startHarness(port = 5199) {
       return page;
     },
     async close() {
-      await browser.close();
+      await usual.close();
+      for (const browser of resized.values()) await (await browser).close();
       await server.close();
     },
   };

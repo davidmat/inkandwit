@@ -9,6 +9,7 @@
  */
 import type { ConnectedAssistant, ExtensionConnection, Setup } from "@library/schema";
 import { useEffect, useState } from "react";
+import { Status } from "./announce";
 import type { Api } from "./api";
 import { askToAdd } from "./events";
 import { notify } from "./notify";
@@ -283,7 +284,7 @@ function Connected({ api }: { api: Api }) {
       ) : (
         <p className="muted">No extension or iPhone app is connected to your account.</p>
       )}
-      {said ? <p role="status">{said}</p> : null}
+      {said ? <Status>{said}</Status> : null}
       {error ? <p role="alert">{error}</p> : null}
     </>
   );
@@ -363,7 +364,7 @@ function ConnectedAssistants({ api }: { api: Api }) {
       ) : (
         <p className="muted">No assistant is connected to your account.</p>
       )}
-      {said ? <p role="status">{said}</p> : null}
+      {said ? <Status>{said}</Status> : null}
       {error ? <p role="alert">{error}</p> : null}
     </>
   );

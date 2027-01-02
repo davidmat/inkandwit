@@ -1,5 +1,5 @@
 /** The demo library's part for the Encyclopedia's pages and the comments on them. */
-import type { EncyclopediaIndex, Item, Page, PageSummary } from "@library/schema";
+import type { EncyclopediaIndex, Item, Page, PageSummary, PageVersion } from "@library/schema";
 import { itemById } from "../library/fixtures.ts";
 import { DAY, HOUR, item, NOW } from "../make.ts";
 import { QUOTE_1, QUOTE_2 } from "../reader/fixtures.ts";
@@ -153,6 +153,13 @@ export const PAGE: Page = {
       shelf: "reading",
       asOf: { day: "2024-11-12", basis: "published" },
       capture: null,
+      passages: [
+        {
+          quote:
+            "Scaffolding is what we build around a model: the tools, the prompts and the checks that let it act.",
+          verbatim: false,
+        },
+      ],
     },
     {
       type: "highlight",
@@ -193,6 +200,7 @@ export const PAGE: Page = {
       shelf: "reading",
       asOf: { day: "2026-11-20", basis: "saved" },
       capture: null,
+      passages: [{ quote: "Every action an agent takes should be logged.", verbatim: true }],
     },
   ],
   links: [
@@ -212,6 +220,13 @@ export const PAGE: Page = {
     },
   ],
   notes: [],
+  doubts: [
+    {
+      sentence:
+        "One thread holds that the part that lasts is the undo log that keeps people in control. [item:t1]",
+      why: "wording",
+    },
+  ],
   comments: [
     {
       id: "cm1",
@@ -274,6 +289,34 @@ export const PAGE: Page = {
   mergedInto: null,
   generatedAt: NOW - DAY + HOUR,
   createdAt: NOW - 4 * DAY,
+};
+
+/** What the demo page said before its last revision, and what it says since (#1024). */
+const ADDED =
+  "One thread holds that the part that lasts is the undo log that keeps people in control. [item:t1]";
+
+export const PAGE_NOW: PageVersion = {
+  ...(PAGE.revisions[0] as PageVersion),
+  pageId: PAGE.id,
+  title: PAGE.title,
+  summary: PAGE.summary,
+  body: PAGE.body,
+  withheld: false,
+  citations: PAGE.citations,
+  added: [ADDED],
+  removed: [],
+  current: true,
+};
+
+export const PAGE_BEFORE: PageVersion = {
+  ...PAGE_NOW,
+  ...(PAGE.revisions[1] as PageVersion),
+  body: PAGE.body.replace(`\n\n${ADDED}`, ""),
+  added: [
+    "The revisit argues the scaffolding is the domain knowledge the essay warned about. [highlight:h2]",
+  ],
+  removed: ["Whether any of it will last is not settled in your reading. [item:a1]"],
+  current: false,
 };
 
 /**
@@ -351,7 +394,7 @@ const TOPIC_SOURCES: {
     shelf: "reading",
     day: "2026-10-02",
     basis: "published",
-    says: "A long-running agent has to survive a restart.",
+    says: "A long-running agent has to survive a restart, which Durable Objects are made for.",
     passages: [
       {
         say: "So every step is written down before it runs.",

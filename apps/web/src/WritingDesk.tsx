@@ -490,13 +490,7 @@ function DraftEditor({
   // not be done is said there too, in the same notice's place, and stays until it is closed or
   // the next try works (decision 907). Only a draft that could not be loaded is said in the page.
   const say = (text: string) => notify({ name: "draft", text });
-  const run = useCallback(async (action: () => Promise<unknown>) => {
-    try {
-      await action();
-    } catch (e) {
-      notify({ name: "draft", text: (e as Error).message, stays: true });
-    }
-  }, []);
+  const { run } = useAction({ name: "draft" });
   const [error, setError] = useState<string | null>(null);
 
   // The words of this page until the Library has them, and whether the browser keeps them too.

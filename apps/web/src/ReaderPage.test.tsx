@@ -10,7 +10,7 @@ import type { Api } from "./api";
 import { CHANGED } from "./events";
 import { withSource } from "./ItemMarks";
 import { ItemPage } from "./ItemPage";
-import { type Passage, passageIn } from "./linked-passage";
+import { type Passage, passageIn, wordsHash } from "./linked-passage";
 import { Notices } from "./Notices";
 import { listAt, neighboursOf } from "./neighbours";
 import { clearNotices } from "./notify";
@@ -247,6 +247,29 @@ describe("a link to a passage (#887)", () => {
     expect(screen.getByRole("button", { name: "Details" }).getAttribute("aria-expanded")).toBe(
       "true",
     );
+  });
+
+  it("opens at words nobody marked, and points them out (#1025)", async () => {
+    expect(passageIn(wordsHash("50% of it, or more"))).toEqual({
+      type: "words",
+      id: "50% of it, or more",
+    });
+    // The router may have read the address already.
+    expect(passageIn("words-50% of it")).toEqual({ type: "words", id: "50% of it" });
+    const page = await open(api({}, { ...ITEM, readingOffset: 60 }), {
+      passage: { type: "words", id: "language has" },
+    });
+    await waitFor(() => expect(scrolled).toContain("language has"));
+    expect(page.container.querySelector("mark.linked-words")?.textContent).toBe("language has");
+    expect(screen.queryByRole("dialog", { name: "Highlight" })).toBeNull();
+  });
+
+  it("says when the words are in the text no more, and opens where it was left", async () => {
+    await open(api({}, { ...ITEM, readingOffset: 50 }), {
+      passage: { type: "words", id: "words of an older text" },
+    });
+    await screen.findByText("That passage is no longer in the text.");
+    expect(scrolled).toEqual(["Every language has a way."]);
   });
 
   it("says when it is gone, and opens where the text was left", async () => {

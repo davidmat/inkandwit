@@ -23,6 +23,22 @@ export const encyclopediaScreens: Screen[] = [
       await page.getByRole("button", { name: "Comment on this passage" }).waitFor();
     },
   },
+  {
+    // A number in the text was pressed: the passage its sentence rests on, beside it (#1025).
+    name: "encyclopedia-cited",
+    path: "/encyclopedia/pg1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("link", { name: /^Source 2:/ }).click();
+      await page.getByRole("dialog", { name: "Source 2" }).waitFor();
+    },
+  },
+  // What the page said at an earlier revision, with what that one changed (#1024).
+  {
+    name: "encyclopedia-revision",
+    path: "/encyclopedia/pg1?revision=2",
+    states: ["ready", "empty", "loading", "error"],
+  },
   // A long Topic page: forty items and thirty sources (#366).
   { name: "encyclopedia-topic", path: "/encyclopedia/pg2", states: ["ready"] },
   {
@@ -66,5 +82,6 @@ export const encyclopediaTitles: Title[] = [
   ["/encyclopedia?find=agent", "Encyclopedia · Ink & Wit"],
   ["/encyclopedia?find=zebra", "Encyclopedia · Ink & Wit"],
   ["/encyclopedia/pg1", "Agent scaffolding · Encyclopedia · Ink & Wit"],
+  ["/encyclopedia/pg1?revision=2", "Agent scaffolding, revision 2 · Encyclopedia · Ink & Wit"],
   ["/encyclopedia/pg2", "AI agents · Encyclopedia · Ink & Wit"],
 ];
