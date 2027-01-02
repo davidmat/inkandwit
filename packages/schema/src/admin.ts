@@ -44,6 +44,9 @@ export const AiPrice = AiRates.extend({
 });
 export type AiPrice = z.infer<typeof AiPrice>;
 
+/** How a speech model is asked. They are `SPEECH_PROTOCOLS` in `@library/ai`, which a test holds them to. */
+export const AI_SPEECH_PROTOCOLS = ["whisper", "deepgram", "xai"] as const;
+
 const modelName = z.string().trim().min(1).max(200);
 
 /** One workload's model setting. Which fields apply depends on `kind`. */
@@ -90,6 +93,8 @@ export const AiSetting = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("speech"),
     model: modelName,
+    /** How the model is asked (decision 1990); absent for Whisper. */
+    protocol: z.enum(AI_SPEECH_PROTOCOLS).optional(),
     chunkBytes: z.number().int().positive().max(25_000_000),
     price: AiPrice,
   }),
@@ -140,7 +145,7 @@ export const AiCatalogueModel = z.object({
   scores: z.partialRecord(z.enum(AI_WORKLOADS), AiScore).optional(),
   note: z.string().optional(),
   caseField: z.enum(["input", "state"]).optional(),
-  protocol: z.enum(["workers-ai", "openai", "gemini"]).optional(),
+  protocol: z.enum(["workers-ai", "openai", "gemini", ...AI_SPEECH_PROTOCOLS]).optional(),
   dimensions: z.number().int().positive().optional(),
   minSimilarity: z.number().optional(),
   queryInstruction: z.string().min(1).max(500).optional(),

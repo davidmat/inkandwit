@@ -425,7 +425,8 @@
               notes, pictures you captured, at most four figures of a page you saved, and what you
               ask in Chat, to summarise, link, describe and answer. What the library learned about you and what you told the Librarian go
               with it, where an answer or a suggestion needs them. When you ask for a feed to be
-              made from a page, it receives an outline of that page.
+              made from a page, it receives an outline of that page. It may keep what it receives for up
+              to 30 days, and longer where its safety systems flag it or the law asks for that.
             </li>
             <li>
               <strong>Google</strong> receives the address of a YouTube video you saved, or of one inside a page you saved, to watch
@@ -434,6 +435,10 @@
             <li>
               <strong>OpenAI</strong> can be chosen by the owner in the place of one of these, and
               then receives the same.
+            </li>
+            <li>
+              <strong>SpaceXSI</strong>, the company behind xAI&rsquo;s Grok, can be chosen by the
+              owner to write down what is said in a recording, and then receives its sound.
             </li>
             <li>
               <strong>Ceramic</strong> receives the Librarian&rsquo;s searches of the web, through
@@ -478,7 +483,7 @@
           <p id="transfers">
             <strong>Outside the European Economic Area.</strong> The databases are in Western
             Europe. Cloudflare, Anthropic, Ceramic and X are companies in the United States, and
-            Google and OpenAI also work there, so data can be handled in the United States. The
+            Google, OpenAI and SpaceXSI also work there, so data can be handled in the United States. The
             law allows that under the European Commission&rsquo;s standard contractual clauses or
             the EU-US Data Privacy Framework.
             <a href="https://docs.inkandwit.app/privacy-records#who-else-handles-the-data"
@@ -489,7 +494,7 @@
           <p>
             What is said in a video or a recording you saved, or in one inside a page you saved, can
             be written down as its transcript. The service then fetches the file and sends its
-            sound to Cloudflare Workers AI; one inside a page is deleted as soon as that is done.
+            sound to Cloudflare Workers AI, or to SpaceXSI where the owner chose that; one inside a page is deleted as soon as that is done.
             For a video on YouTube, its address is sent to Google, which watches it. In a page this
             happens by itself for at most the first three, and for any other when you ask.
           </p>

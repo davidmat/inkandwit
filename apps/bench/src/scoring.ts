@@ -647,6 +647,8 @@ export function wordErrorRate(reference: string, hypothesis: string): number {
   return (previous[hyp.length] ?? 0) / ref.length;
 }
 
+const HEARD_BYTES = 1_048_576;
+
 async function transcribe(c: TranscribeCase, ctx: ScoreContext<"transcribe">): Promise<Outcome> {
   let audio: Uint8Array;
   try {
@@ -656,7 +658,8 @@ async function transcribe(c: TranscribeCase, ctx: ScoreContext<"transcribe">): P
   }
   let text = "";
   try {
-    const piece = audio.subarray(0, ctx.models.transcribeChunkBytes);
+    // Every model hears the same, whatever the app gives it in one piece (decision 1990).
+    const piece = audio.subarray(0, Math.min(ctx.models.transcribeChunkBytes, HEARD_BYTES));
     const result = await ctx.models.transcribe(
       piece,
       "standard",

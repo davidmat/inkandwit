@@ -335,6 +335,12 @@ describe("telling what came", () => {
     expect(
       await tell({ type: null, body: "ID3\0\0" }, "https://example.com/talk.mp3"),
     ).toMatchObject({ kind: "file", type: "audio" });
+    // As Wikimedia sends its recordings.
+    expect(await tell({ type: "application/ogg", body: "OggS\0\x02" })).toEqual({
+      kind: "file",
+      type: "audio",
+      mediaType: "audio/ogg",
+    });
     expect(await tell({ type: "application/xhtml+xml", body: "<?xml version='1.0'?>" })).toEqual({
       kind: "page",
     });

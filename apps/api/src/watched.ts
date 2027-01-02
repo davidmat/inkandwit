@@ -82,7 +82,7 @@ export async function watchWhole(
     const clip =
       end !== null && all.length > 1 ? { start, end, of: all.at(-1)?.end ?? end } : undefined;
     stretch.heard = await once(
-      clip ? ["watch", `${start}-${end}`, "told"] : ["watch"],
+      clip ? ["watch", `${start}-${end}`, "told 2"] : ["watch"],
       () => watchTranscript(models, url, "essential", clip),
       (heard) => !heard.partial && heard.cues.length > 0,
     );
