@@ -704,12 +704,12 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
           if (PLACE[name] !== undefined && PLACE[name] !== "store" && !asksRegister)
             strayed.add(name);
       });
-      work?.again?.();
+      await work?.again?.();
       const here = await answer(await send({ ...testEnv, DB: heard.db } as typeof testEnv));
       await settleBackground();
       const stagesHere = await staged();
       const inTheDatabase = await keptIn(fromDatabase);
-      work?.after?.();
+      await work?.after?.();
       if (JSON.stringify(inTheStore) === was) unchanged.push(change.name);
       if (stagesThere !== stagesHere)
         problems.push(`${change.name}: stages\n  there ${stagesThere}\n  here  ${stagesHere}`);

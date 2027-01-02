@@ -7,7 +7,6 @@ import { env } from "cloudflare:test";
 import { samplePaper } from "../../../packages/extractor/test/make-pdf";
 import { useFeeds } from "../src/made-feeds";
 import type { StageDeps } from "../src/pipeline";
-import { answersPlainly, faux } from "./agent";
 import { StandInFeeds } from "./feeds";
 import { call, drainQueue, noFetch, resetModels, settleBackground } from "./helpers";
 import { article } from "./intelligence";
@@ -34,9 +33,9 @@ export interface AtWork {
   query?: string;
   headers?: Record<string, string>;
   /** Before the change is made a second time, in the database. */
-  again?: () => void;
+  again?: () => void | Promise<void>;
   /** When both are made. */
-  after?: () => void;
+  after?: () => void | Promise<void>;
 }
 const inDeleted: AtWork["ready"] = async (alice, library) => {
   await call(`/items/${library.item}`, { method: "DELETE", cookie: alice.cookie });
@@ -97,16 +96,21 @@ const aListing = () => {
       : runner(model, body, workload, route);
 };
 const PAPER = samplePaper();
+/**
+ * The stand-in for the Librarian's model, asked for when it is used: each test file sets one up
+ * anew, and this module is kept from one file to the next, so what it imports at its start can be
+ * the one of an earlier file, which nothing asks any more.
+ */
+const model = () => import("./agent");
 export const AT_WORK: Record<string, AtWork> = {
-  // A question whose run fails is an error, so the model has an answer to give. And many of them:
-  // the schedule's runs that an earlier file started for every account may still be asking.
+  // A question whose run fails is an error, so the model has an answer to give.
   webmcpAsk: {
     ready: async () => {
-      answersPlainly(2000);
+      (await model()).answersPlainly();
       return {};
     },
-    again: () => answersPlainly(2000),
-    after: () => faux.setResponses([]),
+    again: async () => (await model()).answersPlainly(),
+    after: async () => (await model()).faux.setResponses([]),
   },
   makeSource: {
     ready: async () => {

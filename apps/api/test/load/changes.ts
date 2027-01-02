@@ -76,7 +76,7 @@ export async function measureChange(o: Operation, items: number, each?: Each): P
       ...counted.take(),
     });
   }
-  work?.after?.();
+  await work?.after?.();
   return costs;
 }
 
