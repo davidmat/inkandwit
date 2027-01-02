@@ -1,0 +1,13 @@
+{
+  "url": "https://www.themarginalian.org/2014/09/01/sally-kohn-clickbait-ted/",
+  "capturedAt": "2027-01-02T12:22:26Z",
+  "captureMethod": "client",
+  "category": "mixed-media",
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates",
+  "expect": {
+    "title": "Click Like You Give a Damn: The Politics of Linkbait and How Feeding on Buzz Ensures a Malnourished Soul",
+    "author": "Maria Popova",
+    "published": "2014-09-01",
+    "language": "en-US"
+  }
+}

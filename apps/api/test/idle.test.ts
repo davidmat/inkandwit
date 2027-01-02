@@ -145,11 +145,11 @@ describe("the schedule on a day with nothing to do", () => {
     await encyclopediaSchedule(testEnv, back.runtime, at, EVERYONE);
     expect(back.calls).toEqual(["review", "discover", "periodicals", "upkeep"]);
 
-    // An admin's "Run now" does not ask whether the member is here.
+    // An admin's "Run now" does not ask whether the member is here, and no tick's places hold it.
     await setSeen(id, at - SEEN_WITHIN_MS - DAY);
     const forced = recorder(id);
-    await librarianSchedule(testEnv, forced.runtime, at, { force: true });
-    await encyclopediaSchedule(testEnv, forced.runtime, at, { force: true });
+    await librarianSchedule(testEnv, forced.runtime, at, { force: true, limit: 0 });
+    await encyclopediaSchedule(testEnv, forced.runtime, at, { force: true, limit: 0 });
     expect(forced.calls).toEqual(["review", "discover", "periodicals", "upkeep"]);
   });
 
