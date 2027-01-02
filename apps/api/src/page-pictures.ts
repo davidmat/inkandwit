@@ -27,8 +27,12 @@ const TYPES: Record<string, string> = {
 /** `.invalid` never resolves, so one that is left in a text by mistake asks nobody for anything. */
 const STAND_IN = "https://page-picture.invalid/";
 
-/** An `<img>` whose address is a picture: what stands before the address, its quote, and it. */
-const WRITTEN_IN = /(<img\b[^>]*?\ssrc\s*=\s*)(["'])\s*(data:image\/[^"']*)\2/gi;
+/**
+ * An `<img>` whose address is a picture: what stands before the address, and it, in double quotes
+ * or in single ones. A drawing written out may hold the other kind of quote.
+ */
+const WRITTEN_IN =
+  /(<img\b[^>]*?\ssrc\s*=\s*)(?:"\s*(data:image\/[^"]*)"|'\s*(data:image\/[^']*)')/gi;
 
 export interface PagePictures {
   html: string;
@@ -39,15 +43,28 @@ export interface PagePictures {
 /** The page with an address in place of each picture written into it. */
 export function takePictures(html: string): PagePictures {
   const taken = new Map<string, string>();
-  const without = html.replace(WRITTEN_IN, (whole, before: string, quote: string, data: string) => {
-    // Four characters of Base64 are three bytes; an address written out is longer than its picture.
-    if (data.length * 0.75 < LEAST_BYTES) return whole;
-    const address = `${STAND_IN}${taken.size}`;
-    taken.set(address, data);
-    return `${before}${quote}${address}${quote}`;
-  });
+  const without = html.replace(
+    WRITTEN_IN,
+    (whole, before: string, double?: string, single?: string) => {
+      const data = double ?? single ?? "";
+      const quote = double === undefined ? "'" : '"';
+      // Four characters of Base64 are three bytes; an address written out is longer than its picture.
+      if (data.length * 0.75 < LEAST_BYTES) return whole;
+      const address = `${STAND_IN}${taken.size}`;
+      taken.set(address, data);
+      return `${before}${quote}${address}${quote}`;
+    },
+  );
   return { html: without, taken };
 }
+
+/** The characters an attribute may hold escaped, which a drawing written out is full of. */
+const ESCAPED: Record<string, string> = { quot: '"', apos: "'", lt: "<", gt: ">", amp: "&" };
+const unescaped = (text: string) =>
+  text
+    .replace(/&#(?:34|x22);/gi, '"')
+    .replace(/&#(?:39|x27);/gi, "'")
+    .replace(/&(quot|apos|lt|gt|amp);/g, (_, name: string) => ESCAPED[name] ?? "");
 
 /** What a `data:` address holds, when that is a picture of a kind and size that is kept. */
 function pictureIn(data: string): { bytes: Uint8Array; mediaType: string } | null {
@@ -63,7 +80,10 @@ function pictureIn(data: string): { bytes: Uint8Array; mediaType: string } | nul
   try {
     bytes = parameters.some((parameter) => parameter.trim() === "base64")
       ? Uint8Array.from(atob(written.replace(/\s+|%0[ad]/gi, "")), (c) => c.charCodeAt(0))
-      : new TextEncoder().encode(decodeURIComponent(written));
+      : // A percent sign that escapes nothing ("width='100%'") is itself, as in a browser.
+        new TextEncoder().encode(
+          decodeURIComponent(unescaped(written).replace(/%(?![\da-f]{2})/gi, "%25")),
+        );
   } catch {
     return null;
   }

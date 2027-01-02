@@ -95,4 +95,21 @@ describe("pictures written into a page (#1104, decision 1984)", () => {
     expect(addresses).toHaveLength(2);
     expect(new Set(addresses.map(String)).size).toBe(1);
   });
+
+  it("takes a drawing written out with quotes of the other kind, or escaped ones", async () => {
+    const path = "M0 0L9 9".repeat(700);
+    const drawing = (q: string) =>
+      `data:image/svg+xml;utf8,<svg xmlns=${q}http://www.w3.org/2000/svg${q} width=${q}100%${q}><path d=${q}${path}${q}/></svg>`;
+    const { html, taken } = takePictures(
+      `<img src="${drawing("'")}"><img src='${drawing('"')}'><img src="${drawing("&quot;")}">`,
+    );
+    expect(html).not.toContain("data:image");
+    expect(taken.size).toBe(3);
+    const blocks: Block[] = [...taken.keys()].map((src) => ({ type: "image", src, alt: "" }));
+    const { blocks: kept, leftOut } = await keepPictures(env.SNAPSHOTS, "u", "i", blocks, taken);
+    expect(leftOut).toBe(0);
+    const last = images(kept)[2]?.src.split("/").at(-1);
+    const file = await env.SNAPSHOTS.get(`renditions/u/i/assets/${last}`);
+    expect(await file?.text()).toContain('width="100%"');
+  });
 });
