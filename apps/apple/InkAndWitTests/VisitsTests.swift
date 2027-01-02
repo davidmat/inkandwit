@@ -122,6 +122,11 @@ import WebKit
         #expect(sent(server).isEmpty && visits?.now == nil)
     }
 
+    @Test func aBusySiteIsTriedAnotherTime() {
+        for status in [408, 429, 500, 503] { #expect(Visits.sight(of: status) == .away) }
+        for status in [401, 403, 404, 451] { #expect(Visits.sight(of: status) == .asks) }
+    }
+
     @Test func thePageIsKeptByItselfOnlyOnceSomethingWasPassed() throws {
         let address = try #require(URL(string: "https://example.com/story"))
         let check = URL(string: "https://example.com/story?token=1")

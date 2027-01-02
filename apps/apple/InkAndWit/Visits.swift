@@ -30,6 +30,12 @@ final class Visits {
         tried = settings.dictionary(forKey: Self.key) as? [String: Bool] ?? [:]
     }
 
+    /// What an answer that refuses says. One that is busy or broken says nothing of who may read the
+    /// page, so it is tried another time.
+    static func sight(of status: Int) -> Sight {
+        status >= 500 || status == 408 || status == 429 ? .away : .asks
+    }
+
     func asks(_ item: String) -> Bool { tried[item] == true }
 
     /// Opens what was refused lately, one page after the other.
@@ -139,7 +145,7 @@ private final class Visit: NSObject, WKNavigationDelegate {
             guard (try? await Task.sleep(for: .milliseconds(500))) != nil, !hasFailed else { return .away }
             if let status, status >= 400 {
                 view.stopLoading()
-                return .asks
+                return Visits.sight(of: status)
             }
             // A page may lead past another site on its way, and some never say that they are done.
             guard status != nil, !view.isLoading || turn > 20 else { continue }
