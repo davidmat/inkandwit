@@ -58,6 +58,7 @@ div.cards > .card,
   font-weight: 600;
   line-height: 1.25;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .item-row .item-title:hover {
@@ -197,6 +198,7 @@ div.cards > .card,
   line-height: 1.55;
   margin: 10px 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 800px) {
@@ -336,6 +338,7 @@ div.cards > .card,
   font-weight: 700;
   line-height: 1.2;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .tiles .chip {

@@ -593,6 +593,8 @@
 
 .activity-summary {
   font-weight: 700;
+  /* A title can be an address, which has no place to break of its own. */
+  overflow-wrap: anywhere;
 }
 
 .activity-summary a {

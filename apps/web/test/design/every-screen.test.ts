@@ -740,6 +740,46 @@ describe("type sizes are tokens, and metadata steps back by its ink (#372)", () 
     expect(await shown(20)).toBeLessThan(await shown(16));
   });
 
+  // A page that was saved without a title is named by its address, one word longer than a phone.
+  it("breaks a title that is an address, and the page never scrolls sideways for it", async () => {
+    for (const name of [
+      "library-reading",
+      "encyclopedia",
+      "encyclopedia-page",
+      "encyclopedia-revision",
+      "encyclopedia-topic",
+      "chat",
+      "bulletin",
+      "activity",
+    ]) {
+      const page = await harness.open(named(name), "phone", "light", "ready");
+      try {
+        const [titles, sideways] = await page.evaluate(() => {
+          const links = [
+            ".item-title",
+            ".tile-title",
+            ".source-title a",
+            ".activity-summary a",
+            ".card-refs a",
+            ".card-quote-from a",
+            ".citation-line a",
+            ".rail-links a",
+            ".prose a:not(.cite a)",
+          ];
+          const found = document.querySelectorAll(links.join());
+          for (const title of found)
+            title.textContent = `https://example.com/${"a_title_that_is_one_word_".repeat(4)}`;
+          const { scrollWidth, clientWidth } = document.documentElement;
+          return [found.length, scrollWidth - clientWidth] as const;
+        });
+        expect(titles, name).toBeGreaterThan(0);
+        expect(sideways, `${name}: sideways`).toBeLessThanOrEqual(0);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
   it("prints metadata in an ink a title stands 1.6 to 1 above, still readable on paper", async () => {
     for (const theme of THEMES) {
       const page = await harness.open(named("library-reading"), "desktop", theme, "ready");

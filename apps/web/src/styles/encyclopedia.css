@@ -357,6 +357,8 @@ details.page-contents > summary {
 
 .source-title {
   margin: 0;
+  /* A title can be an address, which has no place to break of its own. */
+  overflow-wrap: anywhere;
 }
 
 .source-groups .meta {
