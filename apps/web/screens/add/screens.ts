@@ -32,14 +32,15 @@ export const addScreens: Screen[] = [
     },
   },
   {
-    // The day's limit (decision 811), said where the link was given, which stays in its field.
+    // The day's limit (decision 811), said where the link was given, which stays in its field. The
+    // link is a new one: one the demo library holds (`checkLinks`) is left as it is, never refused.
     name: "add-refused",
     path: "/",
     states: ["refused"],
     act: async (page) => {
       await page.getByRole("button", { name: /^Add/ }).first().click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("textbox").first().fill("https://example.com/essays/local-first");
+      await dialog.getByRole("textbox").first().fill("https://example.com/essays/small-tools");
       await dialog.getByRole("button", { name: /^Save/ }).click();
       await dialog.getByText(/as much as it does in one day/).waitFor();
     },
