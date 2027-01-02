@@ -13,7 +13,7 @@ enum Errand {
         let request = BGAppRefreshTaskRequest(identifier: name)
         request.earliestBeginDate = .now + 30 * 60
         // Refused in a simulator, and where the member turned Background App Refresh off.
-        try? BGTaskScheduler.shared.submit(request)
+        BGTaskScheduler.shared.submitTaskRequest(request) { @Sendable _ in }
     }
 
     /// Nobody is signed in: there is nothing to bring in step.

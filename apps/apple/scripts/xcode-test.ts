@@ -59,7 +59,7 @@ function simulator(): Device {
   throw new Error(`Xcode has no such simulator: add one in its settings\n${names.join("\n")}`);
 }
 
-function annotate(title: string, lines: string[]): void {
+function annotate(title: string, lines: string[], kind: "error" | "warning" = "error"): void {
   const text = lines.join("\n");
   console.log(`${title}\n${text}`);
   if (process.env.GITHUB_ACTIONS !== "true") return;
@@ -67,7 +67,7 @@ function annotate(title: string, lines: string[]): void {
   for (let from = 0; from < Math.min(text.length, 16_000); from += 4000) {
     const part = text.slice(from, from + 4000);
     const escaped = part.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
-    console.log(`::error title=${title}::${escaped}`);
+    console.log(`::${kind} title=${title}::${escaped}`);
   }
 }
 
@@ -135,8 +135,10 @@ run.stdout.on("data", (chunk: Buffer) => {
 });
 const code = await new Promise<number | null>((done) => run.on("close", done));
 
+const lines = output.join("").split("\n");
+const old = lines.filter((line) => /\.swift:\d+:\d+: warning: .* deprecated/.test(line));
+if (old.length) annotate("Apple no longer wants these", [...new Set(old)], "warning");
 if (code !== 0) {
-  const lines = output.join("").split("\n");
   // Not what the system writes about its own services while the app runs.
   const ours = lines.filter((line) => /(^|\s)error:/.test(line) && !/ InkAndWit\[\d+/.test(line));
   const errors = [...new Set(ours)];

@@ -10,6 +10,9 @@ SUPPORTED_PLATFORMS = iphoneos iphonesimulator
 SWIFT_VERSION = 6.0
 SWIFT_APPROACHABLE_CONCURRENCY = YES
 SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
+// What a new iOS no longer wants still works in it, so it is said on the pull request and stops no
+// build (decision 1144).
+OTHER_SWIFT_FLAGS = $(inherited) -Wwarning DeprecatedDeclaration
 
 CODE_SIGN_STYLE = Automatic
 // What the app may ask of the system. Notifications need the paid membership, so a build that has
