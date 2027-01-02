@@ -270,7 +270,7 @@ async function embed(c: EmbedCase, ctx: ScoreContext<"embed">): Promise<Outcome>
   const ranked = documents
     .map((d, i) => ({ id: d.id, similarity: cosine(query, ctx.documentVectors?.[i] ?? []) }))
     .sort((a, b) => b.similarity - a.similarity);
-  const floor = ctx.models.minSimilarity;
+  const floor = ctx.models.queryMinSimilarity;
   const highest = ranked[0]?.similarity ?? 0;
   const top = ranked
     .slice(0, 5)

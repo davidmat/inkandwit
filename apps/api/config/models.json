@@ -14,27 +14,31 @@
       },
       "scores": {
         "summarise": {
-          "score": 0.963,
-          "cases": 24,
+          "score": 0.961,
+          "cases": 28,
           "failed": 0,
-          "run": "98b4745e",
-          "date": "2026-12-09",
-          "version": "unrecorded"
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "dfba3ea64259+7aeedade1836",
+          "effort": "low"
         },
         "relate": {
-          "score": 0.985,
-          "cases": 30,
-          "run": "48164781686",
-          "date": "2026-12-08",
-          "version": "unrecorded"
+          "score": 0.982,
+          "cases": 28,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "4446d48e6445+6c66cab31ec9",
+          "effort": "medium"
         },
         "agent": {
-          "score": 0.945,
+          "score": 0.944,
           "cases": 20,
           "failed": 0,
-          "run": "ed58e8d9",
-          "date": "2026-12-09",
-          "version": "unrecorded"
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "4fe5412c07a7+4ade4aadcf0a",
+          "effort": "medium"
         },
         "repair": {
           "score": 0.987,
@@ -53,7 +57,7 @@
           "version": "unrecorded"
         }
       },
-      "note": "Best measured on summaries, the Librarian's questions (bench, 09/12) and relations (evaluation, 08/12). About €0.013 a summary, €0.07 a repaired page"
+      "note": "Runs the Librarian. Level with Sonnet 5.6 on everything the bench compared (02/01/2027)"
     },
     {
       "model": "anthropic/claude-sonnet-5.6",
@@ -66,7 +70,45 @@
         "cacheRead": 0.1,
         "cacheWrite": 2.5
       },
-      "note": "The newer Sonnet at the same price, not measured yet. It always thinks, at a medium level unless one is set"
+      "scores": {
+        "summarise": {
+          "score": 0.973,
+          "cases": 28,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "dfba3ea64259+7aeedade1836",
+          "effort": "low"
+        },
+        "relate": {
+          "score": 0.982,
+          "cases": 28,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "4446d48e6445+6c66cab31ec9",
+          "effort": "low"
+        },
+        "agent": {
+          "score": 0.93,
+          "cases": 20,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "4fe5412c07a7+4ade4aadcf0a",
+          "effort": "low"
+        },
+        "describe": {
+          "score": 0.615,
+          "cases": 20,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "481b6508be8b+2ee32256ce97",
+          "effort": "low"
+        }
+      },
+      "note": "Best measured on summaries, clear of Haiku, at a low level (bench, 02/01/2027). About €0.016 a summary. It always thinks, at a medium level unless one is set"
     },
     {
       "model": "anthropic/claude-haiku-5.5",
@@ -88,46 +130,61 @@
       },
       "scores": {
         "summarise": {
-          "score": 0.886,
-          "cases": 24,
-          "failed": 2,
-          "run": "98b4745e",
-          "date": "2026-12-09",
-          "version": "unrecorded"
+          "score": 0.943,
+          "cases": 28,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "dfba3ea64259+7aeedade1836",
+          "effort": "high"
         },
         "relate": {
-          "score": 0.949,
-          "cases": 30,
-          "run": "48164781686",
-          "date": "2026-12-08",
-          "version": "unrecorded"
+          "score": 0.929,
+          "cases": 28,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "4446d48e6445+6c66cab31ec9",
+          "effort": "medium"
         },
         "agent": {
-          "score": 0.944,
+          "score": 0.941,
           "cases": 20,
           "failed": 0,
-          "run": "ed58e8d9",
-          "date": "2026-12-09",
-          "version": "unrecorded"
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "4fe5412c07a7+4ade4aadcf0a",
+          "effort": "low"
         },
         "repair": {
-          "score": 0.998,
+          "score": 0.953,
           "cases": 24,
           "failed": 0,
-          "run": "589ca80e",
-          "date": "2026-12-22",
-          "version": "unrecorded"
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "0e197dec3d30+ea4a50280c70",
+          "effort": "low"
         },
         "recipe": {
-          "score": 0.919,
-          "cases": 38,
+          "score": 0.951,
+          "cases": 50,
           "failed": 0,
-          "run": "589ca80e",
-          "date": "2026-12-22",
-          "version": "unrecorded"
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "6142bd4954a2+bf810f46aa06",
+          "effort": "low"
+        },
+        "describe": {
+          "score": 0.546,
+          "cases": 20,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "481b6508be8b+2ee32256ce97",
+          "effort": "low"
         }
       },
-      "note": "A twentieth of Sonnet's price, and best measured on repair (bench, 22/12). About €0.0006 a summary, €0.004 a repaired page"
+      "note": "A twentieth of Sonnet's price. Level with Sonnet on relations once the decision model has gone first, as the app does, which its score alone does not show (bench, 02/01/2027). About €0.001 a summary, €0.004 a repaired page"
     },
     {
       "model": "@cf/mistralai/mistral-small-3.1-24b-instruct",
@@ -222,11 +279,12 @@
       },
       "scores": {
         "decide": {
-          "score": 0.93,
-          "cases": 30,
-          "run": "48164781686",
-          "date": "2026-12-08",
-          "version": "unrecorded"
+          "score": 0.964,
+          "cases": 31,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "15179f4d7b1d+ba40369774be"
         }
       }
     },
@@ -242,11 +300,12 @@
       },
       "scores": {
         "decide": {
-          "score": 0.929,
-          "cases": 30,
-          "run": "48164781686",
-          "date": "2026-12-08",
-          "version": "unrecorded"
+          "score": 0.862,
+          "cases": 31,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "15179f4d7b1d+ba40369774be"
         }
       }
     },
@@ -262,11 +321,12 @@
       },
       "scores": {
         "decide": {
-          "score": 0.921,
-          "cases": 30,
-          "run": "48164781686",
-          "date": "2026-12-08",
-          "version": "unrecorded"
+          "score": 0.926,
+          "cases": 31,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "15179f4d7b1d+ba40369774be"
         }
       }
     },
@@ -278,17 +338,20 @@
       "protocol": "workers-ai",
       "dimensions": 1024,
       "minSimilarity": 0.49,
+      "queryInstruction": "Given a web search query, retrieve relevant passages that answer the query",
+      "queryMinSimilarity": 0.38,
       "price": {
         "input": 0.012,
         "output": 0
       },
       "scores": {
         "embed": {
-          "score": 0.989,
-          "cases": 46,
-          "run": "48164781686",
-          "date": "2026-12-08",
-          "version": "unrecorded"
+          "score": 0.985,
+          "cases": 67,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "de2d591befc4+9f9290b3cc27"
         }
       }
     },
@@ -329,10 +392,11 @@
       "scores": {
         "embed": {
           "score": 0.957,
-          "cases": 46,
-          "run": "48164781686",
-          "date": "2026-12-08",
-          "version": "unrecorded"
+          "cases": 67,
+          "failed": 0,
+          "run": "cd92abec",
+          "date": "2027-01-02",
+          "version": "de2d591befc4+9f9290b3cc27"
         }
       }
     },

@@ -12,6 +12,7 @@ import {
   type AiWorkload,
   aiTakesEffort,
 } from "@library/schema";
+import { EFFORT_WORDS } from "./words";
 
 /** Scores closer than this are not a difference a bench run can show (docs/test-bench.md). */
 export const NOISE = 0.03;
@@ -46,6 +47,7 @@ function scoreWords(score: AiScore, workload: AiWorkload): string {
   const cases = `${score.cases} ${workload === "agent" ? "questions without tools" : "cases"}`;
   return [
     `${score.score.toFixed(2)} on ${cases}, ${DAY.format(Date.parse(score.date))}`,
+    ...(score.effort ? [`thinking: ${EFFORT_WORDS[score.effort].toLowerCase()}`] : []),
     ...(score.older ? ["measured on an older prompt"] : []),
   ].join(", ");
 }
@@ -96,10 +98,13 @@ export function fromCatalogue(
       };
     case "embedding": {
       // What a search is told goes with the model and the floor measured with it (#988).
-      const { queryInstruction: _instruction, ...rest } = current;
+      const { queryInstruction: _instruction, queryMinSimilarity: _floor, ...rest } = current;
       return {
         ...rest,
         ...(entry.queryInstruction ? { queryInstruction: entry.queryInstruction } : {}),
+        ...(entry.queryMinSimilarity === undefined
+          ? {}
+          : { queryMinSimilarity: entry.queryMinSimilarity }),
         model: entry.model,
         protocol: entry.protocol === "openai" ? "openai" : "workers-ai",
         dimensions: entry.dimensions ?? embedDimensions,
@@ -165,7 +170,7 @@ export function settingFromForm(
         };
         break;
       case "embedding": {
-        const { queryInstruction: _instruction, ...rest } = current;
+        const { queryInstruction: _instruction, queryMinSimilarity: _floor, ...rest } = current;
         setting = {
           ...rest,
           model,
