@@ -78,7 +78,7 @@ Do not lead with summaries, tags, the reading view or listening. Every such app 
 
 - It is "free while it is small". Never "free forever", and no price is named before there is one (decision 1253). No period of notice is promised, and nothing about who hears first of a price: the owner chose on 02/01/2027 to promise neither for now (decision 1963).
 - Libraries are "on Cloudflare, with the databases in Western Europe", and the Librarian sends text to model companies, some in the United States. Never "hosted in Europe", "your data stays in the EU" or "GDPR-compliant".
-- "Its source is public to read, and is not open source."
+- "The source is public to read, and is not open source."
 - It can end, and the page says so, with what the terms promise for that day and the download that is always there.
 - Who runs it is said as the terms and the policy say it: one person, a private person and not a company. The owner's name and country come from the deploy and are never written in this repository (decision 967).
 

@@ -293,7 +293,7 @@ describe("built pages", () => {
       /hosted in Europe|in the EU\b|GDPR|free forever|always free|never charge|personal knowledge/i,
     );
     expect(text.match(/open source/g)).toHaveLength(1);
-    expect(text).toContain("Its source is public to read, and is not open source.");
+    expect(text).toContain("The source is public to read, and is not open source.");
     expect(text.match(/free while/gi)).toHaveLength(2);
   });
 
