@@ -277,6 +277,28 @@ describe("a link that leads to another address (#1081)", () => {
     expect(media.player).toEqual({ kind: "youtube", videoId: "UF8uR6Z6KLc" });
   });
 
+  it("opens in the browser the address the page is kept under", async () => {
+    const opened: string[] = [];
+    const browser = {
+      quickAction: async (_: string, options: { url: string }) => {
+        opened.push(options.url);
+        return Response.json({ success: true, result: STORY });
+      },
+    };
+    const rendering = { BROWSER: browser as never, DB: env.DB };
+    const made = `${long}?token=abc`;
+    const { fetchImpl } = web({
+      [short]: { to: long },
+      "https://sho.rt/made": { to: made },
+      [long]: new Response("Forbidden", { status: 403 }),
+      [made]: new Response("Forbidden", { status: 403 }),
+    });
+    expect(await fetchPage(rendering, short, fetchImpl)).toMatchObject({ address: long });
+    // One made for our visit is not where the item goes, so the link itself is opened.
+    await fetchPage(rendering, "https://sho.rt/made", fetchImpl);
+    expect(opened).toEqual([long, "https://sho.rt/made"]);
+  });
+
   it("keeps the address that was saved when the other says less", () => {
     const saved = "https://a.com/old-post";
     for (const [address, kept] of [
