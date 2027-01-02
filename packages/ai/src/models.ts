@@ -435,8 +435,11 @@ export class Models {
       json?: boolean;
       maxTokens?: number;
       low?: boolean;
-      /** Only this stretch of the video, in seconds (a captured moment). */
-      clip?: { start: number; end: number };
+      /**
+       * Only this stretch of the video, in seconds. It holds for the pictures alone: the model
+       * is given the sound of the whole video, `of` seconds long (decision 1988).
+       */
+      clip?: { start: number; end: number; of?: number };
     } = {},
   ): Promise<string> {
     const { model } = this.config.watch;
@@ -466,7 +469,9 @@ export class Models {
         : VIDEO_SECONDS;
       const most = {
         input:
-          estimateTokens(prompt) + seconds * VIDEO_TOKENS_A_SECOND[options.low ? "low" : "usual"],
+          estimateTokens(prompt) +
+          seconds * VIDEO_TOKENS_A_SECOND[options.low ? "low" : "usual"] +
+          Math.max(0, Math.ceil(clip?.of ?? 0) - seconds) * SOUND_TOKENS_A_SECOND,
         output: (options.maxTokens ?? 0) + THINKING_ROOM,
       };
       const { reply, call } = await this.ask(
@@ -676,6 +681,8 @@ const AGAIN_AFTER_MS = 500;
 const IMAGE_TOKENS = 1600;
 /** About what a second of video with its sound costs, by the resolution that was asked for. */
 const VIDEO_TOKENS_A_SECOND = { low: 100, usual: 300 };
+/** About what a second of sound costs. */
+const SOUND_TOKENS_A_SECOND = 32;
 /** How long a whole video is taken to be: nobody knows when no model answered. */
 const VIDEO_SECONDS = 30 * 60;
 /** Sound at 128 kbit/s, for how long a piece was when no model said. */

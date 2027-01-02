@@ -100,8 +100,9 @@ describe("capacity", () => {
 
   it("keeps the most the queue held in a day, and what it holds now", async () => {
     const at = Date.UTC(2071, 2, 5, 10);
+    const holds = (backlogCount: number) => ({ metrics: async () => ({ backlogCount }) });
     const queue = (backlogCount: number) =>
-      ({ ...testEnv, INGEST: { metrics: async () => ({ backlogCount }) } }) as unknown as Env;
+      ({ ...testEnv, INGEST: holds(backlogCount - 2), SLOW: holds(2) }) as unknown as Env;
     await measureCapacity(queue(40), at);
     await measureCapacity(queue(7), at + 15 * 60_000);
     const figures = await figuresOn(at);

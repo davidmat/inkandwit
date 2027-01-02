@@ -225,10 +225,21 @@
     { "name": "WORK_LIMIT", "namespace_id": "7105", "simple": { "limit": 240, "period": 60 } }
   ],
   "queues": {
-    "producers": [{ "binding": "INGEST", "queue": "library-local-ingest" }],
+    "producers": [
+      { "binding": "INGEST", "queue": "library-local-ingest" },
+      { "binding": "SLOW", "queue": "library-local-slow" }
+    ],
     "consumers": [
       {
         "queue": "library-local-ingest",
+        "max_retries": 5,
+        "dead_letter_queue": "library-local-dead"
+      },
+      // What watches and listens, one at a time, so that no save waits for it (decision 1987).
+      {
+        "queue": "library-local-slow",
+        "max_batch_size": 1,
+        "max_batch_timeout": 0,
         "max_retries": 5,
         "dead_letter_queue": "library-local-dead"
       },
@@ -431,10 +442,21 @@
         { "name": "WORK_LIMIT", "namespace_id": "7106", "simple": { "limit": 240, "period": 60 } }
       ],
       "queues": {
-        "producers": [{ "binding": "INGEST", "queue": "library-staging-ingest" }],
+        "producers": [
+          { "binding": "INGEST", "queue": "library-staging-ingest" },
+          { "binding": "SLOW", "queue": "library-staging-slow" }
+        ],
         "consumers": [
           {
             "queue": "library-staging-ingest",
+            "max_retries": 5,
+            "dead_letter_queue": "library-staging-dead"
+          },
+          // What watches and listens, one at a time, so that no save waits for it (decision 1987).
+          {
+            "queue": "library-staging-slow",
+            "max_batch_size": 1,
+            "max_batch_timeout": 0,
             "max_retries": 5,
             "dead_letter_queue": "library-staging-dead"
           },
@@ -641,10 +663,21 @@
         { "name": "WORK_LIMIT", "namespace_id": "7107", "simple": { "limit": 240, "period": 60 } }
       ],
       "queues": {
-        "producers": [{ "binding": "INGEST", "queue": "library-production-ingest" }],
+        "producers": [
+          { "binding": "INGEST", "queue": "library-production-ingest" },
+          { "binding": "SLOW", "queue": "library-production-slow" }
+        ],
         "consumers": [
           {
             "queue": "library-production-ingest",
+            "max_retries": 5,
+            "dead_letter_queue": "library-production-dead"
+          },
+          // What watches and listens, one at a time, so that no save waits for it (decision 1987).
+          {
+            "queue": "library-production-slow",
+            "max_batch_size": 1,
+            "max_batch_timeout": 0,
             "max_retries": 5,
             "dead_letter_queue": "library-production-dead"
           },

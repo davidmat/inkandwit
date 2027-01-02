@@ -152,7 +152,7 @@ The statistics step now counts a day from that day's rows, and what there is at 
 | Keyword search | One FTS5 table for everyone, the member filtered after the match | Slows with everyone's text; not measured. A change of the index is by row number and does not ([#830](https://github.com/davidmat/inkandwit/issues/830)) |
 | feed schedule | 500 checks a tick, 2,000 an hour | 40 members with 50 feeds each |
 | Librarian schedule | 100 members a tick, one after another | 9,600 members for daily runs; a member's feeds are read four times a day at most, so 2,400 for readings |
-| One queue for everything | A backlog of feed checks delays saves | One member's import of 300 pages |
+| One queue for everything but what watches or listens (decision 1987) | A backlog of feed checks delays saves | One member's import of 300 pages |
 | Vectorize, one index | 20 million vectors, 50,000 namespaces, two a member | About 2,900 typical members; 25,000 of any kind |
 | Browser Run | 200 browsers at once, 3 new a second | About 500,000 members |
 | Model providers | Requests and tokens a minute, on the owner's keys | Around 100 members whose runs start together |

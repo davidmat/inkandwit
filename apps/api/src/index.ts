@@ -192,6 +192,7 @@ import {
   handleBatch,
   incomingKey,
   type PipelineMessage,
+  passSlow,
   queueBodyWork,
   queueVisualPass,
   sendTranscribe,
@@ -2307,15 +2308,17 @@ async function indexNoteLater(env: Env, userId: string, noteId: string): Promise
 export default {
   fetch: app.fetch,
   // Admins' runs of background jobs share the pipeline's queue, after its messages (decision 370).
-  // What the queue gave up on comes back through a queue of its own (decision 1082).
-  queue: (batch, env) => {
+  // What the queue gave up on comes back through a queue of its own (decision 1082), and what
+  // watches or listens has one too (decision 1987).
+  queue: async (batch, env) => {
     if (batch.queue.endsWith("-dead"))
       return keepDeadLetters(
         env.DB,
         (batch as MessageBatch<PipelineMessage | JobMessage>).messages,
       );
+    const messages = (batch as MessageBatch<PipelineMessage | JobMessage>).messages;
     return handleQueue(
-      (batch as MessageBatch<PipelineMessage | JobMessage>).messages,
+      batch.queue.endsWith("-slow") ? messages : await passSlow(messages, env),
       env,
       (messages) => handleBatch({ messages } as unknown as MessageBatch<PipelineMessage>, env),
     );
