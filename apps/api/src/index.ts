@@ -29,6 +29,7 @@ import {
   CreateDraft,
   CreateHighlight,
   CreateNote,
+  captureOrigin,
   type DataRequestList,
   type DownloadRefusal,
   type DraftList,
@@ -564,7 +565,21 @@ api.post("/uploads", async (c) => {
   }
   const type = text ? "article" : contentType === "application/pdf" ? "pdf" : "epub";
   const item = await library
-    .createItem(uploadUrl(name), { id, type, title: titleFromName(name, false) })
+    .createItem(uploadUrl(name), {
+      id,
+      type,
+      title: titleFromName(name, false),
+      // With the item, so the same file sent again is known before the queue came to this one.
+      extra: () =>
+        library.snapshotRow(id, {
+          key,
+          captureMethod: "client",
+          origin: captureOrigin({ url: uploadUrl(name), by: "client" }),
+          contentHash: hash,
+          contentType,
+          size: length,
+        }),
+    })
     .catch(async (error) => {
       await giveBack();
       throw error;

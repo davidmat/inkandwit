@@ -660,20 +660,14 @@ export class Library {
     return !row || row.private ? "private" : row.origin;
   }
 
-  /** Records the stored snapshot, moves the item on to extraction and queues that job. */
-  async recordSnapshot(
+  /** The row of a file or page that is stored, and its line in the change log. */
+  snapshotRow(
     itemId: string,
-    {
-      type,
-      ...snapshot
-    }: Omit<SnapshotRecord, "id"> & {
-      /** Set when what came is not what the address said: open again until the content settles it. */
-      type?: ItemType;
-    },
-  ): Promise<void> {
-    const at = now();
+    snapshot: Omit<SnapshotRecord, "id">,
+    at = now(),
+  ): D1PreparedStatement[] {
     const id = newId();
-    await this.db.batch([
+    return [
       this.db
         .prepare(
           "INSERT INTO snapshots (id, user_id, item_id, r2_key, capture_method, origin, content_hash, content_type, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -700,6 +694,26 @@ export class Library {
         createdAt: at,
         updatedAt: at,
       }),
+    ];
+  }
+
+  /** Records the stored snapshot, moves the item on to extraction and queues that job. */
+  async recordSnapshot(
+    itemId: string,
+    {
+      type,
+      recorded,
+      ...snapshot
+    }: Omit<SnapshotRecord, "id"> & {
+      /** Set when what came is not what the address said: open again until the content settles it. */
+      type?: ItemType;
+      /** The row is there already: an upload's is written with its item (`snapshotRow`). */
+      recorded?: boolean;
+    },
+  ): Promise<void> {
+    const at = now();
+    await this.db.batch([
+      ...(recorded ? [] : this.snapshotRow(itemId, snapshot, at)),
       ...this.itemUpdate(itemId, { status: "extracting", ...(type ? { type } : {}) }, at),
       ...(type
         ? [

@@ -75,7 +75,11 @@ async function snapshotFile(
 ): Promise<boolean> {
   const key = fileSnapshotKey(library.userId, item.id);
   let captureMethod: "client" | "server" = "client";
+  // An upload was recorded with its item (decision 1885), and its bytes are the same still.
+  let recorded: string | undefined;
   if (item.url.startsWith("upload:")) {
+    const was = await library.getSnapshot(item.id);
+    if (was?.key === key) recorded = was.contentHash;
     if (!(await env.SNAPSHOTS.head(key))) throw new Error("the uploaded file is missing from R2");
   } else {
     const fromUrl = expected ?? itemTypeForUrl(item.url);
@@ -119,9 +123,10 @@ async function snapshotFile(
     key,
     captureMethod,
     origin: captureOrigin({ url: item.url, by: captureMethod }),
-    contentHash: await hashObject(env.SNAPSHOTS, key),
+    contentHash: recorded ?? (await hashObject(env.SNAPSHOTS, key)),
     contentType,
     size: head.size,
+    recorded: recorded !== undefined,
   });
   return true;
 }
