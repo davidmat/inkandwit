@@ -174,6 +174,22 @@ describe("PDF item page", () => {
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 
+  it("offers a link of the PDF's own as any link in a text, and stays on the page", async () => {
+    const [first, ...rest] = LAYOUT.pages;
+    const href = "https://example.com/cited";
+    const links = [{ href, x: 0.1, y: 0.1, w: 0.1, h: 0.02 }];
+    const pdf = pdfApi([]);
+    pdf.layout = vi.fn(async () => ({
+      pages: [{ ...(first as PdfLayout["pages"][0]), links }, ...rest],
+    }));
+    render(<ItemPage api={pdf} itemId="item1" renderPdf={async () => async () => {}} />);
+    const link = await screen.findByRole("link", { name: "Alpha" });
+    // `false` is a click the page took: the browser does not follow it.
+    expect(fireEvent.click(link)).toBe(false);
+    expect(await screen.findByRole("button", { name: /Add to (the )?Library/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /new tab/i }).getAttribute("href")).toBe(href);
+  });
+
   it("highlights text selected on a page", async () => {
     const pdf = pdfApi([]);
     render(<ItemPage api={pdf} itemId="item1" renderPdf={async () => async () => {}} />);
