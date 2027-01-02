@@ -98,13 +98,14 @@ const aListing = () => {
 };
 const PAPER = samplePaper();
 export const AT_WORK: Record<string, AtWork> = {
-  // A question whose run fails is an error, so the model has an answer to give.
+  // A question whose run fails is an error, so the model has an answer to give. And many of them:
+  // the schedule's runs that an earlier file started for every account may still be asking.
   webmcpAsk: {
     ready: async () => {
-      answersPlainly();
+      answersPlainly(2000);
       return {};
     },
-    again: answersPlainly,
+    again: () => answersPlainly(2000),
     after: () => faux.setResponses([]),
   },
   makeSource: {
