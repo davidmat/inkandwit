@@ -11,6 +11,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import type { Api } from "./api";
 import { config } from "./config";
 import { continueTo, onTheWayTo } from "./Home";
+import { ONE_LINE } from "./one-line";
 import { TermsLine } from "./Terms";
 
 /** The request slip on this environment's landing page, so a try on staging asks staging. */
@@ -107,8 +108,7 @@ export function SignUp({
     <section className="sign-in" aria-label="Create an account">
       <form onSubmit={(event) => void submit(event)}>
         <p className="welcome-line">
-          A library of your own, for everything you want to come back to. Type your e-mail address,
-          and a link that makes your account is sent to it.
+          {ONE_LINE} Type your e-mail address, and a link that makes your account is sent to it.
         </p>
         <label>
           Your e-mail address

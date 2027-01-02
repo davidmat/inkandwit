@@ -72,7 +72,7 @@ Only the address, the line and the time are kept: not where a request came from.
 
 The page an invitation opens names the [terms of use](https://inkandwit.app/terms) and the [privacy policy](https://inkandwit.app/privacy) under its buttons: making the account means agreeing to the terms, and being 18 or older (decision 968). Both stay linked under **Account** in Membership.
 
-The new library is empty, and Reading, the section the app opens on, says so with a welcome in place of the empty shelf's line (decision 848): three ways to fill it, each with the one thing to press.
+The new library is empty, and Reading, the section the app opens on, says so with a welcome in place of the empty shelf's line (decision 848): what comes of filling it, which is the Encyclopedia (decision 1960), then three ways to fill it, each with the one thing to press, and a line for who comes from another app.
 
 | Way | What it offers |
 |---|---|

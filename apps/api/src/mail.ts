@@ -170,7 +170,7 @@ export function inviteMail(to: string, link: string, expiresAt: number, from: st
     to,
     subject: "Your invitation to Ink & Wit",
     lines: [
-      "You are invited to Ink & Wit, a personal library for everything you want to come back to: articles, videos, PDFs and more, with a reader, highlights and a Librarian that keeps it in order.",
+      "You are invited to Ink & Wit, a library for what you mean to read and an encyclopedia of what you have read: articles, videos, PDFs and feeds, with a reader, highlights and a Librarian that writes up what you read, with a source for every sentence.",
       sender(from),
       "It gets you in at once. The link is yours and works once, until " +
         `${DAY.format(expiresAt)}. Open it, choose a name and create a passkey.`,

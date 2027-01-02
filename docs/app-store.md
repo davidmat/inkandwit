@@ -39,42 +39,57 @@ It is an ordinary member under the ceiling on members, with the same limits, nev
 
 ## Listing
 
-**Name:** Ink & Wit
+The words follow the positioning of 02/01/2027 ([brand.md](brand.md#positioning), decision 1961): the kind of app first, in the words it is searched by, then what no other has. They are true of the build attached to version 1.0, so they name no iPad and no widget.
+
+**Name** (30 characters at most): the owner's choice, which is open. App Store Connect holds "Ink & Wit - Sapere Aude". The recommendation is:
+
+> Ink & Wit: Read Later Library
+
+A name in a list of results is read before anything else, and its neighbours say there what they are ("GoodLinks: Read Later", "Matter: Reading App", "NetNewsWire: RSS Reader", as read in the store on 02/01/2027). The motto says nothing to who does not know the app yet.
 
 **Subtitle** (30 characters at most):
 
-> A library you come back to
+> An encyclopedia of your own
+
+With a name that says no kind of app, the subtitle has to: "Read later, feeds, highlights".
 
 **Category:** Productivity; second, News.
 
 **Promotional text** (170 at most):
 
-> One library for the articles, videos, PDFs and feeds you mean to come back to, with a Librarian that reads along, sums up and links what belongs together.
+> A library for what you mean to read and an encyclopedia of what you have read: articles, videos, PDFs and feeds, with a source for every sentence.
 
 **Description:**
 
-> Ink & Wit is a personal library for everything you mean to come back to: articles, videos, podcasts, PDFs, books and links.
+> Ink & Wit is a library for what you mean to read, and an encyclopedia of what you have read: articles, videos, podcasts, PDFs, books and feeds.
 >
-> SAVE FROM ANYWHERE
+> SAVE TO READ LATER
 > Share a page from Safari or a link from any app. It is there when you want to read it, also without a connection.
 >
 > READ IN PEACE
 > A quiet page in the type and size you like, without ads. Go from one article to the next with a pull. Highlight a passage, write a note, capture a picture or a part of a PDF.
 >
 > FOLLOW YOUR SOURCES
-> Feeds brings what your sites and podcasts publish, newest first. Keep what is worth keeping.
+> Feeds is an RSS reader for your sites and podcasts, newest first. Keep what is worth keeping.
 >
-> A LIBRARIAN THAT READS ALONG
-> The Librarian sums up what you save, links what belongs together and writes an Encyclopedia of your own from it. Every sentence names its source. Ask it about anything in your library.
+> AN ENCYCLOPEDIA OF WHAT YOU READ
+> The Librarian writes up what you read in pages of your own, built first from your highlights and notes. Every sentence names its source. Ask it about anything in your library, and it answers from what you saved.
+>
+> YOU STAY IN CHARGE
+> Everything the Librarian does is listed with its reason and can be undone. Your highlights and notes count for more than anything it writes.
 >
 > YOURS ALONE
-> Your library is private. There are no ads and no tracking, and you can take everything with you or delete it at any time.
+> Your library is private: no other member sees it. There are no ads and no tracking, and you can take everything with you or delete it at any time.
 >
-> Ink & Wit is free. You need an account to use the app, and make one with your e-mail address. The Librarian is run by AI models and can be wrong, so read the source before you rely on it. For adults, 18 and older.
+> Ink & Wit is run by one person in (the owner's country). You need an account to use the app, and make one with your e-mail address. The Librarian is run by AI models and can be wrong, so read the source before you rely on it. For adults, 18 and older.
 
-**Keywords** (100 bytes at most):
+The description names no price, not even that there is none: the store shows the price, version 1 names none (decision 1253), and 2.3.7 asks that metadata is not packed with pricing information. The subtitle makes no claim that cannot be checked and names no other app, which 2.3.7 asks of it too. The owner's country stands in App Store Connect as the terms name it, and is not written in this repository (decision 967).
 
-> read later,reader,rss,feeds,highlights,notes,pdf,articles,library,podcast,bookmarks,offline
+**Keywords** (100 bytes at most), without the words of the name and the subtitle, which the store reads already:
+
+> rss,feeds,reader,highlights,articles,pdf,epub,podcast,offline,bookmarks,notes,wiki,save,sources
+
+With the name "Ink & Wit - Sapere Aude" and the subtitle "Read later, feeds, highlights": `rss,reader,articles,pdf,epub,podcast,offline,bookmarks,notes,wiki,encyclopedia,library,save,sources`.
 
 **Support URL:** `https://inkandwit.app/support`
 

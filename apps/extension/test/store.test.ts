@@ -32,6 +32,28 @@ describe("the store build", () => {
     expect(content).toMatch(/OPEN_SHADOW\s*=\s*(false|!1)/);
   });
 
+  it("says in the store's summary what a stranger looks for, in the room the store gives (decision 1961)", async () => {
+    const manifest = await manifestOf(
+      await buildExtension({
+        ...options,
+        outdir: await mkdtemp(join(tmpdir(), "library-store-")),
+        storeBuild: 1,
+      }),
+    );
+    const summary = manifest.description as string;
+    // The store cuts a summary at 132 characters.
+    expect(summary.length).toBeLessThanOrEqual(132);
+    // What it is for, in the words it is searched by, and what it can see.
+    expect(summary).toMatch(/read later/);
+    expect(summary).toMatch(/reads only the tab you act on/);
+    // The page the listing is pasted from says the same sentence.
+    const listing = await readFile(
+      new URL("../../../docs/chrome-web-store.md", import.meta.url),
+      "utf8",
+    );
+    expect(listing).toContain(`: ${summary}\n`);
+  });
+
   it("keeps the key in the unpacked build, so its ID stays the one the API knows", async () => {
     const outdir = await mkdtemp(join(tmpdir(), "library-unpacked-"));
     await buildExtension({ ...options, outdir });

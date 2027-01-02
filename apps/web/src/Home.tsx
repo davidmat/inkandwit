@@ -15,6 +15,7 @@ import {
 } from "./google";
 import { Loading, Said } from "./Layout";
 import { type AllFilter, Library, type LibraryView } from "./Library";
+import { ONE_LINE } from "./one-line";
 import { WaitingHere } from "./OutboxNotice";
 
 /**
@@ -276,8 +277,8 @@ export function SignIn({
             ? `Your account is closed and will be deleted for good on ${closedOn}. To keep it, sign in before then.`
             : (next && handOff(next)?.signIn) ||
               (google || signUp
-                ? "Everything you want to come back to. Sign in the way you made your account."
-                : "Everything you want to come back to. Sign in with the passkey you created from your invite.")}
+                ? `${ONE_LINE} Sign in the way you made your account.`
+                : `${ONE_LINE} Sign in with the passkey you created from your invite.`)}
       </p>
       <WaitingHere api={api} />
       {passkeys ? (
@@ -312,6 +313,12 @@ export function SignIn({
       <p className="sign-in-help">
         <a href="/recover">Lost your passkey?</a>
       </p>
+      {again ? null : (
+        // Who arrives here from a link or a store has no other way to learn what the place is.
+        <p className="sign-in-help">
+          <a href={config.siteUrl}>What is Ink &amp; Wit?</a>
+        </p>
+      )}
       {password ? (
         <PasswordForm
           api={api}

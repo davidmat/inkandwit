@@ -73,7 +73,11 @@
     },
     "@library/extension#test": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/api/wrangler.jsonc"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/api/wrangler.jsonc",
+        "$TURBO_ROOT$/docs/chrome-web-store.md"
+      ],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
     },
     "@library/sources#test": {

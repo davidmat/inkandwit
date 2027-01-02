@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addresses, LISTED, robots, sitemap } from "../addresses";
+import { CARD, cardHtml, lineOf } from "../card";
 import { controllerOf, countryOf, withController } from "../controller";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -108,6 +109,43 @@ describe("who answers for the data (decision 967)", () => {
     expect(built).not.toContain("<!-- controller");
     // Only the terms speak of it.
     expect(repo("apps/site/privacy.html")).not.toContain("controller: law");
+  });
+
+  it("says on the landing page who runs it, from the same facts and no others (decision 1958)", () => {
+    const landing = repo("apps/site/index.html");
+    // The three places: under the cover, among the plain answers, and in the foot.
+    for (const mark of ["runs", "owner", "foot"])
+      expect(landing.match(new RegExp(`<!-- controller: ${mark} -->`, "g")), mark).toHaveLength(1);
+    const said = (env: Record<string, string>) =>
+      withController(landing, controllerOf(env), countryOf(env)).replace(/\s+/g, " ");
+
+    const all = said({ ...named, VITE_CONTROLLER_COUNTRY: "the Netherlands" });
+    expect(all).toContain("Free while it is small. Run by one person in the Netherlands.");
+    expect(all).toContain(
+      "One person, in the Netherlands: Ada &lt;A.&gt; Byron &amp; Lovelace, a private person and not a company.",
+    );
+    expect(all).toContain(
+      "Ink&nbsp;&amp;&nbsp;Wit is run by one person in the Netherlands, for themself and its members.",
+    );
+    // The name is said once on this page, and the address not at all: the support page has it.
+    expect(all.match(/Byron/g)).toHaveLength(1);
+    expect(all).not.toMatch(/mailto:|example\.test/);
+    expect(all).not.toContain("<!-- controller");
+
+    // A country alone names nobody, and a name alone says no place.
+    const country = said({ VITE_CONTROLLER_COUNTRY: "Belgium" });
+    expect(country).toContain("Run by one person in Belgium.");
+    expect(country).toContain("One person, in Belgium, and not a company.");
+    expect(said(named)).toContain(
+      "One person: Ada &lt;A.&gt; Byron &amp; Lovelace, a private person and not a company.",
+    );
+
+    // The page as built here, where nothing is set.
+    const built = html("index.html").replace(/\s+/g, " ");
+    expect(built).toContain("Free while it is small. Run by one person.</p>");
+    expect(built).toContain("One person, and not a company.");
+    expect(built).toContain("is run by one person, for themself and its members.");
+    expect(built).not.toContain("<!-- controller");
   });
 });
 
@@ -222,11 +260,101 @@ describe("built pages", () => {
       /A site without a feed/g,
       /and for podcasts/g,
       /without a connection/g,
-      /Download everything you keep/g,
+      /download everything you keep/g,
     ])
       expect(text.match(said), String(said)).toHaveLength(1);
     // The iPhone app is in no store yet (#656), so nothing promises it.
     expect(text).not.toMatch(/iPhone|App Store/);
+  });
+
+  it("says it in the words a stranger looks for, and claims nothing it cannot hold (decision 1957)", () => {
+    const head = html("index.html").split("</head>")[0] ?? "";
+    const text = (html("index.html").split("<body")[1] ?? "")
+      .replace(/<svg[\s\S]*?<\/svg>/g, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ");
+    // The kinds of thing it is: what a search, a link preview and a first glance go by.
+    for (const word of [/read later/, /RSS/, /highlight/i, /encyclopedia/i])
+      expect(text, String(word)).toMatch(word);
+    expect(head).toMatch(
+      /<title>Ink &amp; Wit · Read later, feeds and an encyclopedia of your own</,
+    );
+    // The descriptor belongs to the lockup: a title or a preview that gave it would say nothing
+    // of what this is (decision 1956).
+    expect(head).not.toMatch(/(?:title|description)" content="[^"]*reading society/i);
+    // What the Librarian is made of is said once, in plain words, with where to read more.
+    expect(text.match(/AI models/g)).toHaveLength(1);
+    expect(text).toMatch(/It can be wrong\./);
+    // None of these is true, or ours to promise (decision 1959).
+    expect(text).not.toMatch(
+      /hosted in Europe|in the EU\b|GDPR|free forever|always free|never charge|personal knowledge/i,
+    );
+    expect(text.match(/open source/g)).toHaveLength(1);
+    expect(text).toContain("Its source is public to read, and is not open source.");
+    expect(text.match(/free while/gi)).toHaveLength(2);
+  });
+
+  it("answers what a newcomer asks, without a script, and leads to a guide that is there", () => {
+    const text = html("index.html");
+    const band = text.split('id="answers"')[1]?.split("</section>")[0] ?? "";
+    const asked = [...band.matchAll(/<details>\s*<summary>([^<]+)<\/summary>/g)].map((m) => m[1]);
+    expect(asked).toEqual([
+      "Who runs it",
+      "What it costs",
+      "Where your library is kept",
+      "If it ends, or you leave",
+      "What is not here yet",
+      "If you use something else",
+    ]);
+    // What the terms say, in their words: nothing more is promised here than there.
+    expect(band).toMatch(/You would be told by e-mail before\s+it does\./);
+    expect(html("terms.html").replace(/\s+/g, " ")).toContain(
+      "is to end, members are told at their address before it does.",
+    );
+    const guides = [...band.matchAll(/https:\/\/docs\.inkandwit\.app\/([\w-]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(guides).toEqual(["from-read-later", "from-readwise", "from-notebooklm"]);
+    for (const guide of [...text.matchAll(/https:\/\/docs\.inkandwit\.app\/([\w-]+)"/g)].map(
+      (m) => m[1],
+    ))
+      expect(repo(`docs/${guide}.md`), guide).toMatch(/^# /m);
+  });
+
+  it("shows a link with a card that says what the cover says (decision 1962)", () => {
+    const landing = html("index.html");
+    const line = landing.match(/<p class="entrance-what">([^<]+)<\/p>/)?.[1];
+    // The card sets the line's two halves one over the other.
+    expect(lineOf(landing)).toHaveLength(2);
+    expect(lineOf(landing).join(" ")).toBe(line);
+    // It is made from the page: its lockup, its line and its stylesheet, and no way in.
+    const card = cardHtml(landing);
+    expect(card).toContain(
+      '<p class="lockup-small lockup-descriptor">An independent reading society</p>',
+    );
+    expect(card).toContain(
+      "<span>A library for what you mean to read.</span><span>An encyclopedia of what you have read.</span>",
+    );
+    expect(card).toMatch(/<link rel="stylesheet" href="\/assets\/[\w.-]+\.css" \/>/);
+    expect(card).not.toMatch(/<script|class="stamp|class="button/);
+    // Who cannot see it is told all that is on it, on every page that describes it.
+    const alt = `Ink &amp; Wit. An independent reading society. Read widely. Think for yourself. Est. 2026, Sapere aude. ${line}`;
+    const described = PAGES.filter((page) => html(page).includes("og:image:alt"));
+    expect(described).toEqual([
+      "index.html",
+      "privacy.html",
+      "terms.html",
+      "support.html",
+      "bot.html",
+    ]);
+    for (const page of described) expect(html(page), page).toContain(`content="${alt}"`);
+    // The picture is the size the pages say it is.
+    const png = readFileSync(join(DIST, "og.png"));
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([CARD.width, CARD.height]);
+    for (const page of described) {
+      expect(html(page), page).toContain(`og:image:width" content="${CARD.width}"`);
+      expect(html(page), page).toContain(`og:image:height" content="${CARD.height}"`);
+    }
   });
 
   it("has a sitemap of the pages that may be found, under the site's own address (#789)", () => {
@@ -456,7 +584,7 @@ describe("accessibility", () => {
         await page.evaluate(() => document.fonts.ready);
         const what = page.locator(".entrance-what");
         expect(await what.textContent()).toBe(
-          "A personal library for everything you mean to come back to.",
+          "A library for what you mean to read. An encyclopedia of what you have read.",
         );
         const box = (await what.boundingBox()) as { y: number; height: number };
         expect(box.y + box.height).toBeLessThan(height);
@@ -479,6 +607,63 @@ describe("accessibility", () => {
       }
     },
   );
+
+  // The words under the cover grew (decision 1955), and a cover takes what its screen leaves: on a
+  // short phone the stamp lay across "society" before that, and on a tall one after it.
+  it.each([
+    { width: 320, height: 568 },
+    { width: 390, height: 664 },
+    { width: 390, height: 844 },
+    { width: 430, height: 932 },
+    { width: 600, height: 900 },
+    { width: 1280, height: 800 },
+  ])("the stamp covers no word of the lockup at $width by $height", async ({ width, height }) => {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    try {
+      await page.goto(origin);
+      await page.evaluate(() => document.fonts.ready);
+      const gap = await page.evaluate(() => {
+        const stamp = (document.querySelector(".stamp") as Element).getBoundingClientRect();
+        const words = document.createRange();
+        words.selectNodeContents(document.querySelector(".lockup-descriptor") as Element);
+        const box = words.getBoundingClientRect();
+        // The stamp is a disc: how far from its edge is the nearest point of the words?
+        const x = stamp.left + stamp.width / 2;
+        const y = stamp.top + stamp.height / 2;
+        const dx = Math.max(box.left - x, 0, x - box.right);
+        const dy = Math.max(box.top - y, 0, y - box.bottom);
+        return Math.hypot(dx, dy) - stamp.width / 2;
+      });
+      expect(gap).toBeGreaterThan(4);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("opens an answer at a press or a key, with no script on the page", async () => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto(origin);
+      const costs = page.locator("details", { hasText: "What it costs" });
+      const answer = costs.locator("p");
+      expect(await answer.isVisible()).toBe(false);
+      await costs.locator("summary").click();
+      expect(await answer.isVisible()).toBe(true);
+      expect(await answer.textContent()).toMatch(/^\s*Nothing, while it is small\./);
+      // The keyboard reaches a question and opens it, and the ring shows where it is.
+      const kept = page.locator("details", { hasText: "Where your library is kept" });
+      await kept.locator("summary").focus();
+      await page.keyboard.press("Enter");
+      expect(await kept.locator("p").isVisible()).toBe(true);
+      expect(await costs.locator("summary").getAttribute("role")).toBeNull();
+    } finally {
+      await context.close();
+    }
+  });
 
   // David chose it on 1 January 2027 (#799, decision 1483): the cover stays loud, the rest is quiet.
   it.each(
@@ -521,8 +706,8 @@ describe("accessibility", () => {
       expect(seen.shadowed).toBe(0);
       expect(seen.largest).toBeLessThanOrEqual(width < 720 ? 36 : 64);
       expect(seen.flooded).toEqual(["manifesto"]);
-      // The cover's button, the steps' numbers and the swatch that explains it.
-      expect(seen.pink).toEqual(["button", "step-no", "swatch"]);
+      // The cover's button and the steps' numbers.
+      expect(seen.pink).toEqual(["button", "step-no"]);
     } finally {
       await page.close();
     }

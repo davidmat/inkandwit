@@ -22,6 +22,9 @@ const sections = [
       { text: "Connect an assistant", link: "/assistants" },
       { text: "Your data", link: "/your-data" },
       { text: "Accounts, invites and passkeys", link: "/accounts" },
+      { text: "Coming from a read-later app", link: "/from-read-later" },
+      { text: "Ink & Wit and Readwise", link: "/from-readwise" },
+      { text: "Ink & Wit, NotebookLM and the LLM wiki", link: "/from-notebooklm" },
     ],
   },
   {

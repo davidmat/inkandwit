@@ -8,6 +8,7 @@
     "dev": "vite --port 5175",
     "build": "vite build",
     "preview": "wrangler dev --port 5176",
+    "card": "vite build && node card.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },

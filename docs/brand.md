@@ -12,6 +12,7 @@ This guide is the standard for the name. A surface that still shows the old name
 |---|---|
 | Name | Ink & Wit |
 | Descriptor | An independent reading society |
+| One line | A library for what you mean to read. An encyclopedia of what you have read. |
 | Tagline | Read widely. Think for yourself. |
 | Motto | Sapere aude |
 | Motto line | Est. 2026 · Sapere aude |
@@ -20,9 +21,11 @@ This guide is the standard for the name. A surface that still shows the old name
 
 "Sapere aude" is Latin for "dare to know". Kant made it the motto of the Enlightenment: have the courage to use your own understanding. It is always set with "Est. 2026" in front of it and a middle dot between the two.
 
+The one line is the answer to "what is Ink & Wit?" (decision 1955). It stands wherever a stranger first meets the product: under the cover of the landing page, on the social card, on the sign-in cards and in the stores. The descriptor belongs to the lockup and is never that answer: "a reading society" tells a stranger nothing of what they would get, so it stands in no title, no description and no link preview (decision 1956).
+
 ## The story
 
-Ink & Wit is a personal knowledge library. The name holds the whole idea in three parts.
+Ink & Wit is a personal library. The name holds the whole idea in three parts.
 
 | Part | Meaning | Ink |
 |---|---|---|
@@ -37,8 +40,38 @@ The two-ink Riso style came before the name. The name gives it a functional mean
 
 ### Positioning
 
-- Ink & Wit is a personal knowledge library, not an AI productivity tool.
-- AI is the mechanism, not the identity. That is why the domain is `.app` and not `.ai`, and why no surface leads with a model, a sparkle or the word "AI".
+Settled on 02/01/2027, after a survey of what else a reader can use (decisions 1955 to 1962). The three guides for who comes from another app ([a read-later app](from-read-later.md), [Readwise](from-readwise.md), [NotebookLM and the LLM wiki](from-notebooklm.md)) are the same positioning said to one reader at a time, with its sources.
+
+**The statement.** For people who read a lot online and want to keep what they learn, Ink & Wit is a personal library that holds what you mean to read (articles, videos, podcasts, PDFs and feeds) and writes up what you have read in an encyclopedia of your own, with a source for every sentence. Unlike a read-later app, what you save does not end as a pile. Unlike an AI notebook or a wiki you build yourself, it needs no upkeep, starts from your own highlights and notes, and can be checked line by line. One person runs it, and you can take everything with you. This is a working statement for whoever writes a page. It is not copy.
+
+**Beside what.** A stranger places a product by what they know, so a public page names the kind of thing first and the difference second.
+
+| What they know | What Ink & Wit shares with it | What it adds or leaves out |
+|---|---|---|
+| A read-later app (Instapaper, Readwise Reader, what Pocket was) | Saving in one move, a clean reader, highlights, reading offline | Feeds in the same library, a shelf that stays short, and the Encyclopedia. No importer, no Android app, fewer devices |
+| A feed reader (Feedbin, Inoreader, NetNewsWire) | RSS, Atom and JSON feeds, podcasts, OPML in and out | What you keep from a feed joins everything else you read |
+| An AI notebook, or a wiki a model writes (Gemini Notebook, the LLM wiki) | Answers and pages from your own sources | One library across everything, no upkeep, every sentence cited, your highlights first. No audio or video, and nothing to run yourself |
+
+**Who it is for.** First, readers who highlight and whose highlights go nowhere: the Encyclopedia is the reason they come, and it is what Ink & Wit alone has. Second, readers who lost Pocket or Omnivore and want one calm, private place for reading later and for feeds: there are more of them, they ask first for what is missing, and after two closures they read "free" as a warning. Not chased: students who want a study aid, teams, people who host their own, people whose only device is an Android phone, and people who want no AI anywhere or want summaries so that they need not read. A page may say who is better served elsewhere. It costs nothing and is believed.
+
+**The four things it rests on**, each provable in the product today:
+
+1. One library for everything you mean to read, with a saved copy of each item, a reader, and feeds beside it.
+2. What you read adds up: an encyclopedia of your own, written first from your highlights and notes, a source for every sentence.
+3. The Librarian files, you think: your words outweigh a model's, everything it does is logged with its reason and can be undone, and "Do not process" keeps an item from every model.
+4. An independent library that deals plainly: one person, no ads, no tracking, nothing sold, everything downloadable, and a page that says what is missing.
+
+**What a newcomer asks**, and a public page answers before it is asked: who runs it, what it costs, where a library is kept, what happens if it ends, and what is not here yet. The answers are the terms' and the privacy policy's, in fewer words, and promise nothing those do not (decision 1959):
+
+- It is "free while it is small". Never "free forever", and no price is named before there is one (decision 1253).
+- Libraries are "on Cloudflare, with the databases in Western Europe", and the Librarian sends text to model companies, some in the United States. Never "hosted in Europe", "your data stays in the EU" or "GDPR-compliant".
+- "Its source is public to read, and is not open source."
+- It can end, and the page says so, with what the terms promise for that day and the download that is always there.
+- Who runs it is said as the terms and the policy say it: one person, a private person and not a company. The owner's name and country come from the deploy and are never written in this repository (decision 967).
+
+**What does not change.**
+
+- AI is the mechanism, not the identity. That is why the domain is `.app` and not `.ai`, and why no surface leads with a model, a sparkle or the word "AI". A public page does say once, in plain words, that the Librarian is software run by AI models and can be wrong (decision 1957): a wary reader looks for that sentence, and finding it is what makes the rest believed.
 - It presents itself as a small independent cultural institution, a reading society with one member's card, and not as a software company. It should look equally natural on a risograph magazine cover, a library membership card and a browser extension.
 - It is a place to belong to and to cultivate understanding in. Storing things is the means.
 - The manifesto, "Don't outsource understanding", is a promise about how the product behaves. The Librarian files, compiles, cites and suggests. The owner reads, decides and concludes. The product spec states the same thing as rules: the owner's words outweigh the model's, and every sentence on a generated page cites its source ([product-spec.md](product-spec.md)).
@@ -182,6 +215,8 @@ A notification's title is the app's name as the system shows it, so the text doe
 ## Vocabulary
 
 Brand vocabulary is the app's vocabulary. The names in [product-spec.md](product-spec.md) are the source of truth, and this table maps generic terms to them (decision 582).
+
+The "Avoid" column is for the interface and for the product's own names. A page written for somebody who does not know Ink & Wit yet (the landing page, a store listing, a guide for who comes from another app, a link preview) uses the words that person would look for, once and beside our own: "read later", "RSS", "wiki", "AI models" (decision 1957). The Reading shelf is still the Reading shelf there, and Feeds is still Feeds.
 
 | Generic term | Our term | Avoid |
 |---|---|---|
@@ -482,8 +517,9 @@ The signed-out screen has no shell: one card on the plate. The card carries the 
 | Ground | `plate` with its halftone |
 | Card | `paper`, 2px `ink-line` border, a hard black shadow |
 | Lockup | AN INDEPENDENT READING SOCIETY, the wordmark with its pink, the rule, the tagline in italic, EST. 2026 · SAPERE AUDE |
+| Welcome line | The one line as one sentence, "A library for what you mean to read, and an encyclopedia of what you have read.", then how to sign in (decision 1955). The page where an account is made opens with the same sentence, and so does the iPhone app's sign-in screen under the tagline |
 | Form | One field and one pink button with an `on-pink` label: "Sign in with a passkey" |
-| Footnote | One line with **Create an account**, while the admin has sign-up open (decision 1254) |
+| Footnote | One line with **Create an account**, while the admin has sign-up open (decision 1254), **Lost your passkey?**, and **What is Ink & Wit?**, which leads to the landing page: who arrives here from a link or a store has no other way to learn what the place is |
 
 The wordmark is this screen's one misregistration. There is no other title.
 
@@ -556,7 +592,7 @@ Tool descriptions keep saying "the user's library" in lowercase for what is held
 | Web app title and installed app name | Ink & Wit |
 | Short name, under the icon | Ink & Wit (nine characters, so it is not cut) |
 | Staging | Ink & Wit staging |
-| Manifest description | One plain sentence on what it is, starting from the product spec's purpose. Not the tagline |
+| Manifest description | The one line and what goes in, in one sentence. Not the tagline |
 | Browser tab | The page's name, then "Ink & Wit": "Reading · Ink & Wit" |
 | Docs site title | Ink & Wit docs |
 | Push notification | The system shows "Ink & Wit" as the sender; the text is one specific sentence |
@@ -570,14 +606,15 @@ The public page at the apex, `https://inkandwit.app` (issue [#198](https://githu
 
 It is a poster's cover over a quiet page (decision 1483, which the owner chose on 01/01/2027; [#799](https://github.com/davidmat/inkandwit/issues/799)). The cover is loud. Under it the page is as calm as the app.
 
-- **The cover** is the full lockup at poster scale on `paper`, as the cover sheet of a print run: a frame with crop marks and registration targets, a pink stamp ("Read widely · Est. 2026 · Sapere aude") across the corner, and the pink button **Create an account** straddling the frame's foot, because who reads a landing page has none ([#785](https://github.com/davidmat/inkandwit/issues/785)). Under it, outside the frame, one line in `ink` says what the society is in plain words, "A personal library for everything you mean to come back to." (decision 900), and then, in `ink-muted`, "Already a member? Sign in".
-- A still band of the product's vocabulary follows, in ink on paper, then the manifesto, "Don't outsource understanding.", in white on the plate with its halftone. It is the one flooded band.
+- **The cover** is the full lockup at poster scale on `paper`, as the cover sheet of a print run: a frame with crop marks and registration targets, a pink stamp ("Read widely · Est. 2026 · Sapere aude") across the corner, and the pink button **Create an account** straddling the frame's foot, because who reads a landing page has none ([#785](https://github.com/davidmat/inkandwit/issues/785)). Under it, outside the frame, the one line in `ink` says what Ink & Wit is, "A library for what you mean to read. An encyclopedia of what you have read." (decision 1955, in the place of decision 900's sentence). Then, in `ink-muted`: what it does in the words a stranger looks for (saving to read later, feeds, highlights, and the Librarian who writes up what you read, with a source for every sentence), "Free while it is small. Run by one person", with the owner's country where the deploy names it, and "Already a member? Sign in" (decision 1958). On a narrow screen the lockup starts below the stamp, so that the stamp covers no word of it.
+- A still band of what goes into a library follows (articles, videos, podcasts, posts, PDFs, EPUBs, repos, feeds, highlights, notes), in ink on paper, then the manifesto, "Don't outsource understanding.", in white on the plate with its halftone. It is the one flooded band.
 - **Headlines** under the cover have one size, 60 pixels at most and 34 on a phone, in ink, with letters that stand apart. None has a pink plate: the misregistration is the wordmark's alone.
-- **Pink** is on the wordmark, the stamp, the cover's button, the numbers of the steps, the swatch that explains it, and the member's highlights in the pictures. Nowhere else.
-- It says what a member does, as numbered steps with the words beside the picture: save, read, highlight, and find it all compiled and cited. Then, in one band, who does what (the Librarian files, you think) and the two inks, each on a small swatch. The rest of the building is a plain list. It does not list "AI features".
-- It names what people look for before they join: feeds for a site that has none, podcasts, reading without a connection, the extension with a link to its page in the Chrome Web Store, and taking everything along. The iPhone app is named once it is in the App Store, and not before.
-- **Come in.** offers the account first: free, with an e-mail address (decision 1254), and its button printed in blue so that the cover's stays the one pink action. Beside it, "No room just now? Ask for an invitation." leads to the request slip (decision 810), a plain card whose button is paper. It promises only what happens: one person reads every request, an invitation is sent if the answer is yes, and nothing is sent before that. The answer to a sent slip is a page of its own, in the same lockup as the page for an address that does not exist.
-- The motto closes the page, in the wordmark's own face, in ink on paper.
+- **Pink** is on the wordmark, the stamp, the cover's button, the numbers of the steps, and the member's highlights in the pictures. Nowhere else.
+- It says what a member does, as numbered steps with the words beside the picture: save, read, highlight, and find it written up, in an encyclopedia of what you read with every sentence sourced. Then, in one band, who does what (the Librarian files, you think) and what the Librarian is: software run by AI models, which can be wrong, and what is done about that (decision 1958; the two inks and their swatches stood here before, and the pictures' captions still say whose the pink is). The rest of the building is a plain list. It does not list "AI features".
+- It names what people look for before they join: saving to read later, an RSS reader and feeds for a site that has none, podcasts, reading without a connection, the extension with a link to its page in the Chrome Web Store, and taking everything along. The iPhone app is named once it is in the App Store, and not before.
+- **Plain answers.** Before the way in, six questions that open in place, with no script: who runs it, what it costs, where your library is kept, what happens if it ends or you leave, what is not here yet, and what to read if you use something else, which leads to the three guides in the docs. Here, and only here on this page, the owner is named, where the deploy gives the name. Each answer says what the terms and the privacy policy say, in fewer words (decision 1959).
+- **Come in.** offers the account first: free while Ink & Wit is small, with an e-mail address (decision 1254), and its button printed in blue so that the cover's stays the one pink action. Beside it, "No room just now? Ask for an invitation." leads to the request slip (decision 810), a plain card whose button is paper. It promises only what happens: one person reads every request, an invitation is sent if the answer is yes, and nothing is sent before that. The answer to a sent slip is a page of its own, in the same lockup as the page for an address that does not exist.
+- The motto closes the page, in the wordmark's own face, in ink on paper. The foot says once more that one person runs it, and that the source is public to read and is not open source.
 - The slip is the page's one form. It is plain HTML that posts to the API, so the page still runs no script.
 - Pictures are flat with a thin line, in both themes, and come from a library made to be shown (`apps/web/screens/show.ts`, [#784](https://github.com/davidmat/inkandwit/issues/784)): no failed save, no real site, one story from the shelf to the Encyclopedia. On a phone they show the top of the phone's screen.
 - The wordmark prints itself once as the page loads: the pink plate is laid down out of register, the ink follows and the pink slides home. Nothing moves on scroll, and nothing at all with reduced motion.
@@ -589,12 +626,12 @@ It is a poster's cover over a quiet page (decision 1483, which the owner chose o
 | Field | Content |
 |---|---|
 | Name | Ink & Wit |
-| Short description | Save any page to your Ink & Wit library, and highlight it where you read it. |
+| Short description | Save any page to read later in Ink & Wit, highlight it where you read it, and capture its images. It reads only the tab you act on. (decision 1961) |
 | Icon | The app mark, 128 pixels |
 | Small promotional tile | The wordmark with its pink, centred on `paper`, inside the frame |
 | Large promotional tile | The full lockup on `paper` |
 | Screenshots | The extension on a real page: the save confirmation, a highlight on the live page, a capture. Flat, with a one-line caption in Bricolage Grotesque |
-| Description | Plain paragraphs in the voice above. First what the extension does, then what Ink & Wit is, then that an account is free |
+| Description | Plain paragraphs in the voice above. First what Ink & Wit is, in the one line, and what the extension does, then what it can see, then that an account is free while Ink & Wit is small and who runs it. The text is in [chrome-web-store.md](chrome-web-store.md) |
 
 The tagline may close the description. The listing does not use "AI-powered", ranking keywords or emoji.
 
@@ -602,7 +639,8 @@ The tagline may close the description. The listing does not use "AI-powered", ra
 
 The link preview image, 1200 by 630 pixels.
 
-- The full lockup centred on `paper`, with the frame inset from the edges by its clear space.
+- The full lockup centred on `paper` in its frame, as on the landing page's cover, and under the frame the one line in `ink`, its two sentences one over the other (decision 1962). Shared in a chat, the lockup alone read as a literary society; the line says what a tap leads to.
+- It is drawn from the built landing page by `pnpm --filter @library/site card` (`apps/site/card.ts`), so its lockup, its line, its faces and its colours are the page's. Run it after one of them changes and commit `apps/site/public/og.png`. Every page's `og:image:alt` says all that is on it.
 - The alternative for a specific page: a `plate` field with its halftone, a headline in Bricolage Grotesque in `on-plate` with the pink ghost, and the wordmark in one ink in a corner.
 - No screenshots and no photographs at this size.
 
