@@ -256,20 +256,21 @@ describe("a link that leads to another address (#1081)", () => {
     const { fetchImpl } = web({
       [video]: { to: check },
       [shortened]: { to: video },
+      "https://evil.example.com/x": { to: check },
       [check]: new Response("<html><body>Unusual traffic</body></html>", { status: 429 }),
     });
     const browser = { quickAction: async () => Response.json({ success: true, result: STORY }) };
     const rendering = { BROWSER: browser as never, DB: env.DB };
-    for (const url of [video, shortened])
-      expect(await fetchPage(rendering, url, fetchImpl)).toMatchObject({ address: video });
-    // Saved by its page's address, it stays there and has its player.
+    // Another site's link that is sent to the captcha is never taken for the page it names.
+    for (const url of [video, shortened, "https://evil.example.com/x"])
+      expect(await fetchPage(rendering, url, fetchImpl)).toMatchObject({ address: url });
     const { cookie } = await createUser();
-    const id = await save(cookie, video);
+    const id = await save(cookie, shortened);
     await drainQueue({
       ...noFetch,
       fetchPage: (url, unrendered) => fetchPage(rendering, url, fetchImpl, unrendered),
     });
-    expect(await itemOf(cookie, id)).toMatchObject({ url: video, site: "youtube.com" });
+    expect(await itemOf(cookie, id)).toMatchObject({ type: "video", status: "ready" });
     const media = (await (await call(`/items/${id}/media`, { cookie })).json()) as {
       player: unknown;
     };

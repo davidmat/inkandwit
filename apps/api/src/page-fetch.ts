@@ -94,21 +94,14 @@ function answeredAt(asked: string, answered: URL): string {
 }
 
 /**
- * The address of the page behind a check that stands in front of it, which says where it leads
- * once it is passed: Google answers a server that asks for a YouTube page with a captcha at
- * `google.com/sorry/index?continue=<the page>` (#1273). A browser then gets the page itself, and
- * it is kept under its own address, never the check's. Asked only where the plain fetch got no
- * page; null when the address that answered names no page elsewhere.
+ * Google's captcha, where it sends a server that asks for a page of its own, as YouTube's (#1273).
+ * A browser then gets the page itself, which is never kept under the captcha's address. What its
+ * `continue` names is not believed: a site can send our fetch to a captcha that names any page,
+ * and what a browser gets from that site would be kept, and shared, as that page.
  */
-function pageBehind(asked: string, answered: string): string | null {
-  const check = new URL(answered);
-  if (check.href === new URL(asked).href) return null;
-  for (const value of check.searchParams.values()) {
-    if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) continue;
-    const page = new URL(value);
-    if (page.host !== check.host && isPublicHost(page.hostname)) return page.href;
-  }
-  return null;
+function isGooglesCheck(address: string): boolean {
+  const { hostname, pathname } = new URL(address);
+  return /^(?:www\.)?google\.com$/.test(hostname) && pathname.startsWith("/sorry/");
 }
 
 /** What a query holds when it was made for one visitor, or for a while. */
@@ -217,7 +210,7 @@ export async function fetchPage(
         continue;
       }
       if (response.ok && !wall) html = text;
-      else address = pageBehind(url, address) ?? address;
+      else if (isGooglesCheck(address)) address = url;
       break;
     }
   } catch (error) {
