@@ -14,7 +14,7 @@ Press Share in Safari or any other app and choose **Ink & Wit**. It saves at onc
 - PDFs and EPUBs are saved from Files and from Mail in the same way.
 - If Ink & Wit is not in the row of apps, scroll to its end, press **More**, then **Edit**, and add it.
 
-A page that could not be read offers **Open the page**. Sign in there or pass the site's check, then press **Keep this page**.
+Some sites turn away the server that reads your links. The app then opens such a page on your phone by itself, and the article is there a moment later. When the site asks for a sign-in or a check, you see its page when you open the item. Do what it asks, and the page is kept. If it is not, press **Keep this page** once you see the text.
 
 ## Move things
 

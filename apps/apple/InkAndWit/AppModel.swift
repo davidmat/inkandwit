@@ -45,6 +45,8 @@ final class AppModel {
     private(set) var isTooOld = false
     private let permission: Permission
     let phoneSearch: PhoneSearch
+    /// Opens the pages that turned the library's server away.
+    let visits: Visits
     private let glances: Glances?
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
@@ -86,6 +88,7 @@ final class AppModel {
         self.glances = glances
         phoneSearch = PhoneSearch(index)
         self.permission = permission
+        visits = Visits(settings: settings)
         isAllowed = permission.isGiven
         library = Library(api: api, kept: kept, files: files)
         notifications = Notifications(api: api, phone: phone, store: settings)
@@ -158,7 +161,17 @@ final class AppModel {
     }
 
     /// The app is not on the screen any more.
-    func left() { isAway = true }
+    func left() {
+        isAway = true
+        visits.stop()
+    }
+
+    /// Opens what turned the library's server away, while the app is on the screen. Where the phone
+    /// is to be spared it waits: a page brings all its pictures along.
+    func visit() {
+        guard !isDemo, isSignedIn, isAllowed, !isAway, !library.isSparing else { return }
+        visits.go(library)
+    }
 
     /// It is again, and says what went on meanwhile.
     func cameBack() {
@@ -575,6 +588,7 @@ final class AppModel {
     /// not sent waits for them to sign in again, unless they signed out.
     private func forget() {
         endListening()
+        visits.clear()
         if !isDemo {
             store.delete()
             Browser.forget()

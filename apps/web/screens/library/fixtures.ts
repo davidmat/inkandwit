@@ -90,7 +90,9 @@ export const ITEMS: Item[] = [
     url: "https://paywalled.example/2026/the-end-of-search",
     site: "paywalled.example",
     status: "failed",
-    error: "The page answered 403 and the extension sent no copy.",
+    error:
+      "paywalled.example sends robots away, and ours is one. Save it with the Chrome extension, or share it from Safari on your iPhone: both send the page as you see it, signed in.",
+    refused: true,
     enrichment: "skipped",
     createdAt: NOW - 6 * DAY,
   }),
