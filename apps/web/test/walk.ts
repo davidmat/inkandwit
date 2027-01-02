@@ -21,6 +21,9 @@
  * text (WCAG 2.5.8's inline exception): it is as tall as its line, and a citation's number takes
  * a finger's width around its figure.
  *
+ * Larger text (decision 1653, #967). Each screen is drawn once more on a phone whose browser has its
+ * text set to 20 px, and does not scroll sideways there.
+ *
  * In an installed app's window (epic #131, decisions 520 to 522) every signed-in screen can be
  * left with the app's own controls, which stay clear of a phone's safe areas. That check presses
  * and scrolls, and a phone's safe areas are set before the page loads, so it draws its own pages.
@@ -523,6 +526,23 @@ export function walk(index: number, parts: number, port: number) {
               }
             }
           }
+        }
+        // With the browser's text a quarter larger (decision 1653) a phone's page still fits it.
+        const larger = await harness.open(
+          screen,
+          "phone",
+          "light",
+          screen.states[0] ?? "ready",
+          undefined,
+          20,
+        );
+        try {
+          const sideways = await larger.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth,
+          );
+          if (sideways > 0) touch.push(`phone, text at 20 px: the page is ${sideways}px too wide`);
+        } finally {
+          await larger.close();
         }
         expect(wcag, "contrast and WCAG findings").toEqual([]);
         expect(keyboard, "the keyboard's path").toEqual([]);

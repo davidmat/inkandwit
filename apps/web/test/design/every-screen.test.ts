@@ -684,6 +684,62 @@ describe("type sizes are tokens, and metadata steps back by its ink (#372)", () 
     expect([...tokens].filter((name) => !used.has(name))).toEqual([]);
   });
 
+  it("follows the size of text set in the browser, and is as it was at the usual one (#967)", async () => {
+    const pixels = [...stylesheet().matchAll(/(--text-[a-z-]+)\s*:\s*([^;]+);/g)].filter(
+      ([, , value]) => /\dpx/.test(value ?? ""),
+    );
+    expect(pixels.map(([, name]) => name)).toEqual([]);
+    for (const [set, sizes] of [
+      [16, { overline: 11, label: 14, body: 15, title: 16, reading: 19, "display-m": 32 }],
+      [
+        20,
+        { overline: 13.75, label: 17.5, body: 18.75, title: 20, reading: 23.75, "display-m": 40 },
+      ],
+    ] as const) {
+      const page = await harness.open(
+        named("library-reading"),
+        "desktop",
+        "light",
+        "ready",
+        undefined,
+        set,
+      );
+      try {
+        const drawn = await page.evaluate((names) => {
+          const probe = document.body.appendChild(document.createElement("i"));
+          const found = names.map((name) => {
+            probe.style.fontSize = `var(--text-${name})`;
+            return [name, Number.parseFloat(getComputedStyle(probe).fontSize)];
+          });
+          probe.remove();
+          return Object.fromEntries(found);
+        }, Object.keys(sizes));
+        expect(drawn, `text set to ${set} px`).toEqual(sizes);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("folds the reader's bar sooner where text is larger (#967)", async () => {
+    const shown = async (set: number) => {
+      const page = await harness.open(
+        named("reader-article"),
+        "phone",
+        "light",
+        "ready",
+        undefined,
+        set,
+      );
+      try {
+        return await page.locator(".reader-bar button.small:visible").count();
+      } finally {
+        await page.close();
+      }
+    };
+    expect(await shown(20)).toBeLessThan(await shown(16));
+  });
+
   it("prints metadata in an ink a title stands 1.6 to 1 above, still readable on paper", async () => {
     for (const theme of THEMES) {
       const page = await harness.open(named("library-reading"), "desktop", theme, "ready");

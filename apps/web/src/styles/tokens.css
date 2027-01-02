@@ -71,20 +71,33 @@
    * Type sizes (decision 796). Every font size in this file is one of these, or an `em` of the
    * text it sits in; `test/design/every-screen.test.ts` fails on any other. A size names what it is
    * first used for, and others of that size borrow it.
+   *
+   * They follow the size of text a member set in their browser (decision 1653). One `rem` is the
+   * interface's own size, 15px in a browser left at 16 (`html` in base.css), so `11rem / 15`
+   * is 11px there, and grows with what was set.
    */
-  --text-overline: 11px; /* a label in capitals: a rail's heading, a card's kind, a tab's name */
-  --text-meta: 12px; /* source, time and counts; 13px on a phone and under a finger, below */
-  --text-small: 13px; /* a second line: a row's summary, a hint, a caption */
-  --text-label: 14px; /* buttons, chips, navigation */
-  --text-body: 15px; /* the interface's sentences */
-  --text-title: 16px; /* an item's title in a list; a field under a finger */
-  --text-prose: 17px; /* the Librarian's words and quotes, in the reading face */
-  --text-reading: 19px; /* an article, an Encyclopedia page, a draft */
-  --text-reading-l: 22px; /* an article whose reader chose Large; Small is `--text-prose` */
-  --text-heading: 20px; /* a section of a page */
-  --text-display-s: clamp(24px, 2.4vw, 32px); /* an entry's title, in a pane */
-  --text-display-m: 32px; /* a page's title where room is short; a draft's title */
-  --text-display-l: clamp(32px, 4.5vw, 44px); /* a page's title, and an article's */
+  --text-overline: calc(
+    11rem /
+    15
+  ); /* a label in capitals: a rail's heading, a card's kind, a tab's name */
+  --text-meta: calc(
+    12rem /
+    15
+  ); /* source, time and counts; 13px on a phone and under a finger, below */
+  --text-small: calc(13rem / 15); /* a second line: a row's summary, a hint, a caption */
+  --text-label: calc(14rem / 15); /* buttons, chips, navigation */
+  --text-body: calc(15rem / 15); /* the interface's sentences */
+  --text-title: calc(16rem / 15); /* an item's title in a list; a field under a finger */
+  --text-prose: calc(17rem / 15); /* the Librarian's words and quotes, in the reading face */
+  --text-reading: calc(19rem / 15); /* an article, an Encyclopedia page, a draft */
+  --text-reading-l: calc(
+    22rem /
+    15
+  ); /* an article whose reader chose Large; Small is `--text-prose` */
+  --text-heading: calc(20rem / 15); /* a section of a page */
+  --text-display-s: clamp(24rem / 15, 2.4vw, 32rem / 15); /* an entry's title, in a pane */
+  --text-display-m: calc(32rem / 15); /* a page's title where room is short; a draft's title */
+  --text-display-l: clamp(32rem / 15, 4.5vw, 44rem / 15); /* a page's title, and an article's */
 
   /*
    * The measure (decision 834): how wide a column of text for reading is. It is counted in the
@@ -173,6 +186,6 @@
 /* Small type is hardest to read at arm's length: metadata is a size up on a phone and a tablet. */
 @media (max-width: 800px), (pointer: coarse) {
   :root {
-    --text-meta: 13px;
+    --text-meta: calc(13rem / 15);
   }
 }

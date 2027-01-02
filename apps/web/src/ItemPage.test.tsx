@@ -1336,7 +1336,7 @@ describe("reader states (milestone 15)", () => {
       }));
     try {
       // 320 pixels: Mark as read stays in the bar, and Archive is the menu's first item.
-      queries(["800px", "389px", "1279px"]);
+      queries(["800px", "24.3125em", "1279px"]);
       await open(fakeApi());
       let bar = screen.getByRole("navigation", { name: "Item" });
       expect(within(bar).getByRole("button", { name: "Mark as read" })).toBeTruthy();
