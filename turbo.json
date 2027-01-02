@@ -191,7 +191,7 @@
         "$TURBO_ROOT$/apps/api/src/mail.ts",
         "$TURBO_ROOT$/apps/api/src/mail-words.gen.ts",
         "$TURBO_ROOT$/apps/site/*.html",
-        "$TURBO_ROOT$/apps/site/controller.ts",
+        "$TURBO_ROOT$/apps/site/controller-words.json",
         "$TURBO_ROOT$/apps/extension/src/**",
         "$TURBO_ROOT$/apps/extension/manifest.json"
       ]

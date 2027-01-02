@@ -145,6 +145,22 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "parent",
   "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) AS members, (SELECT COUNT(*)  #60385835":
     "admin",
+  "admin.ts: SELECT COUNT(*) AS n FROM invites i WHERE i.recovery = 0 AND i.signup = 0 AND ${IN_STATE[I #4cbec6ad":
+    "admin",
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #9658e806":
+    "admin",
+  "admin.ts: SELECT i.email, s.name AS sender, u.id IS NOT NULL AS member FROM invites i LEFT JOIN user #ea8e454f":
+    "admin",
+  "admin.ts: (SELECT json_object('expiresAt', expires_at) FROM invites WHERE id = ?) #53e6ac0a":
+    "admin",
+  "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND ${OPEN_INVITE} AND expires_at > ?) #69b55408":
+    "admin",
+  "admin.ts: UPDATE invites SET token_hash = ?, expires_at = ? WHERE id = ? AND ${OPEN_INVITE} AND expi #a6ce5361":
+    "admin",
+  "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND recovery = 0 AND signup = 0 AND used_at IS  #deb59697":
+    "admin",
+  "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND recovery = 0 AND signup = 0 AND used_at #27066bfa":
+    "admin",
   "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #a690f909":
     "admin",
   "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #2163bfb5":
@@ -194,7 +210,9 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "invites.ts: DELETE FROM invites WHERE used_at IS NULL AND (expires_at <= ?1 OR revoked_at <= ?1) #9c8d7f7c":
     "secret",
   // A page shared with the admin, once its member stopped the share or its thirty days are over.
-  "reports.ts: DELETE FROM reports WHERE ended_at IS NOT NULL OR expires_at <= ? #a0d9f567": "over",
+  "reports.ts: DELETE FROM reports WHERE (answered_at IS NULL AND (ended_at IS NOT NULL OR expires_at <=  #834a8f50":
+    "over",
+  "reports.ts: EXISTS (SELECT 1 FROM reports WHERE id = ? AND ended_at IS NULL) #af2cb3c8": "admin",
   "reports.ts: DELETE FROM report_marks WHERE expires_at <= ? #eeb7fc24": "over",
   "admin-stores.ts: SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE asked_at < ?) AS stuck FROM store_moves WHERE #bada43a2":
     "moves",
@@ -235,12 +253,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "removal",
   "account-removal.ts: DELETE FROM invites WHERE used_by = ?1 AND NOT EXISTS (SELECT 1 FROM users WHERE id = ?1) #83a74824":
     "removal",
-  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #42b2cd0e":
-    "admin",
-  "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND recovery = 0 AND used_at IS NULL AND revoke #960f3d7d":
-    "admin",
-  "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND recovery = 0 AND used_at IS NULL AND re #76338d80":
-    "admin",
   "assistant-service.ts: DELETE FROM assistant_sign_ins WHERE expires_at < ? #081fdcbf": "secret",
   "assistant-service.ts: UPDATE assistant_sign_ins SET used_at = ? WHERE ticket_hash = ? AND used_at IS NULL #a7f3e499":
     "secret",

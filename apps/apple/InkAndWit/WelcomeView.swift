@@ -21,7 +21,7 @@ struct WelcomeView: View {
             way(
                 "square.and.arrow.up", "Share from another app",
                 "In Safari or any other app, press Share and choose Ink & Wit.")
-            way("plus", "Add it here", "Paste a link, or choose a PDF or an EPUB.")
+            way("plus", "Add it here", "Paste a link, or choose a PDF, an EPUB or a text.")
             way(
                 "newspaper", "Follow a feed",
                 "Subscribe in Feeds, and keep what you like of each new piece.")

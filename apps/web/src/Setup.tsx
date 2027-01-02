@@ -9,6 +9,7 @@
  */
 import type { ConnectedAssistant, ExtensionConnection, Setup } from "@library/schema";
 import { useEffect, useState } from "react";
+import { Status } from "./announce";
 import type { Api } from "./api";
 import { askToAdd } from "./events";
 import { notify } from "./notify";
@@ -172,8 +173,8 @@ export function Welcome({ api }: { api: Api }) {
           <h3>Add a link or a file</h3>
           <p>
             {touch
-              ? "Paste one or more links, or choose a PDF or an EPUB."
-              : "Paste one or more links, or drop a PDF or an EPUB anywhere on this page."}
+              ? "Paste one or more links, or choose a PDF, an EPUB or a text file."
+              : "Paste one or more links, or drop a PDF, an EPUB or a text file anywhere on this page."}
           </p>
           <p className="way-action">
             <button type="button" className="primary" aria-haspopup="dialog" onClick={askToAdd}>
@@ -283,7 +284,7 @@ function Connected({ api }: { api: Api }) {
       ) : (
         <p className="muted">No extension or iPhone app is connected to your account.</p>
       )}
-      {said ? <p role="status">{said}</p> : null}
+      {said ? <Status>{said}</Status> : null}
       {error ? <p role="alert">{error}</p> : null}
     </>
   );
@@ -363,7 +364,7 @@ function ConnectedAssistants({ api }: { api: Api }) {
       ) : (
         <p className="muted">No assistant is connected to your account.</p>
       )}
-      {said ? <p role="status">{said}</p> : null}
+      {said ? <Status>{said}</Status> : null}
       {error ? <p role="alert">{error}</p> : null}
     </>
   );

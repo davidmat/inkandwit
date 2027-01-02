@@ -14,7 +14,15 @@ import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } fr
 import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
 import type { JobRun, JobRuns, JobState } from "./jobs";
 import type { KeeperHealth, Trouble } from "./keeper";
-import type { DataRequest, DataRequestKind } from "./library";
+import {
+  ANNOUNCEMENT_TITLE_MAX,
+  ANNOUNCEMENT_WORDS_MAX,
+  type Announcement,
+  type DataRequest,
+  type DataRequestKind,
+  REPORT_ANSWER_MAX,
+  ReportAnswer,
+} from "./library";
 import type { SharedFigures } from "./shared-work";
 
 /** The admin a portal session belongs to. */
@@ -572,6 +580,37 @@ export interface PortalMemberDetail {
   audit: AuditEntry[];
 }
 
+/** The most invites one answer lists. The portal pages through the rest. */
+export const INVITES_PAGE = 100;
+/** Which invites are listed: every one, or those in one state. */
+export const INVITE_FILTERS = ["every", "open", "used", "expired", "withdrawn"] as const;
+export type InviteFilter = (typeof INVITE_FILTERS)[number];
+export interface PortalInvites extends InviteList {
+  /** How many there are of those asked for, on every page together. */
+  total: number;
+  from: number;
+}
+
+/** The most addresses one form invites: each is a message, sent before the page answers. */
+export const INVITES_AT_ONCE = 50;
+/**
+ * What became of one address of several: `sent`; `link`, when the mail service did not take the
+ * message and the link is here, once; `known`, when it has an account or an open invite; `full`,
+ * when the ceiling was reached first; or `wrong`, when it is no address.
+ */
+export interface InvitedAddress {
+  address: string;
+  outcome: "sent" | "link" | "known" | "full" | "wrong";
+  link: string | null;
+}
+
+/** What became of the requests that were approved together. */
+export interface RequestsApproved {
+  invited: InvitedAddress[];
+  /** Requests that were gone already. */
+  gone: number;
+}
+
 /** Messages of one kind that the queue gave up on and the API keeps (decision 1082). */
 export interface DeadLetters {
   /** The pipeline's stage, or `job` for a background job the admin asked for. */
@@ -639,6 +678,27 @@ export interface PortalReport {
   /** Where the page is in the pipeline: queued, extracting, ready or failed. */
   status: string;
 }
+
+/** A message to every member, as the admin writes it. */
+export const AnnouncementInput = z.object({
+  title: z.string().trim().min(1).max(ANNOUNCEMENT_TITLE_MAX),
+  words: z.string().trim().min(1).max(ANNOUNCEMENT_WORDS_MAX),
+});
+/** The messages that went to every member and are still kept, newest first. */
+export interface PortalAnnouncements {
+  /** One that was taken back has no words left, and says when. */
+  sent: (Announcement & { withdrawnAt: number | null })[];
+  /** How many accounts there are to read the next one. */
+  members: number;
+  /** When another can go, or null when one can go now: one a day at most, those taken back aside. */
+  nextAt: number | null;
+}
+
+/** What ends a share from the portal: a fixed answer for its member, and words with it or none. */
+export const ReportDone = z.object({
+  answer: ReportAnswer,
+  words: z.string().trim().max(REPORT_ANSWER_MAX).default(""),
+});
 
 /** One stage of the pipeline for a reported page. */
 export interface ReportStage {
@@ -918,12 +978,26 @@ export interface AdminApi {
   /** Starts re-embedding again with the model in use, for a run that stopped. */
   restartReembed(token: string): Promise<Answer<{ ok: true }>>;
 
-  invites(token: string): Promise<Answer<InviteList>>;
+  /** The invites somebody sent from the one at `from` on, newest first: every one, or one state's. */
+  invites(token: string, from?: number, state?: InviteFilter): Promise<Answer<PortalInvites>>;
   /**
    * Makes an invite and e-mails it to its address. The input is a `CreateInvite`. The answer has
    * the link, this once, only when no e-mail carries it.
    */
   createInvite(token: string, input: unknown): Promise<Answer<CreatedInvite | Failed>>;
+  /**
+   * Invites several addresses with one note, each as `createInvite` does, and says what became of
+   * each. An address that is there twice is invited once.
+   */
+  createInvites(
+    token: string,
+    input: { addresses: string[]; note?: string },
+  ): Promise<Answer<{ invited: InvitedAddress[] } | Failed>>;
+  /**
+   * Sends an open invite again: a new link for the same invite, open for fourteen days from now.
+   * The old link ends once the message was taken; until then, and when it is not, nothing changes.
+   */
+  resendInvite(token: string, id: string): Promise<Answer<Invite | Failed>>;
   /** Withdraws an invite that has not been used. */
   revokeInvite(token: string, id: string): Promise<Answer<Invite | Failed>>;
 
@@ -934,6 +1008,13 @@ export interface AdminApi {
    * `createInvite`, the answer has the link only when no e-mail carries it.
    */
   approveRequest(token: string, id: string): Promise<Answer<CreatedInvite | Failed>>;
+  /**
+   * Answers several with an invite each, in the order given, until the ceiling is reached. Those
+   * it did not reach still wait.
+   */
+  approveRequests(token: string, ids: string[]): Promise<Answer<RequestsApproved>>;
+  /** Removes several. Nothing is sent to their addresses. */
+  declineRequests(token: string, ids: string[]): Promise<Answer<{ declined: number }>>;
   /** Removes a request. Nothing is sent to its address. */
   declineRequest(token: string, id: string): Promise<Answer<{ ok: true } | Failed>>;
   /** Opens the form on the landing page, or closes it. */
@@ -986,6 +1067,18 @@ export interface AdminApi {
   report(token: string, id: string): Promise<Answer<PortalReportDetail | Failed>>;
   /** One shared page's saved copy. Recorded in the audit log, by the report's id. */
   reportCopy(token: string, id: string): Promise<Answer<ReportCopy | Failed>>;
+  /**
+   * Ends a share with an answer its member reads where they reported the page (`ReportDone`).
+   * Recorded in the audit log by the report's id, without the answer's words.
+   */
+  answerReport(token: string, id: string, input: unknown): Promise<Answer<{ ok: true } | Failed>>;
+
+  /** The messages to every member that are still kept. */
+  announcements(token: string): Promise<Answer<PortalAnnouncements>>;
+  /** Sends one (`AnnouncementInput`). The audit log has how many accounts there were, and no word. */
+  announce(token: string, input: unknown): Promise<Answer<{ id: string } | Failed>>;
+  /** Takes one back: nobody is shown it from then on. */
+  withdrawAnnouncement(token: string, id: string): Promise<Answer<{ ok: true } | Failed>>;
 
   /** What members asked about their data: those that wait, the first due first, then the answered. */
   dataRequests(token: string): Promise<Answer<PortalDataRequest[]>>;
@@ -1081,9 +1174,13 @@ export const ADMIN_API_METHODS = [
   "restartReembed",
   "invites",
   "createInvite",
+  "createInvites",
+  "resendInvite",
   "revokeInvite",
   "requests",
   "approveRequest",
+  "approveRequests",
+  "declineRequests",
   "declineRequest",
   "setRequestsOpen",
   "ways",
@@ -1103,6 +1200,10 @@ export const ADMIN_API_METHODS = [
   "reports",
   "report",
   "reportCopy",
+  "answerReport",
+  "announcements",
+  "announce",
+  "withdrawAnnouncement",
   "dataRequests",
   "answerDataRequest",
   "audit",

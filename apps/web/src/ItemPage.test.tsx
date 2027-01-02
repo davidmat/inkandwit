@@ -209,6 +209,15 @@ describe("item page", () => {
     expect(api.opened).toHaveBeenCalledWith("item1");
   });
 
+  it("says what the text lacks of its file, and nothing where it lacks nothing (#1112)", async () => {
+    const missing = "The pages of this PDF are pictures: it has no text to search or highlight.";
+    await open(fakeApi({ getContent: vi.fn(async () => ({ ...CONTENT, missing })) }));
+    expect(document.querySelector(".text-missing")?.textContent).toBe(missing);
+    cleanup();
+    await open(fakeApi());
+    expect(document.querySelector(".text-missing")).toBeNull();
+  });
+
   it("shows an item opened while still processing once it is ready, without a reload", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -1336,7 +1345,7 @@ describe("reader states (milestone 15)", () => {
       }));
     try {
       // 320 pixels: Mark as read stays in the bar, and Archive is the menu's first item.
-      queries(["800px", "389px", "1279px"]);
+      queries(["800px", "24.3125em", "1279px"]);
       await open(fakeApi());
       let bar = screen.getByRole("navigation", { name: "Item" });
       expect(within(bar).getByRole("button", { name: "Mark as read" })).toBeTruthy();
@@ -1388,7 +1397,7 @@ describe("reader states (milestone 15)", () => {
         api={fakeApi({
           getItem: vi.fn(async () => ({ ...ITEM, type: "pdf" as const })),
           layout: vi.fn(() => new Promise<never>(() => {})),
-          file: vi.fn(() => new Promise<never>(() => {})),
+          openFile: vi.fn(() => new Promise<never>(() => {})),
         })}
         itemId="item1"
       />,
@@ -1469,9 +1478,33 @@ describe("reporting a problem with a page (decision 847)", () => {
     expect(within(more()).getByRole("button", { name: "Report a problem…" })).toBeTruthy();
   });
 
+  it("shows the admin's answer where the page was reported, until it is reported again (#758)", async () => {
+    const itemReport = vi.fn(async () => ({
+      report: null,
+      answered: {
+        answer: "fixed" as const,
+        words: "It was the second page.",
+        answeredAt: Date.now() - 3 * 3_600_000,
+      },
+    }));
+    await open(fakeApi({ itemReport, reportItem: vi.fn(async () => share()) }));
+    const line = (await screen.findByText(/^The admin fixed the problem\./)).closest(
+      "div",
+    ) as HTMLElement;
+    expect(line.textContent).toContain("Answered 3 h ago; the page is no longer shared.");
+    expect(line.textContent).toContain("“It was the second page.”");
+    fireEvent.click(within(more()).getByRole("button", { name: "Report a problem…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Share with the admin" }));
+    await screen.findByText(/^Shared with the admin until/);
+    expect(screen.queryByText(/^The admin fixed the problem/)).toBeNull();
+  });
+
   it("shows a shared page as shared when it opens, with when the admin opened it, and stops", async () => {
     const opened = Date.now() - 3 * 3_600_000;
-    const itemReport = vi.fn(async () => share({ openedAt: opened }));
+    const itemReport = vi.fn(async () => ({
+      report: share({ openedAt: opened }),
+      answered: null,
+    }));
     const stopItemReport = vi.fn(async () => {});
     await open(fakeApi({ itemReport, stopItemReport }));
     expect(itemReport).toHaveBeenCalledWith("item1");

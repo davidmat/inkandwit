@@ -264,7 +264,7 @@ describe("the Encyclopedia's home", () => {
     // One change needs no count.
     expect(changeLine(changed({}), INDEX.kinds)).toBe("Concept · new material added");
     expect(changeLine(changed({ causes: ["comment", "upkeep"], changes: 3 }), INDEX.kinds)).toBe(
-      "Concept · revised after your comment, tidied up · 3\u00a0changes\u00a0this\u00a0week",
+      "Concept · revised after a comment, tidied up · 3\u00a0changes\u00a0this\u00a0week",
     );
     // A page that did not change this week says what its latest change was.
     expect(

@@ -1,7 +1,7 @@
 import type { ConnectorInfo, Entry, EntryContent, Source } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type Api, ApiError } from "./api";
 import { handleAppLinks } from "./links";
 import { PeriodicalsPage, panesFor, REFRESH_AFTER_MS } from "./Periodicals";
@@ -1191,6 +1191,9 @@ describe("Feeds: panes from the room beside the sidebar (#357, #376)", () => {
   });
 
   it("folds the entry's toolbar by what it holds: at the reader's measure, only once the entry is saved (#385)", async () => {
+    // The stylesheet's `rem` at the usual size of text (decision 1653); jsdom has no stylesheet.
+    document.documentElement.style.fontSize = "15px";
+    onTestFinished(() => void document.documentElement.style.removeProperty("font-size"));
     // An upright tablet's article is the reader's column, 570 pixels at the default text size.
     pageWidth(570);
     const open = render(<Periodicals api={api({})} at="/periodicals/entries/e1" />);
@@ -1218,6 +1221,17 @@ describe("Feeds: panes from the room beside the sidebar (#357, #376)", () => {
     expect(saved.queryByRole("button", { name: /^Mark as (un)?read$/ })).toBeNull();
     fireEvent.click(saved.getByRole("button", { name: "More for this entry" }));
     expect(saved.getByRole("link", { name: "Open in the library" })).toBeTruthy();
+  });
+
+  it("folds the entry's toolbar sooner where the browser's text is larger (#967)", async () => {
+    document.documentElement.style.fontSize = "18.75px";
+    onTestFinished(() => void document.documentElement.style.removeProperty("font-size"));
+    pageWidth(570);
+    render(<Periodicals api={api({})} at="/periodicals/entries/e1" />);
+    const bar = within(await screen.findByRole("navigation", { name: "Entry" }));
+    await bar.findByRole("button", { name: "Save" });
+    expect(bar.queryByRole("button", { name: /^Mark as (un)?read$/ })).toBeNull();
+    expect(bar.getByRole("button", { name: "More for this entry" })).toBeTruthy();
   });
 
   it("goes back to the list on Escape only where the entry is the one pane shown", async () => {

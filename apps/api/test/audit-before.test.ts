@@ -149,6 +149,15 @@ describe("the value before a change, in the audit log", () => {
     expect(log[0]).toEqual({ before: { oldest: null }, after: { oldest: "0.1" } });
   });
 
+  it("holds for an invite that is sent again", async () => {
+    const made = await changes.createInvite(testEnv, actor, { email: "again@audit.test", days: 3 });
+    if (changes.isProblem(made)) throw new Error(made.error);
+    const send = (db: D1Database) =>
+      changes.resendInvite({ ...testEnv, DB: db }, actor, made.invite.id);
+    const log = await both("invite.resend", send, send);
+    expect(log[0]?.before).toEqual({ expiresAt: made.invite.expiresAt });
+  });
+
   it("holds for signing in with Google", async () => {
     await env.DB.prepare("DELETE FROM portal_settings WHERE key = ?").bind(GOOGLE_SETTING).run();
     const turn = (on: boolean) => (db: D1Database) =>

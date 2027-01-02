@@ -130,6 +130,61 @@ details.page-contents > summary {
   text-decoration: none;
 }
 
+/* What a number in the text stands for, beside it (#1025). */
+.cited-passage {
+  display: grid;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 48px));
+}
+
+.cited-passage > * {
+  margin: 0;
+}
+
+.cited-title {
+  font-weight: 600;
+}
+
+.cited-passage blockquote {
+  border-left: 3px solid var(--line-control);
+  font-family: var(--font-reading);
+  max-height: 40vh;
+  overflow-y: auto;
+  padding-left: 10px;
+}
+
+.cited-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* An earlier revision of a page (#1024): what it added is underlined, what it took away struck. */
+.page-revision ins {
+  text-decoration: underline 2px var(--ink-muted);
+  text-underline-offset: 4px;
+}
+
+.taken-away {
+  margin: 24px 0;
+}
+
+.taken-away del {
+  color: var(--ink-muted);
+}
+
+.doubts li {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+/* Its words start where the sentence does. */
+.doubts .quiet-action {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
 .sources {
   font-size: var(--text-body);
   line-height: 1.5;

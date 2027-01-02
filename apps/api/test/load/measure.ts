@@ -44,6 +44,8 @@ export const QUERIES: Record<string, string> = {
 const ALSO: Record<string, string> = {
   // A page found by its name: the word is in the measured member's library alone, so what is read
   // for it is what it answers. A word of everybody's is read in everybody's, as `/search` is (#556).
+  // The far end of the same shelf (#877): along the same index, the other way.
+  "/items": "?shelf=reading&order=oldest",
   "/pages": `?q=${CANARY}`,
 };
 /** What a read is asked with, and the name its cost goes under. */

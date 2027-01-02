@@ -1,4 +1,10 @@
-import { type ItemReport, REPORT_DAYS, REPORT_NOTE_MAX } from "@library/schema";
+import {
+  type ItemReport,
+  type ItemReportAnswer,
+  REPORT_ANSWER_WORDS,
+  REPORT_DAYS,
+  REPORT_NOTE_MAX,
+} from "@library/schema";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { Dialog } from "./Layout";
@@ -98,22 +104,43 @@ export function SharedLine({ report, onStop }: { report: ItemReport; onStop: () 
 }
 
 /**
- * Whether an item is shared with the admin, and the moves that change it. Asked beside the page,
+ * What the admin answered to the page's last share (#758), in the place where the share was said
+ * to be. The answer ended the share, so the line says that as well: nobody but the member sees the
+ * page now.
+ */
+export function AnsweredLine({ answered }: { answered: ItemReportAnswer }) {
+  return (
+    <div className="shared-line answered">
+      <p>
+        {REPORT_ANSWER_WORDS[answered.answer]} Answered <Time at={answered.answeredAt} />; the page
+        is no longer shared.
+      </p>
+      {answered.words ? <p className="admin-words">“{answered.words}”</p> : null}
+    </div>
+  );
+}
+
+/**
+ * Whether an item is shared with the admin, what the admin answered to its last share, and the moves that change it. Asked beside the page,
  * and never in its way: a page read offline shows no line, since the answer is not kept on the
  * device.
  */
 export function useItemReport(api: Api, itemId: string, fail: (e: unknown) => void) {
   const [report, setReport] = useState<ItemReport | null>(null);
+  const [answered, setAnswered] = useState<ItemReportAnswer | null>(null);
   const [reporting, setReporting] = useState(false);
   // The item on the page, and none once it was left: an Undo pressed later changes nothing here.
   const showing = useRef<string | null>(null);
   useEffect(() => {
     showing.current = itemId;
     setReport(null);
+    setAnswered(null);
     setReporting(false);
     api.itemReport(itemId).then(
-      (shared) => {
-        if (showing.current === itemId) setReport(shared);
+      (state) => {
+        if (showing.current !== itemId) return;
+        setReport(state.report);
+        setAnswered(state.answered);
       },
       () => {},
     );
@@ -125,6 +152,7 @@ export function useItemReport(api: Api, itemId: string, fail: (e: unknown) => vo
   /** The page was shared: say so, with the way to take it back from wherever the notice is read. */
   function onShared(made: ItemReport) {
     setReport(made);
+    setAnswered(null);
     setReporting(false);
     notify({
       name: `report:${itemId}`,
@@ -149,5 +177,5 @@ export function useItemReport(api: Api, itemId: string, fail: (e: unknown) => vo
     }
   }
 
-  return { report, reporting, setReporting, onShared, stop };
+  return { report, answered, reporting, setReporting, onShared, stop };
 }

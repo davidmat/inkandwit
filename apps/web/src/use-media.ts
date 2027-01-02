@@ -21,3 +21,15 @@ export function useMedia(media: string): boolean {
  * keyboard, no window beside the app to drag a file from, and no Chrome extension.
  */
 export const NO_HOVER = "(any-hover: none)";
+
+/** One `rem` at the usual size of text. */
+const REM = 15;
+
+/**
+ * How much larger than usual the member set text in their browser: 1 at the usual 16 px, where a
+ * `rem` is 15 (`base.css`, decision 1653). Script that knows how wide a row of words is multiplies
+ * by this.
+ */
+export function textScale(): number {
+  return (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || REM) / REM;
+}

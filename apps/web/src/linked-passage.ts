@@ -3,17 +3,35 @@
  * Encyclopedia, or a result of Search. The page opens at that passage, with its panel open, and not
  * where the text was left.
  */
-import { PdfView, showsSource } from "@library/reader";
+import { anchorIgnoringWhitespace, PdfView, paint, showsSource, unpaint } from "@library/reader";
 import type { Highlight, Note } from "@library/schema";
 import { useEffect, useRef } from "react";
 import { notify } from "./notify";
 import type { View } from "./reading-place";
 
-/** What the address names: `#highlight-<id>` or `#note-<id>`. */
-export type Passage = { type: "highlight" | "note"; id: string };
+/**
+ * What the address names: `#highlight-<id>`, `#note-<id>`, or `#words-<the words>`, a passage of
+ * the text that nobody marked. The words are in the fragment, which a browser sends to no server.
+ */
+export type Passage = { type: "highlight" | "note"; id: string } | { type: "words"; id: string };
+
+/** The fragment that opens the reader at these words of an item. */
+export const wordsHash = (words: string) => `#words-${encodeURIComponent(words)}`;
+
+/** The mark that shows the words a link named: no highlight, so it has no panel. */
+const LINKED = "linked-words";
 
 /** The passage an address's fragment names, if it names one. */
 export function passageIn(hash: string): Passage | null {
+  const words = /^#?words-(.+)$/s.exec(hash)?.[1];
+  if (words) {
+    try {
+      return { type: "words", id: decodeURIComponent(words) };
+    } catch {
+      // The router had read it already, and the words hold a "%" of their own.
+      return { type: "words", id: words };
+    }
+  }
   const [, type, id] = /^#?(highlight|note)-([\w-]+)$/.exec(hash) ?? [];
   return type && id ? { type: type as Passage["type"], id } : null;
 }
@@ -47,6 +65,7 @@ export function useLinkedPassage({
   passage,
   ready,
   viewRef,
+  text,
   highlights,
   notes,
   openAt,
@@ -59,6 +78,8 @@ export function useLinkedPassage({
   /** Changes when the text is drawn with its highlights; 0 before. */
   ready: number;
   viewRef: React.RefObject<View | null>;
+  /** The words of the text as it is drawn. */
+  text: () => string;
   highlights: Highlight[];
   notes: Note[];
   /** Goes to a place in the text, and keeps the page there while its pictures load. */
@@ -79,6 +100,27 @@ export function useLinkedPassage({
   useEffect(() => {
     if (!passage || !ready || done.current === name) return;
     done.current = name;
+    if (passage.type === "words") {
+      const view = viewRef.current;
+      const at = anchorIgnoringWhitespace(text(), {
+        quote: passage.id,
+        prefix: "",
+        suffix: "",
+        position: null,
+      });
+      if (!view || !at) {
+        notify({ name: "reader-link", text: "That passage is no longer in the text." });
+        return restore();
+      }
+      if (view instanceof PdfView) return openAt(() => view.scrollToOffset(at.start));
+      unpaint(view.root, LINKED);
+      const [mark] = paint(view.root, LINKED, at, [LINKED]);
+      return openAt(() => {
+        // Out of the transcript it may be folded away in, then to the middle of the window.
+        view.scrollToOffset(at.start);
+        mark?.scrollIntoView({ block: "center" });
+      });
+    }
     const note = passage.type === "note" ? notes.find((n) => n.id === passage.id) : undefined;
     const inDetails = (row: string) => {
       restore();

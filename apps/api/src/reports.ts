@@ -8,6 +8,9 @@
  * deleted for good. A stopped share is marked, and the schedule deletes its row with those that
  * ran out. A page in Deleted is not shown while it is there.
  *
+ * The admin ends a share by answering it (#758): the row then holds the answer and not the note,
+ * and stays for thirty days, for the member to read on the page they reported.
+ *
  * Everything the portal reads of a library is read here, through a share that is open as the
  * statement runs. Each read of one share is written to the audit log by the share's id.
  */
@@ -16,12 +19,18 @@ import { contentText, snapToCharacter } from "@library/reader/text";
 import type { Block, Failed } from "@library/schema";
 import {
   type ItemReport,
+  type ItemReportAnswer,
+  type ItemReportState,
   type PortalReport,
   type PortalReportDetail,
+  REPORT_ANSWER_DAYS,
+  REPORT_ANSWER_MAX,
   REPORT_COPY_MAX,
   REPORT_DAYS,
   REPORT_TEXT_MAX,
+  type ReportAnswer,
   type ReportCopy,
+  ReportDone,
   type ReportStage,
 } from "@library/schema";
 import { Activities } from "./activity";
@@ -34,6 +43,9 @@ const DAY_MS = 86_400_000;
 
 /** How long a share lasts. */
 export const REPORT_MS = REPORT_DAYS * DAY_MS;
+
+/** How long an answer can be read. */
+export const REPORT_ANSWER_MS = REPORT_ANSWER_DAYS * DAY_MS;
 
 interface ReportRow {
   id: string;
@@ -97,16 +109,35 @@ export async function unmark(db: D1Database, userId: string, id: string): Promis
   }
 }
 
-/** The item's share while it is open; "missing" when the item is not the member's. */
+/** The admin's answer to the item's last share, while it is kept. */
+async function answerTo(
+  db: D1Database,
+  userId: string,
+  itemId: string,
+  at: number,
+): Promise<ItemReportAnswer | null> {
+  const row = await db
+    .prepare(
+      `SELECT answer, answer_words, answered_at FROM reports
+       WHERE user_id = ? AND item_id = ? AND answered_at > ? ORDER BY answered_at DESC LIMIT 1`,
+    )
+    .bind(userId, itemId, at - REPORT_ANSWER_MS)
+    .first<{ answer: ReportAnswer; answer_words: string | null; answered_at: number }>();
+  return row && { answer: row.answer, words: row.answer_words, answeredAt: row.answered_at };
+}
+
+/** The item's share while it is open, or the answer to its last; "missing" when it is not theirs. */
 export async function itemReport(
   db: D1Database,
   userId: string,
   itemId: string,
   at = now(),
-): Promise<ItemReport | null | "missing"> {
+): Promise<ItemReportState | "missing"> {
   if (!(await ownItem(db, userId, itemId))) return "missing";
   const row = await openRow(db, userId, itemId, at);
-  return row ? toReport(row) : null;
+  return row
+    ? { report: toReport(row), answered: null }
+    : { report: null, answered: await answerTo(db, userId, itemId, at) };
 }
 
 /**
@@ -154,6 +185,12 @@ export async function reportItem(
            WHERE user_id = ? AND item_id = ? AND ended_at IS NULL AND expires_at <= ?`,
         )
         .bind(at, userId, itemId, at),
+      // What was answered before is about the share this one follows.
+      db
+        .prepare(
+          "DELETE FROM reports WHERE user_id = ? AND item_id = ? AND answered_at IS NOT NULL",
+        )
+        .bind(userId, itemId),
       db
         .prepare(
           `INSERT INTO reports (id, user_id, item_id, note, activity_id, created_at, updated_at, expires_at)
@@ -205,13 +242,16 @@ export async function endItemReport(
 }
 
 /**
- * Deletes the shares that are over: stopped by their member, or thirty days old. Across every
- * account on purpose, as a step of the schedule. Safe to run twice.
+ * Deletes the shares that are over: stopped by their member, thirty days old, or answered thirty
+ * days ago. Across every account on purpose, as a step of the schedule. Safe to run twice.
  */
 export async function endExpiredReports(db: D1Database, at = now()): Promise<number> {
   const done = await db
-    .prepare("DELETE FROM reports WHERE ended_at IS NOT NULL OR expires_at <= ?")
-    .bind(at)
+    .prepare(
+      `DELETE FROM reports
+       WHERE (answered_at IS NULL AND (ended_at IS NOT NULL OR expires_at <= ?)) OR answered_at <= ?`,
+    )
+    .bind(at, at - REPORT_ANSWER_MS)
     .run();
   return done.meta.changes ?? 0;
 }
@@ -507,4 +547,49 @@ export async function readReportCopy(
   const object = await env.SNAPSHOTS.get(copy.r2_key);
   if (!object) return { error: "The saved copy is no longer stored.", kind: "missing" };
   return { contentType: copy.content_type, bytes: await object.arrayBuffer() };
+}
+
+/**
+ * Ends a share with the admin's answer (#758). From then on the page is the member's alone again:
+ * the note goes, as when they stop the share themselves, and the answer stays for them to read.
+ * The record names the share and holds nothing of the answer.
+ */
+export async function answerReport(
+  env: Reach,
+  actor: Actor,
+  id: string,
+  input: unknown,
+  at = now(),
+): Promise<{ ok: true } | Failed> {
+  const body = ReportDone.safeParse(input);
+  if (!body.success)
+    return {
+      error: `Choose an answer, with at most ${REPORT_ANSWER_MAX} characters of your own.`,
+      kind: "refused",
+    };
+  const found = await sharedRow(env, id, at);
+  if (!found) return NOT_SHARED;
+  const { row, library } = found;
+  const { answer, words } = body.data;
+  const end = library
+    .prepare(
+      `UPDATE reports SET ended_at = ?1, note = '', updated_at = ?1, answer = ?2, answer_words = ?3,
+         answered_at = ?1
+       WHERE user_id = ?4 AND id = ?5 AND ended_at IS NULL`,
+    )
+    .bind(at, answer, words || null, row.user_id, row.id);
+  let ended: D1Result | undefined;
+  if (library === env.DB) {
+    const record = auditRecord(env.DB, actor, "report.done", row.id, {}, at, {
+      sql: "EXISTS (SELECT 1 FROM reports WHERE id = ? AND ended_at IS NULL)",
+      binds: [row.id],
+    });
+    [, ended] = await library.batch([record, end]);
+  } else {
+    // In a store the record goes first, as it does for a reading.
+    await auditRecord(env.DB, actor, "report.done", row.id, {}, at).run();
+    ended = await end.run();
+    await unmark(library, row.user_id, row.id);
+  }
+  return ended?.meta.changes === 1 ? { ok: true } : NOT_SHARED;
 }

@@ -11,7 +11,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 const SCANNED: Record<string, string> = {
   users: "an account is deleted once, its own rows before it: one scan of each table",
   relation_types: "a member's own are a handful, and go once, with the account",
-  concept_pages: "nothing writes it any more, and it is to be dropped (#832)",
 };
 
 const MIGRATIONS = new URL("../apps/api/migrations/", import.meta.url);

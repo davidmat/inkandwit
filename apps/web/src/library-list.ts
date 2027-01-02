@@ -3,12 +3,13 @@
  * changed in place by what the member does, and looked at again with as little as will do. The
  * rules are functions of their own; `useLibraryList` is who calls the API and when.
  */
-import type { Item, ShelfCounts, UpNextEntry } from "@library/schema";
+import type { Item, ItemOrder, ShelfCounts, UpNextEntry } from "@library/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { CHANGED, type Changed, changedBy, SEEN_AGAIN } from "./events";
 import { failureKind } from "./failures";
 import type { AllFilter, LibraryView } from "./Library";
+import { inOrderOf } from "./list-order";
 import { closeNotice, notify } from "./notify";
 import { whileVisible } from "./visible";
 
@@ -24,12 +25,13 @@ const POLL_EAGER_MS = 60_000;
 /** With more rows than this being read, the first page is asked for instead of each of them. */
 const LOOK_AT_EACH = 5;
 
-/** What a list was read for: a view, and for All its filters. */
+/** What a list was read for: a view, for All its filters, and which way round. */
 export interface Listing {
-  /** The same for the same view and filters. */
+  /** The same for the same view, filters and order. */
   key: string;
   view: LibraryView;
   filter: AllFilter;
+  order: ItemOrder;
 }
 
 export interface Held extends Listing {
@@ -42,9 +44,15 @@ export interface Held extends Listing {
 export const inProcess = (item: Pick<Item, "status">) =>
   item.status === "queued" || item.status === "extracting";
 
-/** Newest save first, as the API lists them. */
-const inOrder = (a: Item, b: Item) =>
+/** Newest save first, as the API lists them; oldest first is the same turned round. */
+const newestFirst = (a: Item, b: Item) =>
   b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+export const sorter = (order: ItemOrder) =>
+  order === "oldest" ? (a: Item, b: Item) => newestFirst(b, a) : newestFirst;
+
+/** Where the list goes on after an item, as the API writes it. */
+export const cursorAfter = (item: Item) => `${item.createdAt}.${item.id}`;
 
 /** Whether an item is in a list, as far as the item alone can say: a Collection it cannot. */
 function fits(item: Item, { view, filter }: Listing): boolean {
@@ -60,6 +68,7 @@ function fits(item: Item, { view, filter }: Listing): boolean {
  * only the API can say: an item that came back to a list of one Collection.
  */
 export function settle(held: Held, { items = [], gone = [] }: Changed): Held | null {
+  const inOrder = sorter(held.order);
   const changed = new Map(items.map((item) => [item.id, item]));
   const out = new Set(gone);
   // A row that stays keeps its place: one that moves in the page takes the scroll with it.
@@ -85,6 +94,7 @@ export function settle(held: Held, { items = [], gone = [] }: Changed): Held | n
  * that there may be rows between: then the list starts again from the page.
  */
 export function withFirstPage(held: Held, page: { items: Item[]; next: string | null }): Held {
+  const inOrder = sorter(held.order);
   const end = page.items.at(-1);
   if (page.next === null || !end) return { ...held, ...page };
   const first = held.items[0];
@@ -169,8 +179,12 @@ export function useLibraryList({
 
   const asks = useCallback(
     (page: { limit: number; before?: string }) => {
-      const { view, filter } = now.current.listing;
-      return api.listItems({ ...page, ...(view === "all" ? filter : { shelf: view }) });
+      const { view, filter, order } = now.current.listing;
+      return api.listItems({
+        ...page,
+        ...(view === "all" ? filter : { shelf: view }),
+        ...inOrderOf(order),
+      });
     },
     [api],
   );
@@ -299,16 +313,33 @@ export function useLibraryList({
     }
   }, [asks, during, put, shown]);
 
-  /** Reads the first page alone, and what stands around the list only when something is new. */
+  /**
+   * Reads the first page alone, and what stands around the list only when something is new. Oldest
+   * first, what is new comes at the end: a list that was read to there is asked for what follows.
+   */
   const look = useCallback(async () => {
     const list = shown();
     if (!list) return load(wants.current);
     const turn = latest.current;
     try {
-      const { answer, since } = await during(() => asks({ limit: PAGE_SIZE }));
+      const last = list.order === "oldest" && list.next === null ? list.items.at(-1) : undefined;
+      const { answer, since } = await during(async () => {
+        const first = await asks({ limit: PAGE_SIZE });
+        const after =
+          last && first.next !== null
+            ? await asks({ limit: PAGE_SIZE, before: cursorAfter(last) })
+            : null;
+        return { first, after };
+      });
       const held = shown();
       if (!held || turn !== latest.current || held.key !== list.key) return;
-      let next = withFirstPage(held, answer);
+      let next = withFirstPage(held, answer.first);
+      // Not when the rows after the page were let go: the page's own end is where it goes on then.
+      if (answer.after && next.next === null) {
+        const here = new Set(next.items.map((item) => item.id));
+        const added = answer.after.items.filter((item) => !here.has(item.id));
+        next = { ...next, items: [...next.items, ...added], next: answer.after.next };
+      }
       for (const change of since) next = settle(next, change) ?? next;
       const news = !same(held.items, next.items);
       put(next);

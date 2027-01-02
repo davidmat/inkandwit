@@ -13,6 +13,7 @@ import {
   CHAT_MOST,
   type ChatMessage,
   type Citation,
+  type OutsideSource,
   UNDO_REFUSED,
   WEBMCP_AGENT_NAME,
 } from "@library/schema";
@@ -30,7 +31,7 @@ import { Account } from "./account";
 import { useAction } from "./action";
 import { type ActivityGroup, activityDays } from "./activity-days";
 import { type Api, ApiError } from "./api";
-import { ChatText } from "./ChatText";
+import { ChatText, safeAddress } from "./ChatText";
 import { keepUnsentWords, unsentWords } from "./chat-words";
 import { cardsChanged } from "./events";
 import { useGrowingField } from "./growing-field";
@@ -682,22 +683,103 @@ const isOpen = (message: ChatMessage) =>
   message.status === "pending" || message.status === "answering";
 
 /**
- * The sentences the API puts in place of an answer that failed before its first word. They are
- * why there is no answer, not the beginning of one (#995 gives the reason a field of its own).
+ * How the sentences begin that stood in place of an answer before its reason had a field of its own
+ * (`failure`, #995). An answer that failed before then is still in Chat's history.
  */
 const WHY_NONE = /^(The Librarian (could not|took \d+ rounds|is resting)|The model returned an)/;
+
+/** Why an answer failed, where it says so. */
+const whyFailed = (message: ChatMessage) =>
+  message.failure ?? (WHY_NONE.test(message.body) ? message.body : null);
+
+/** Whether anything of the answer was written: where nothing was, its text is the reason why. */
+const wasWritten = (message: ChatMessage) =>
+  message.body !== "" && !(message.status === "failed" && message.body === whyFailed(message));
+
+/** What asking for the rest of an answer that stopped at its length sends. */
+const THE_REST = "Go on with your answer from where it stopped.";
+
+/** The web pages the part from outside the library names as [1], [2], each with its site. */
+function OutsideSources({ sources }: { sources: OutsideSource[] }) {
+  if (!sources.length) return null;
+  return (
+    <ol aria-label="Web pages" className="citations">
+      {sources.map((source, i) => {
+        const href = safeAddress(source.url);
+        const title = source.title?.trim() || source.url;
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the text names a page by its place here.
+          <li key={i}>
+            <span className="citation-line">
+              {href ? (
+                <a href={href} title={title} target="_blank" rel="noreferrer noopener">
+                  {title}
+                </a>
+              ) : (
+                <span>{title}</span>
+              )}
+              {/* A title is the site's own word: whose it is stands beside it. */}
+              {href && source.title ? <small className="meta">· {hostOf(href)}</small> : null}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** So many changes stand under an answer at once; the rest come when asked for. */
+const CHANGES_SHOWN = 5;
+
+/** What the Librarian changed while it answered, each with its reason and Undo (#925). */
+function AnswerChanges({ api, changes }: { api: Api; changes: Activity[] }) {
+  // What was undone here, over the message as it was read.
+  const [undone, setUndone] = useState<ReadonlyMap<string, Activity>>(new Map());
+  const { undo, final } = useUndo(api, (id, change) =>
+    setUndone((now) => {
+      const activity = now.get(id) ?? changes.find((a) => a.id === id);
+      return activity ? new Map(now).set(id, change(activity)) : now;
+    }),
+  );
+  const [all, setAll] = useState(false);
+  if (!changes.length) return null;
+  const shown = all ? changes : changes.slice(0, CHANGES_SHOWN);
+  return (
+    <div className="chat-changes">
+      <ul className="activity-rows" aria-label="What the Librarian changed">
+        {shown.map((activity) => (
+          <ActivityRow
+            key={activity.id}
+            activity={undone.get(activity.id) ?? activity}
+            onUndo={undo}
+            final={final}
+            inAnswer
+          />
+        ))}
+      </ul>
+      {shown.length < changes.length ? (
+        <button type="button" className="quiet-action" onClick={() => setAll(true)}>
+          Show all {changes.length} changes
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 function Message({
   message,
   api,
   onChange,
   onAskAgain,
+  onAskRest,
 }: {
   message: ChatMessage;
   api: Api;
   onChange: (message: ChatMessage) => void;
   /** Sends the question of an answer that failed once more; absent where there is none to send. */
   onAskAgain?: (() => void) | undefined;
+  /** Asks for the rest of an answer that stopped at its length; only the newest can go on. */
+  onAskRest?: (() => void) | undefined;
 }) {
   const { failed: error, run } = useAction({ say: "here" });
   const author =
@@ -711,8 +793,8 @@ function Message({
   const save = () => run(async () => onChange((await api.saveAnswer(message.id)).message));
   const working = isOpen(message);
   const failed = message.status === "failed";
-  const why = failed && WHY_NONE.test(message.body) ? message.body : null;
-  const body = useRevealed(why ? "" : message.body, working);
+  const written = wasWritten(message);
+  const body = useRevealed(written ? message.body : "", working);
   return (
     <li className={`chat-message from-${message.author}`} aria-label={`${author} said`}>
       <div className="chat-author">
@@ -751,10 +833,9 @@ function Message({
       {failed ? (
         <div className="chat-failed">
           <p>
-            {why ??
-              (message.body
-                ? "The Librarian stopped before the end of this answer."
-                : "The Librarian could not answer.")}
+            {written ? "The Librarian stopped before the end of this answer. " : null}
+            {heard(whyFailed(message) ?? "") ||
+              (written ? null : "The Librarian could not answer.")}
           </p>
           {onAskAgain ? (
             <button type="button" className="small" onClick={onAskAgain}>
@@ -763,13 +844,29 @@ function Message({
           ) : null}
         </div>
       ) : null}
+      {message.cut && !working ? (
+        <div className="chat-cut">
+          <p>This answer reached its length limit. There is more to say.</p>
+          {onAskRest ? (
+            <button type="button" className="small" onClick={onAskRest}>
+              Ask for the rest
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <CitationList citations={message.citations} />
       {message.outside ? (
         <aside className="chat-outside" aria-label="From outside the library">
           <strong>From outside the library</strong>
-          <ChatText className="prose chat-text" text={message.outside} />
+          <ChatText
+            className="prose chat-text"
+            text={message.outside}
+            sources={message.outsideSources}
+          />
+          <OutsideSources sources={message.outsideSources ?? []} />
         </aside>
       ) : null}
+      {working ? null : <AnswerChanges api={api} changes={message.changes ?? []} />}
       {message.cards.length ? (
         <div className="cards">
           {message.cards.map((card) => (
@@ -864,7 +961,7 @@ export function ChatPage({
           setSaid(
             message.status === "done"
               ? "The Librarian answered."
-              : message.body && !WHY_NONE.test(message.body)
+              : wasWritten(message)
                 ? "The Librarian stopped before the end of the answer."
                 : "The Librarian could not answer.",
           );
@@ -995,9 +1092,9 @@ export function ChatPage({
     setDraft(rest);
     setSubject(null);
   }
-  /** The question an answer was to, for asking it again: the member's own, never an assistant's. */
+  /** The question an answer was to, for asking on: the member's own, never an assistant's. */
   const questionOf = (answer: ChatMessage) =>
-    answer.status === "failed"
+    answer.status === "failed" || answer.cut
       ? messages?.find((m) => m.id === answer.replyTo && m.author === "owner")
       : undefined;
   // A device with nothing that hovers has no Shift+Return worth the name: there Return makes a
@@ -1039,6 +1136,11 @@ export function ChatPage({
                 api={api}
                 onChange={put}
                 onAskAgain={question && (() => void say(question.body, question.subject?.id))}
+                onAskRest={
+                  question && i === messages.length - 1
+                    ? () => void say(THE_REST, question.subject?.id)
+                    : undefined
+                }
               />
             </Fragment>
           );
@@ -1188,12 +1290,15 @@ function ActivityRow({
   onUndo,
   final,
   folded = false,
+  inAnswer = false,
 }: {
   activity: Activity;
   onUndo: (id: string) => Promise<void>;
   /** The changes that can no longer be undone. */
   final: ReadonlySet<string>;
   folded?: boolean;
+  /** Under the answer it was made for, which says when and by whom: the row says only why. */
+  inAnswer?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -1201,10 +1306,15 @@ function ActivityRow({
       <div className="grow">
         <ActivitySummary activity={activity} summary={activity.summary} />
         <small className="meta">
-          {/* Under its day's heading a change says its time of day (decision 824). */}
-          <Time at={activity.createdAt} say="time" />
-          {" · "}
-          {actorOf(activity)}: {heard(activity.reason)}
+          {inAnswer ? null : (
+            <>
+              {/* Under its day's heading a change says its time of day (decision 824). */}
+              <Time at={activity.createdAt} say="time" />
+              {" · "}
+              {actorOf(activity)}:{" "}
+            </>
+          )}
+          {heard(activity.reason)}
         </small>
       </div>
       {activity.undoneAt ? (
@@ -1229,6 +1339,28 @@ function ActivityRow({
       )}
     </li>
   );
+}
+
+/**
+ * Undo for a list of changes: `put` draws what one became. `final` holds those whose Undo was
+ * refused for good, since nothing is left to bring back.
+ */
+function useUndo(api: Api, put: (id: string, change: (a: Activity) => Activity) => void) {
+  const [final, setFinal] = useState<ReadonlySet<string>>(new Set());
+  const undo = async (id: string) => {
+    try {
+      const undone = await api.undo(id);
+      put(id, () => undone);
+    } catch (error) {
+      const { message } = error as Error;
+      // Undone in another window or on the phone: the row says so, and nothing went wrong.
+      if (message === UNDO_REFUSED.already) return put(id, (a) => ({ ...a, undoneAt: Date.now() }));
+      if (message === UNDO_REFUSED.gone || message === UNDO_REFUSED.unsourced)
+        setFinal((ids) => new Set([...ids, id]));
+      sayFailure(error);
+    }
+  };
+  return { undo, final };
 }
 
 /** Where what a change was made to is opened, by the kind of thing. */
@@ -1332,23 +1464,9 @@ function ActivityLog({ api }: { api: Api }) {
     setActivities(null);
     void run(() => load());
   }, [run, load]);
-  /** Changes whose Undo was refused for good: nothing is left to bring back. */
-  const [final, setFinal] = useState<ReadonlySet<string>>(new Set());
-  const undo = async (id: string) => {
-    const put = (change: (a: Activity) => Activity) =>
-      setActivities((shown) => shown?.map((a) => (a.id === id ? change(a) : a)) ?? null);
-    try {
-      const undone = await api.undo(id);
-      put(() => undone);
-    } catch (error) {
-      const { message } = error as Error;
-      // Undone in another window or on the phone: the row says so, and nothing went wrong.
-      if (message === UNDO_REFUSED.already) return put((a) => ({ ...a, undoneAt: Date.now() }));
-      if (message === UNDO_REFUSED.gone || message === UNDO_REFUSED.unsourced)
-        setFinal((ids) => new Set([...ids, id]));
-      sayFailure(error);
-    }
-  };
+  const { undo, final } = useUndo(api, (id, change) =>
+    setActivities((shown) => shown?.map((a) => (a.id === id ? change(a) : a)) ?? null),
+  );
   const days = useMemo(() => (activities ? activityDays(activities) : []), [activities]);
   const filtered = about !== "" || role !== "";
   return (

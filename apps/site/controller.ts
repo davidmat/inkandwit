@@ -12,8 +12,13 @@
  * The landing page says who runs Ink & Wit from the same two facts (decision 1958): the country on
  * its first screen and in its foot, and the name once, among its plain answers. Until they are set
  * it says "one person" and no more.
+ *
+ * The landing page and the support page are in every language (decision 1920), so what is written
+ * into them is translated too (decision 1964): their marks' words are in `controller-words.json`,
+ * which the translations read, and a fact stands in them in an element that no language changes.
  */
 import type { Plugin } from "vite";
+import forms from "./controller-words.json";
 
 export interface Controller {
   name: string;
@@ -48,7 +53,7 @@ export function countryOf(env: Record<string, string | undefined>): string | nul
   return country;
 }
 
-const escaped = (text: string) =>
+export const escaped = (text: string) =>
   text
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -67,11 +72,6 @@ const WORDS: Record<string, (controller: Controller | null, country: string | nu
     c
       ? `With a question, or to use one of your rights, write to ${mail(c)}. A member can also ask in the app, under Your data in Membership.`
       : "A member asks in the app, under Your data in Membership. With another question, write to the owner if you know them, or ask a member you know to pass it on. There is no public contact address yet.",
-  // The support page, whose address the App Store shows (decision 1250).
-  support: (c) =>
-    c
-      ? `Write to ${mail(c)}. Say what you did, what happened, and whether it was on the web or on your iPhone. You get an answer from the person who runs Ink &amp; Wit.`
-      : "There is no public address yet. A member can ask in the app, under Your data in Membership.",
   // The page for the owner of a site that the app reads (issue #1176).
   bot: (c) =>
     c
@@ -87,19 +87,64 @@ const WORDS: Record<string, (controller: Controller | null, country: string | nu
     country
       ? `The law of ${escaped(country)}, where the owner lives, applies to these terms.`
       : "The law of the country where the owner lives applies to these terms.",
-  // The landing page's three (decision 1958). Under the cover, after "Free while it is small."
-  runs: (_c, country) =>
-    country ? `Run by one person in ${escaped(country)}.` : "Run by one person.",
-  // "Who runs it", among the plain answers: the one place on that page with the name.
-  owner: (c, country) => {
-    const where = country ? `, in ${escaped(country)}` : "";
-    return c
-      ? `One person${where}: ${escaped(c.name)}, a private person and not a company.`
-      : `One person${where}, and not a company.`;
-  },
-  foot: (_c, country) =>
-    `Ink&nbsp;&amp;&nbsp;Wit is run by one person${country ? ` in ${escaped(country)}` : ""}, for themself and its members.`,
 };
+
+/**
+ * The words of the marks on the pages that are in every language (decision 1964), each in every
+ * form it takes, the one that names the most first: `{country}`, `{name}` and `{mail}` are the
+ * deploy's facts, and a form is taken when the deploy names all of its own.
+ *
+ * - `support`: the support page, whose address the App Store shows (decision 1250).
+ * - The landing page's three (decision 1958). `runs` stands under the cover, straight after "Free
+ *   while it is small.", and stays there: in several languages its translation refers back to
+ *   that sentence ("It is run by…"). `owner` is "Who runs it" among the plain answers, the one
+ *   place on that page with the name; `foot` opens the foot's note.
+ */
+const FORMS: Readonly<Record<string, readonly string[]>> = forms;
+
+/**
+ * Stands on each side of words written into a page that is in every language. A comment ends a
+ * sentence for the translations, as the mark itself does in the page's source, so the words are a
+ * message of their own and the sentence beside them is found as it was written. The step that
+ * makes the other languages takes the edges out again (`languages.ts`).
+ */
+export const EDGE = "<!--|-->";
+
+/**
+ * A fact of the deploy in a sentence that is translated: it stands in an element that no
+ * translation changes, so the sentence is the same message whoever runs the site, and wherever.
+ * A person's name stays so in the page. A country's is marked, and the step that makes the other
+ * languages gives it in the page's own where it knows the country (`countryIn` in `languages.ts`).
+ */
+const fact = (text: string, kind = "") =>
+  `<span translate="no"${kind && ` data-fact="${kind}"`}>${escaped(text)}</span>`;
+
+/** A country as `fact` wrote it, with its name as the deploy gave it. */
+export const COUNTRY = /<span translate="no" data-fact="country">([^<]*)<\/span>/g;
+
+/** The words of a mark that has forms, or undefined for a mark of `WORDS`. */
+function inEveryLanguage(
+  name: string,
+  controller: Controller | null,
+  country: string | null,
+): string | undefined {
+  const all = FORMS[name];
+  if (!all) return undefined;
+  const facts: Record<string, string | null> = {
+    country: country && fact(country, "country"),
+    name: controller && fact(controller.name),
+    mail: controller && mail(controller),
+  };
+  const asked = (form: string) => [...form.matchAll(/\{(\w+)\}/g)].map(([, at]) => at as string);
+  const form = all.find((form) => asked(form).every((at) => facts[at]));
+  if (form === undefined)
+    throw new Error(`The mark "controller: ${name}" has no form without a fact`);
+  // The name stays on one line (docs/brand.md).
+  const words = escaped(form)
+    .replaceAll("Ink &amp; Wit", "Ink&nbsp;&amp;&nbsp;Wit")
+    .replace(/\{(\w+)\}/g, (_whole, at: string) => facts[at] as string);
+  return `${EDGE}${words}${EDGE}`;
+}
 
 /** Writes the controller into a page, where it has `<!-- controller: who -->` or another name of `WORDS`. */
 export function withController(
@@ -108,6 +153,8 @@ export function withController(
   country: string | null = null,
 ): string {
   return html.replace(/<!-- controller: (\w+) -->/g, (_mark, name: string) => {
+    const translated = inEveryLanguage(name, controller, country);
+    if (translated !== undefined) return translated;
     const words = WORDS[name];
     if (!words) throw new Error(`No words for the mark "controller: ${name}"`);
     return words(controller, country);

@@ -1,13 +1,18 @@
 /**
- * Migrations 0097 and 0098 (decisions 1910 and 1911): the four tables from before December 2026
- * are emptied, and the search index's entries get their numbers again after the minutes in which
- * the release before 0093 still wrote them.
+ * Migrations 0097, 0098 and 0102 (decisions 1910 and 1911): the four tables from before December 2026
+ * are emptied and then dropped, and the search index's entries get their numbers again after the
+ * minutes in which the release before 0093 still wrote them.
  */
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { LEAVING } from "../src/store/places";
 
 const db = () => env.UNUSED_MIGRATION_DB;
+const GONE = [
+  "bulletin_entries",
+  "concept_page_highlights",
+  "concept_page_versions",
+  "concept_pages",
+];
 const T = 1_767_000_000_000;
 
 beforeAll(async () => {
@@ -78,15 +83,19 @@ beforeAll(async () => {
     entry(9, "highlight", "with-item", "waits", "i2"),
     entry(10, "item", "i2", "waits", "i2"),
   ]);
-  await applyD1Migrations(db(), migrations.slice(at, at + 2));
+  const last = migrations.findIndex((m) => m.name.startsWith("0102_"));
+  await applyD1Migrations(db(), migrations.slice(at, last + 1));
 });
 
-describe("migrations 0097 and 0098", () => {
-  it("empties the tables nothing uses", async () => {
-    for (const table of LEAVING)
-      expect(await db().prepare(`SELECT COUNT(*) AS n FROM ${table}`).first(), table).toEqual({
-        n: 0,
-      });
+describe("migrations 0097, 0098 and 0102", () => {
+  it("drops the tables nothing uses, and nothing that they pointed to", async () => {
+    const { results } = await db()
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (SELECT value FROM json_each(?))",
+      )
+      .bind(JSON.stringify([...GONE, "highlights"]))
+      .all();
+    expect(results).toEqual([{ name: "highlights" }]);
     expect(await db().prepare("SELECT COUNT(*) AS n FROM highlights").first()).toEqual({ n: 3 });
   });
 

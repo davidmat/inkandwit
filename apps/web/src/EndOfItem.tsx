@@ -1,5 +1,6 @@
 import type { Item } from "@library/schema";
 import { useEffect, useRef } from "react";
+import { Status } from "./announce";
 import { rowTitle } from "./ItemRow";
 
 /** How far under the window the end of a text is when the next one is asked for. */
@@ -42,12 +43,12 @@ export function EndOfItem({
   return (
     <div ref={place} className="end-of-item">
       {finished && item.shelf !== "done" ? (
-        <p className="undo-notice" role="status">
+        <Status className="undo-notice">
           <span>You reached the end.</span>
           <button type="button" className="primary" onClick={onDone}>
             Mark as read
           </button>
-        </p>
+        </Status>
       ) : null}
       {next ? (
         <a

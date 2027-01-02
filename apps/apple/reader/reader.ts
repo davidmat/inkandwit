@@ -65,6 +65,8 @@ export interface Drawn {
   enclosures?: Enclosure[];
   /** A line between the head and the text: why a page could not be read, or that it is being read. */
   note?: string | null;
+  /** What the text lacks of its file, in the API's words (decision 1884). */
+  missing?: string;
   /** The address of a page that could not be read, offered under that line. */
   noteUrl?: string | null;
   /** Of an Encyclopedia page: what it is about in a sentence, and its body in place of blocks. */
@@ -272,9 +274,16 @@ const bridge = {
    * says whether its full page was read, or an Encyclopedia page as `{ written }`.
    */
   open(content: string, head: string, layout: string): void {
-    const { blocks, enclosures, written } = JSON.parse(content);
+    const { blocks, enclosures, written, missing } = JSON.parse(content);
     const about = JSON.parse(head);
-    bridge.draw({ ...about, blocks, enclosures, page: written, layout: JSON.parse(layout) });
+    bridge.draw({
+      ...about,
+      blocks,
+      enclosures,
+      missing,
+      page: written,
+      layout: JSON.parse(layout),
+    });
   },
 
   draw(drawn: Drawn): void {
@@ -312,7 +321,7 @@ const bridge = {
     about.className = "lede";
     about.textContent = lede ?? "";
     head.replaceChildren(...(title ? [heading] : []), ...(lede ? [about] : []), line);
-    bridge.note(note ?? null, drawn.noteUrl ?? null);
+    bridge.note(note ?? drawn.missing ?? null, drawn.noteUrl ?? null);
     tellTitle();
     if (page) {
       // Drawn again after the Librarian revised it, the page stays where it was scrolled to.

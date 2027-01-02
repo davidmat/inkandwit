@@ -526,26 +526,19 @@ describe("one member", () => {
     expect(await numbered(ann.id)).toBe(1);
   });
 
-  it("gets nothing back in a table that is about to be dropped (decision 1910)", async () => {
+  it("gets its rows back from a backup that has a table which was dropped since (decision 1910)", async () => {
+    await db.exec(
+      "CREATE TABLE dropped_since (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id))",
+    );
     const ann = await aMember("Ann");
-    await insert("bulletin_entries", {
-      id: id(),
-      user_id: ann.id,
-      kind: "insight",
-      body: "From before",
-      refs: "[]",
-      created_at: 1,
-      updated_at: 1,
-    });
-    // As a backup from before the tables were emptied, which is still a good one.
+    await insert("dropped_since", { id: id(), user_id: ann.id });
     const manifest = await backup();
-    expect(manifest.chunks.bulletin_entries).toHaveLength(1);
-    await db.prepare("DELETE FROM bulletin_entries").run();
+    expect(manifest.chunks.dropped_since).toHaveLength(1);
+    await db.exec("DROP TABLE dropped_since");
     await db.prepare("DELETE FROM snapshots WHERE user_id = ?").bind(ann.id).run();
-    await put({ kind: "member", member: ann.id, backup: manifest.id });
-    const now = await everythingOf(ann.id);
-    expect(now.snapshots).toHaveLength(1);
-    expect(now.bulletin_entries).toBeUndefined();
+    const done = await put({ kind: "member", member: ann.id, backup: manifest.id });
+    expect(done).toMatchObject({ error: null, skipped: 0 });
+    expect((await everythingOf(ann.id)).snapshots).toHaveLength(1);
   });
 
   it("gets the library of that day in place of a damaged one, which is kept", async () => {

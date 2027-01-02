@@ -16,13 +16,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { useAction } from "./action";
 import { type Api, ApiError } from "./api";
 import { type EntryAct, EntryRow } from "./EntryRow";
 import { hasPlaceFor, merged, newIn, type Rows, reaches, withRow } from "./entry-list";
 import { libraryChanged, unreadChanged } from "./events";
 import { Icon } from "./Icon";
 import { forPage, isEscape, useShortcuts } from "./keys";
-import { Dialog, Empty, Failure, Loading, Menu, PageHeader, Said } from "./Layout";
+import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { notify } from "./notify";
 import {
   type ArticleActions,
@@ -188,7 +189,7 @@ export function PeriodicalsPage({
   /** The list the entries belong to, so a new list does not show the old one's rows. */
   const [entriesOf, setEntriesOf] = useState<Place | null>(null);
   const [next, setNext] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { run, fail } = useAction({ name: "feeds-failed" });
   const [subscribing, setSubscribing] = useState(false);
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [opened, setOpened] = useState<Entry | null>(null);
@@ -240,15 +241,6 @@ export function PeriodicalsPage({
   }, [entryOpen, panes]);
   /** With fewer than three panes the list's title opens the sources in the list's place. */
   const pickingSource = panes < 3 && sourcesOpen;
-
-  const run = useCallback(async (action: () => Promise<unknown>) => {
-    try {
-      setError(null);
-      await action();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
 
   const query = useMemo(
     () => ({
@@ -957,7 +949,7 @@ export function PeriodicalsPage({
 
   const lists = connectors.filter((c) => c.listFormat);
   const askToSubscribe = () => {
-    setError(null);
+    fail(null);
     if (!connectors.length) loadConnectors();
     setSubscribing(true);
   };
@@ -1425,7 +1417,6 @@ export function PeriodicalsPage({
           if (file) void importFile(file);
         }}
       />
-      {subscribing || editing || renaming ? null : <Said message={error} />}
       {subscribing ? (
         <SubscribeDialog
           api={api}

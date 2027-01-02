@@ -8,6 +8,7 @@ import {
   PageKindList,
   PageList,
   type PageListQuery,
+  PageVersion,
 } from "@library/schema";
 import { type Core, type Defined, json } from "./core";
 import { readRows } from "./readable";
@@ -20,11 +21,19 @@ export interface EncyclopediaApi {
   pageKinds(): Promise<PageKindList>;
   pages(query?: PageListQuery): Promise<PageList>;
   page(id: string): Promise<Page>;
+  /** What one kept revision of a page said, and what it changed. */
+  pageVersion(pageId: string, revision: number): Promise<PageVersion>;
+  /** Makes a page say again what that revision said, as a new revision. */
+  restorePageVersion(pageId: string, revision: number): Promise<Page>;
   /** Comments on a passage or a whole page; the Librarian answers it. */
   commentOnPage(pageId: string, comment: CreateComment): Promise<PageComment>;
   /** Replies to a comment's thread, which reopens it. */
   replyToComment(commentId: string, body: string): Promise<PageComment>;
 }
+
+const at = (id: string, revision: number) => ({
+  params: { path: { id, revision: String(revision) } },
+});
 
 export const encyclopediaApi = ({ client, id }: Core): EncyclopediaApi => ({
   async openedPage(pageId) {
@@ -49,6 +58,16 @@ export const encyclopediaApi = ({ client, id }: Core): EncyclopediaApi => ({
   },
   async page(pageId) {
     return Page.parse(await unwrap(client.GET("/pages/{id}", id(pageId))));
+  },
+  async pageVersion(pageId, revision) {
+    return PageVersion.parse(
+      await unwrap(client.GET("/pages/{id}/revisions/{revision}", at(pageId, revision))),
+    );
+  },
+  async restorePageVersion(pageId, revision) {
+    return Page.parse(
+      await unwrap(client.POST("/pages/{id}/revisions/{revision}/restore", at(pageId, revision))),
+    );
   },
   async commentOnPage(pageId, comment) {
     return PageComment.parse(

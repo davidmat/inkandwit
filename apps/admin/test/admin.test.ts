@@ -217,11 +217,13 @@ const pathOf = (pattern: string) =>
           ? "req-1"
           : pattern.startsWith("/reports/")
             ? "rep-2"
-            : pattern.startsWith("/data-requests/")
-              ? "data-1"
-              : pattern.startsWith("/feeds/")
-                ? "feed-1"
-                : "inv-open",
+            : pattern.startsWith("/messages/")
+              ? "msg-1"
+              : pattern.startsWith("/data-requests/")
+                ? "data-1"
+                : pattern.startsWith("/feeds/")
+                  ? "feed-1"
+                  : "inv-open",
     );
 const OPEN = new Set(["/health", "/sign-in", "/auth", "/signed-out"]);
 const routes = () =>
@@ -483,6 +485,7 @@ describe("what every answer carries", () => {
       "/feeds",
       // A feed's name, its page's address and its entries, each with markup in it.
       "/feeds/feed-2",
+      "/messages",
       "/reports",
       // A member's words, a page's address and its text, each with markup in it.
       "/reports/rep-1",
@@ -1137,7 +1140,7 @@ describe("the pages", () => {
     const after = await (await get("/invites", cookie)).text();
     expect(after).toContain("lin@example.test");
     expect(after).toContain("(for Lin)");
-    expect(after).toContain('<td><a href="/members/owner">Owner</a></td>');
+    expect(after).toContain('<td data-label="Sent by"><a href="/members/owner">Owner</a></td>');
 
     // The portal invites by address: without one, nothing is asked of the service.
     const none = await post("/invites", cookie, { note: "nobody" });
@@ -1706,7 +1709,10 @@ describe("the pages", () => {
     expect(html).toContain("It has one now.");
     expect(html).not.toContain('action="/data-requests/data-3/answer"');
 
-    const sent = await post("/data-requests/data-1/answer", cookie, { answer: "They are gone." });
+    const sent = await post("/data-requests/data-1/answer", cookie, {
+      answer: "They are gone.",
+      step: "send",
+    });
     expect(sent.status).toBe(303);
     expect(sent.headers.get("Location")).toBe("/data-requests?done=answered#request-data-1");
     expect(called("answerDataRequest")).toEqual([
@@ -1715,7 +1721,10 @@ describe("the pages", () => {
     html = await (await get("/data-requests", cookie)).text();
     expect(html).not.toContain("chip failed");
     expect(html).toContain("They are gone.");
-    const again = await post("/data-requests/data-1/answer", cookie, { answer: "Again." });
+    const again = await post("/data-requests/data-1/answer", cookie, {
+      answer: "Again.",
+      step: "send",
+    });
     expect(again.status).toBe(404);
     expect(await again.text()).toContain("This request is gone or was answered already.");
     expect((await post("/data-requests/data-2/answer", cookie)).status).toBe(400);
@@ -1737,9 +1746,9 @@ describe("the pages", () => {
     // An address that has an account cannot be approved: only declined.
     expect(html).toContain("Already a member");
     expect(html).toContain('action="/requests/req-1/approve"');
-    expect(html).toContain('action="/requests/req-1/decline"');
+    expect(html).toContain('href="/requests/decline?id=req-1"');
     expect(html).not.toContain('action="/requests/req-2/approve"');
-    expect(html).toContain('action="/requests/req-2/decline"');
+    expect(html).toContain('href="/requests/decline?id=req-2"');
     expect(html).toContain("<strong>Open.</strong>");
     expect(html).toContain("2 of 100 places are taken");
   });
@@ -1753,7 +1762,7 @@ describe("the pages", () => {
     expect(html).toContain("Approved: an invite was sent to ada@example.test.");
     // The link is in the message only, and the request is gone from the list.
     expect(html).not.toContain("register#invite=");
-    expect(html).not.toContain('action="/requests/req-1/decline"');
+    expect(html).not.toContain("decline?id=req-1");
     expect(await (await get("/invites", cookie)).text()).toContain("ada@example.test");
 
     // Pressed again, from a page that still showed it: the request is gone.
@@ -1780,12 +1789,12 @@ describe("the pages", () => {
 
   it("declines a request, and closes and opens the form on the homepage", async () => {
     const cookie = await signIn();
-    const declined = await post("/requests/req-2/decline", cookie);
+    const declined = await post("/requests/decline", cookie, { id: "req-2" });
     expect(declined.status).toBe(303);
-    expect(declined.headers.get("Location")).toBe("/requests?done=request-declined");
-    expect(called("declineRequest")).toEqual([["declineRequest", "req-2"]]);
+    expect(declined.headers.get("Location")).toBe("/requests?done=requests-declined&n=1");
+    expect(called("declineRequests")).toEqual([["declineRequests", ["req-2"]]]);
     expect(await (await get("/requests", cookie)).text()).not.toContain("m2@example.test");
-    expect((await post("/requests/req-2/decline", cookie)).status).toBe(404);
+    expect((await post("/requests/decline", cookie, { id: "req-2" })).status).toBe(404);
 
     const closed = await post("/requests/open", cookie, { open: "0" });
     expect(closed.status).toBe(303);

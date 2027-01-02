@@ -3,6 +3,19 @@
 import type { Item } from "@library/schema";
 import { vi } from "vitest";
 import type { Api } from "./api";
+import type { OpenFile } from "./api/reader";
+
+/** A stored file as the API hands it over, for a test whose pages are drawn by a stand-in. */
+export const openedFile = (bytes = new Uint8Array(4)): OpenFile => ({
+  size: bytes.length,
+  stream: new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  }),
+  part: async (begin, end) => bytes.slice(begin, end),
+});
 
 /** An Item with every field filled in; tests override what they care about. */
 export function makeItem(over: Partial<Item> = {}): Item {
@@ -69,6 +82,7 @@ export function emptyApi(): Api {
     describeCapture: vi.fn(async () => {}),
     layout: fail("layout"),
     file: fail("file"),
+    openFile: fail("openFile"),
     listItems: vi.fn(async () => ({ items: [], next: null })),
     save: fail("save"),
     getItem: fail("getItem"),
@@ -79,6 +93,8 @@ export function emptyApi(): Api {
     listHighlights: vi.fn(async () => ({ highlights: [], notes: [] })),
     createHighlight: fail("createHighlight"),
     createCapture: fail("createCapture"),
+    announcement: vi.fn(async () => null),
+    putAnnouncementAway: vi.fn(async () => null),
     dataRequests: vi.fn(async () => ({ requests: [] })),
     askDataRequest: vi.fn(async () => Promise.reject(new Error("not asked"))),
     exportPlan: vi.fn(async () => ({ parts: [] })),
@@ -89,7 +105,7 @@ export function emptyApi(): Api {
     emptyDeleted: fail("emptyDeleted"),
     restoreCollection: fail("restoreCollection"),
     deleteItemPermanently: vi.fn(async () => {}),
-    itemReport: vi.fn(async () => null),
+    itemReport: vi.fn(async () => ({ report: null, answered: null })),
     reportItem: fail("reportItem"),
     stopItemReport: vi.fn(async () => {}),
     deleteHighlight: vi.fn(async () => {}),
@@ -122,6 +138,8 @@ export function emptyApi(): Api {
     pageKinds: vi.fn(async () => ({ kinds: [] })),
     pages: vi.fn(async () => ({ pages: [], next: null })),
     page: fail("page"),
+    pageVersion: fail("pageVersion"),
+    restorePageVersion: fail("restorePageVersion"),
     commentOnPage: fail("commentOnPage"),
     replyToComment: fail("replyToComment"),
     librarianRuns: fail("librarianRuns"),

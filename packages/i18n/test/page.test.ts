@@ -35,6 +35,25 @@ describe("the words of a page (decision 1920)", () => {
     expect(said).toContain('<i lang="la">Sapere aude.</i>');
   });
 
+  it("keeps what a page marks as no language's to change, and ends a sentence at a comment", () => {
+    // What a build writes into a page: a comment on each side, and a fact in an element of its own.
+    const written =
+      '<p>Free for now. <!--|-->Run by <span translate="no">Ada &amp; Co</span> in <span translate="no" data-fact="country">Peru</span>.<!--|--> Ask <a href="/s">here</a>.</p>';
+    expect(pageMessages(written)).toEqual([
+      "Free for now.",
+      "Run by <1/> in <2/>.",
+      "Ask <1>here</1>.",
+    ]);
+    const said = pageIn(written, (text) =>
+      text.startsWith("Run by") ? "In <2/> betrieben von <1/>." : text,
+    );
+    expect(said).toContain(
+      '<!--|-->In <span translate="no" data-fact="country">Peru</span> betrieben von <span translate="no">Ada &amp; Co</span>.<!--|-->',
+    );
+    expect(said).toContain("Free for now. <!--|-->");
+    expect(said).toContain('<!--|--> Ask <a href="/s">here</a>.</p>');
+  });
+
   it("refuses a page with an element left open", () => {
     expect(() => pageMessages("<p>One<p>Two</p>")).toThrow(/not closed/);
   });
@@ -43,6 +62,15 @@ describe("the words of a page (decision 1920)", () => {
 describe("what the apps beside the web app say", () => {
   it("is found in each of them", () => {
     expect(findSite().size).toBeGreaterThan(100);
+    // What the site's build writes of who runs it, in each form, with a fact as `<1/>`.
+    expect(findSite().get("Run by one person in <1/>.")?.[0]?.near).toBe(
+      "Run by one person in {country}.",
+    );
+    expect(
+      findSite().has(
+        "Write to <1/>. Say what you did, what happened, and whether it was on the web or on your iPhone. You get an answer from the person who runs Ink & Wit.",
+      ),
+    ).toBe(true);
     expect(findMail().size).toBeGreaterThan(40);
     expect(findExtension().has("Open in Ink & Wit")).toBe(true);
   });

@@ -18,6 +18,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* One `rem`: 15px where text in the browser is at its usual 16 (decision 1653). */
+html {
+  font-size: 0.9375em;
+}
+
 /* A date or an age is said whole (decision 831): a line never breaks in its middle. */
 time {
   white-space: nowrap;
@@ -40,6 +45,7 @@ h1 {
   letter-spacing: -0.03em;
   line-height: 1;
   margin: 0 0 16px;
+  overflow-wrap: break-word;
 }
 
 h2 {
