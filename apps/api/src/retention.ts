@@ -215,12 +215,6 @@ export const KEPT: Record<string, Kept> = {
     what: "The answer to a change made offline, so it is made once",
   },
 
-  // Kept from before, and used by nothing.
-  bulletin_entries: { how: HISTORY, what: "The Bulletin before it had cards; nothing writes it" },
-  concept_pages: { how: WITH_ACCOUNT, what: "Pages before the Encyclopedia; nothing writes them" },
-  concept_page_versions: { how: WITH_ACCOUNT, what: "Their versions" },
-  concept_page_highlights: { how: WITH_ACCOUNT, what: "Their highlights" },
-
   // X, for every member together.
   x_captures: {
     how: `As long as a library holds the post, then ${X_LOOK_DAYS} days or so, and at least ${X_UNHELD_DAYS} days in all; at once when X reports it deleted`,
@@ -421,7 +415,6 @@ export const ERASABLE: Erasable[] = [
       ["collection_items", "collection_item"],
       ["drafts", "draft"],
       ["cards", "card"],
-      ["bulletin_entries", "bulletin_entry"],
       ["owner_memories", "memory"],
       ["acquisitions", "acquisition"],
     ] as const
@@ -435,13 +428,6 @@ export const ERASABLE: Erasable[] = [
     }),
   ),
   { table: "links", entity: "link", due: NOT_WITH_ITEM, days: DELETED_DAYS, count: "erased" },
-  {
-    table: "concept_page_highlights",
-    entity: null,
-    due: NOT_WITH_ITEM,
-    days: DELETED_DAYS,
-    count: "erased",
-  },
   {
     table: "page_comments",
     entity: "page_comment",
@@ -475,7 +461,6 @@ export const ERASABLE: Erasable[] = [
     first: [
       ...unindexSql("user_id = ?1 AND kind = 'highlight' AND target_id IN (DUE)"),
       "DELETE FROM recall WHERE +user_id = ?1 AND highlight_id IN (DUE)",
-      "DELETE FROM concept_page_highlights WHERE user_id = ?1 AND highlight_id IN (DUE)",
       `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
          SELECT ?1, 'acquisition', id, 'upsert', json_object('highlightId', NULL), ?4
          FROM acquisitions WHERE user_id = ?1 AND highlight_id IN (DUE)`,
@@ -554,13 +539,6 @@ export const ERASABLE: Erasable[] = [
     entity: "card",
     // From when it was answered or faded: every way to close a card sets `updated_at`.
     due: "t.updated_at <= ?1 AND t.state NOT IN ('new', 'seen')",
-    days: HISTORY_DAYS,
-    count: "history",
-  },
-  {
-    table: "bulletin_entries",
-    entity: "bulletin_entry",
-    due: "t.created_at <= ?1",
     days: HISTORY_DAYS,
     count: "history",
   },
