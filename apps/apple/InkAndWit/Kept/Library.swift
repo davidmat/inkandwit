@@ -273,10 +273,10 @@ final class Library {
     private func sayWhatWasLost() {
         if kept.isSomethingLost, !isLossSaid {
             isLossSaid = true
-            say("The library on this iPhone was damaged and is read again. Something you did without a connection may be lost.")
+            say("The library on this \(ThisDevice.name) was damaged and is read again. Something you did without a connection may be lost.")
         } else if kept.isHomeless, !isHomelessSaid {
             isHomelessSaid = true
-            say("This iPhone could not open the library it keeps. It may be full. What you do now stays only once it is sent.")
+            say("This \(ThisDevice.name) could not open the library it keeps. It may be full. What you do now stays only once it is sent.")
         }
     }
 
@@ -296,11 +296,15 @@ final class Library {
                 guard mine == turn else { return }
                 switch Outcome(failure, of: next) {
                 case .gone: try kept.settle(next, .nothing)
+                case .refused where failure.status == 404 && next.edit.collection != nil:
+                    try kept.drop(next, goneCollection: next.edit.collection ?? "")
+                    say(next.edit.goneWords)
                 case .refused:
                     let words = try kept.drop(next)
-                    if failure.status != 403 { Faults.shared.note(.change(next.edit.name)) }
-                    // The API says which of the two it is in the app's own words.
-                    say(failure.status == 403 ? "\(words) \(failure.words)" : words)
+                    // What fair use refuses and a name that is taken are no fault, and say what they are.
+                    let isExplained = failure.status == 403 || failure == .nameTaken
+                    if !isExplained { Faults.shared.note(.change(next.edit.name)) }
+                    say(isExplained ? "\(words) \(failure.words)" : words)
                 case .later:
                     // What changed elsewhere can still be read.
                     isHeldUp = true
@@ -549,10 +553,12 @@ extension Library {
 // MARK: Drafts
 
 extension Library {
-    func readDrafts() async throws {
+    @discardableResult
+    func readDrafts() async throws -> [Draft] {
         let mine = turn
         let found = try await api.drafts()
         if mine == turn { try? kept.take(found.drafts) }
+        return found.drafts
     }
 
     /// Makes a change to a draft that only the API can: a new one, or where it was published.
@@ -684,8 +690,8 @@ extension Edit {
     /// What is never dropped without saying so: words of the member's, and what they meant to keep.
     nonisolated var isMissed: Bool {
         switch self {
-        case .highlight, .capture, .addNote, .editNote, .saveEntry, .draft: true
-        default: false
+        case .highlight, .capture, .addNote, .editNote, .saveEntry, .draft, .makeCollection: true
+        default: collection != nil
         }
     }
 
@@ -701,7 +707,7 @@ extension Edit {
 extension SyncPage {
     var isEmpty: Bool {
         items.isEmpty && highlights.isEmpty && notes.isEmpty && sources.isEmpty
-            && entries.isEmpty && gone.isEmpty && !last
+            && entries.isEmpty && collections.isEmpty && collectionItems.isEmpty && gone.isEmpty && !last
     }
 }
 
@@ -719,7 +725,7 @@ extension URLError {
 
 extension Failure {
     static let phoneFull = Failure(
-        words: "This iPhone could not keep that. It may be full.", status: 0)
+        words: "This \(ThisDevice.name) could not keep that. It may be full.", status: 0)
 
     /// It may go well in a while, with nothing changed here.
     var canPass: Bool {

@@ -137,6 +137,18 @@ describe("the build", () => {
     };
   }
 
+  it("carries Chrome's trial token in the page, where the watch reads it, and none without one", async () => {
+    process.env.VITE_WEBMCP_TRIAL_TOKEN = "AbC+/123==";
+    try {
+      expect((await built()).html).toContain(
+        '<meta http-equiv="origin-trial" content="AbC+/123==">',
+      );
+    } finally {
+      delete process.env.VITE_WEBMCP_TRIAL_TOKEN;
+    }
+    expect((await built()).html).not.toContain("origin-trial");
+  });
+
   it('writes a manifest named "Ink & Wit staging" for staging and "Ink & Wit" for production', async () => {
     const staging = await built("Ink & Wit staging");
     expect(staging.manifest.name).toBe("Ink & Wit staging");

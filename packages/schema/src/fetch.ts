@@ -132,12 +132,13 @@ export interface PublicFetchOptions {
 /**
  * Fetches a web address on a public host, following up to `MAX_REDIRECTS` redirects by hand and
  * checking every hop. Returns the final response (any status) and its address; a redirect's own
- * body is cancelled.
+ * body is cancelled. `moved` is true when every redirect on the way said that the address moved
+ * for good (301 or 308), so the final address may take the place of the one asked for.
  */
 export async function publicFetch(
   address: string | URL,
   options: PublicFetchOptions,
-): Promise<{ response: Response; url: URL }> {
+): Promise<{ response: Response; url: URL; moved: boolean }> {
   const fetchImpl = options.fetch ?? fetch;
   const idle = options.deadline === "idle" ? idleDeadline(options.timeoutMs) : null;
   const signal = idle?.signal ?? AbortSignal.timeout(options.timeoutMs);
@@ -147,6 +148,7 @@ export async function publicFetch(
   } catch {
     throw new FetchError("the address is not valid", "address");
   }
+  let permanent = true;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (url.protocol !== "https:" && url.protocol !== "http:")
       throw new FetchError("the address is not on the web", "address");
@@ -172,7 +174,13 @@ export async function publicFetch(
     }
     const location =
       response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
-    if (!location) return { response: idle ? idle.watch(response) : response, url };
+    if (!location)
+      return {
+        response: idle ? idle.watch(response) : response,
+        url,
+        moved: hop > 0 && permanent,
+      };
+    if (response.status !== 301 && response.status !== 308) permanent = false;
     await response.body?.cancel().catch(() => {});
     try {
       url = new URL(location, url);
@@ -234,10 +242,25 @@ export async function readCapped(response: Response, limit: number): Promise<Uin
     await response.body?.cancel().catch(() => {});
     throw tooLarge();
   }
-  if (!response.body) return new Uint8Array(0);
+  const { bytes, whole } = await readUpTo(response, () => limit);
+  if (!whole) throw tooLarge();
+  return bytes;
+}
+
+/**
+ * The start of a response's body: all of it, or its first `limit` bytes, with the rest cancelled
+ * and `whole` false. The limit is asked for once, with the first bytes that hold anything.
+ */
+export async function readUpTo(
+  response: Response,
+  limitOf: (start: Uint8Array) => number,
+): Promise<{ bytes: Uint8Array; whole: boolean }> {
+  if (!response.body) return { bytes: new Uint8Array(0), whole: true };
   const reader = response.body.getReader();
   const parts: Uint8Array[] = [];
   let size = 0;
+  let limit: number | null = null;
+  let whole = true;
   for (;;) {
     let chunk: ReadableStreamReadResult<Uint8Array>;
     try {
@@ -248,12 +271,16 @@ export async function readCapped(response: Response, limit: number): Promise<Uin
         : error;
     }
     if (chunk.done) break;
-    size += chunk.value.byteLength;
-    if (size > limit) {
+    if (!chunk.value.byteLength) continue;
+    limit ??= limitOf(chunk.value);
+    const room = limit - size;
+    parts.push(chunk.value.byteLength > room ? chunk.value.subarray(0, room) : chunk.value);
+    size += Math.min(chunk.value.byteLength, room);
+    if (chunk.value.byteLength > room) {
+      whole = false;
       await reader.cancel().catch(() => {});
-      throw tooLarge();
+      break;
     }
-    parts.push(chunk.value);
   }
   const bytes = new Uint8Array(size);
   let offset = 0;
@@ -261,10 +288,60 @@ export async function readCapped(response: Response, limit: number): Promise<Uin
     bytes.set(part, offset);
     offset += part.byteLength;
   }
-  return bytes;
+  return { bytes, whole };
 }
 
 /** A response's body as UTF-8 text, read up to `limit` bytes (see `readCapped`). */
 export async function readTextCapped(response: Response, limit: number): Promise<string> {
   return new TextDecoder().decode(await readCapped(response, limit));
+}
+
+/**
+ * Bytes from the web as text. A byte order mark says what they are; else bytes that are UTF-8
+ * throughout are UTF-8, whatever anybody says of them, since text in another charset hardly ever
+ * is; else the first of the named charsets that is not UTF-8 (the server's, then the document's
+ * own), and at last UTF-8 with its wrong bytes replaced.
+ */
+export function decodeBytes(bytes: Uint8Array, named: (string | null | undefined)[]): string {
+  const [a, b, c, d] = bytes;
+  const utf16 =
+    (a === 0xff && b === 0xfe) || (a === 0x3c && b === 0 && c !== 0 && d === 0)
+      ? "utf-16le"
+      : (a === 0xfe && b === 0xff) || (a === 0 && b === 0x3c && c === 0 && d !== 0)
+        ? "utf-16be"
+        : null;
+  if (utf16) return new TextDecoder(utf16).decode(bytes);
+  const others = named.filter((n): n is string => Boolean(n) && !/^utf-?(?:8|16)/i.test(n ?? ""));
+  // Written in plain bytes alone, so it would pass for UTF-8.
+  const escaped = others.find((n) => /^(?:iso-2022-|hz)/i.test(n));
+  if (!escaped) {
+    try {
+      // As a stream, so that a character cut in two at the end is no wrong byte.
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes, {
+        stream: true,
+      });
+    } catch {
+      // Not UTF-8.
+    }
+  }
+  for (const charset of escaped ? [escaped] : others) {
+    try {
+      return new TextDecoder(charset).decode(bytes);
+    } catch {
+      // A name nobody knows, or that this platform does not.
+    }
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/**
+ * A page's bytes as text: the charsets named are the answer's `Content-Type`'s, then the page's
+ * own `<meta>`'s.
+ */
+export function decodePage(bytes: Uint8Array, contentType: string): string {
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 2048));
+  return decodeBytes(bytes, [
+    /charset=["']?([\w-]+)/i.exec(contentType)?.[1],
+    /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1],
+  ]);
 }

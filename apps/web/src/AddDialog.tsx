@@ -1,17 +1,25 @@
 import { MAX_LINK_CHECKS } from "@library/schema";
 import { type DragEvent, type FormEvent, useEffect, useRef, useState } from "react";
+import { Status } from "./announce";
 import type { Api } from "./api";
 import {
   describe,
   dropped,
-  type FoundSource,
   firstChoice,
+  keptLine,
   type LinkChoice,
-  linksIn,
+  type LinkFacts,
+  onlyItem,
+  refusedFile,
+  refusedLine,
   saveAll,
+  stepLine,
+  typedLinks,
 } from "./capture";
 import { Icon } from "./Icon";
+import { isEscape } from "./keys";
 import { useBackdropClose } from "./Layout";
+import { giveBack, isTopLayer, useModalLayer } from "./layer";
 import { NO_HOVER, useMedia } from "./use-media";
 
 /**
@@ -36,30 +44,36 @@ export function AddDialog({
   const [text, setText] = useState(initial.text ?? "");
   const [files, setFiles] = useState<File[]>(initial.files ?? []);
   const [skipped, setSkipped] = useState<string[]>([]);
+  /** What is said of files that were chosen and cannot be sent (#885). */
+  const [refused, setRefused] = useState("");
   const saveButton = useRef<HTMLButtonElement>(null);
   const saved = useRef(false);
   // What it was opened with, read once when it opens.
   const opened = useRef(initial);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  /** Where the one item that came of it is, new or kept before. */
+  const [only, setOnly] = useState<string | null>(null);
   const [toReference, setToReference] = useState(false);
   const [toPeriodicals, setToPeriodicals] = useState(false);
   const [over, setOver] = useState(false);
   const touch = useMedia(NO_HOVER);
   const field = useRef<HTMLTextAreaElement>(null);
-  const links = linksIn(text);
-  // What the API found each link to be: a source, null for a page, missing while not yet known.
-  const [found, setFound] = useState<ReadonlyMap<string, FoundSource | null>>(new Map());
+  const links = typedLinks(text);
+  // What the API found of each link: the source it is or names, and the item it is already.
+  // Missing while not yet known.
+  const [found, setFound] = useState<ReadonlyMap<string, LinkFacts>>(new Map());
   // The owner's own choices, which win over what Add offers first.
   const [chosen, setChosen] = useState<ReadonlyMap<string, LinkChoice["what"]>>(new Map());
   // Links whose check failed (offline, refused): shown as pages, and asked again on Save.
   const guessed = useRef(new Set<string>());
-  const choiceIn = (known: ReadonlyMap<string, FoundSource | null>, link: string): LinkChoice => {
+  const choiceIn = (known: ReadonlyMap<string, LinkFacts>, link: string): LinkChoice => {
     const offered = firstChoice(link, known.get(link));
     const what = chosen.get(link);
-    const source = known.get(link);
+    const { source, kept } = known.get(link) ?? {};
     if (!what || what === offered.what) return offered;
     if (what === "subscribe") return source ? { what, source } : offered;
+    if (what === "kept") return kept ? { what, item: kept } : offered;
     return { what, own: true };
   };
   const choiceFor = (link: string) => choiceIn(found, link);
@@ -75,10 +89,10 @@ export function AddDialog({
       Promise.resolve()
         .then(() => api.checkLinks(urls))
         .then(
-          (answer) => answer.links.map((l) => [l.url, l.source] as const),
+          (answer) => answer.links.map((l): [string, LinkFacts] => [l.url, l]),
           () => {
             for (const url of urls) guessed.current.add(url);
-            return urls.map((url) => [url, null] as const);
+            return urls.map((url): [string, LinkFacts] => [url, { source: null }]);
           },
         )
         .then((pairs) => {
@@ -98,18 +112,23 @@ export function AddDialog({
   // onClose is read through a ref so that a new function from the parent does not re-run this.
   const close = useRef(onClose);
   close.current = onClose;
+  // Read before the page goes out of reach, which takes the focus from what opened this.
+  const [opener] = useState(() => document.activeElement);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  useModalLayer(backdropRef);
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
     // A shared link is ready to save: Save has focus, so one press saves it.
     const start = opened.current;
-    if (start.text && linksIn(start.text).length) saveButton.current?.focus();
+    if (start.text && typedLinks(start.text).length) saveButton.current?.focus();
     else field.current?.focus();
     if (start.save && !saved.current) {
       saved.current = true;
       form.current?.requestSubmit();
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close.current();
+      // A dialog over this one (the sign-in of an ended session) has the keys.
+      if (!isTopLayer(backdropRef)) return;
+      if (isEscape(e)) close.current();
       if (e.key !== "Tab" || !form.current) return;
       const focusable = [
         ...form.current.querySelectorAll<HTMLElement>(
@@ -133,13 +152,16 @@ export function AddDialog({
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      opener?.focus?.();
+      giveBack(opener);
     };
-  }, []);
+  }, [opener]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
+    setOnly(null);
+    setToReference(false);
+    setToPeriodicals(false);
     // Save does not go ahead on a guess: links not checked yet, or whose check failed, are asked
     // now, so a feed saved at once is still subscribed to. If that fails too, they are pages.
     const known = new Map(found);
@@ -157,7 +179,7 @@ export function AddDialog({
     );
     for (const answer of answers)
       for (const l of answer?.links ?? []) {
-        known.set(l.url, l.source);
+        known.set(l.url, l);
         guessed.current.delete(l.url);
       }
     if (answers.some(Boolean)) setFound(known);
@@ -167,22 +189,37 @@ export function AddDialog({
       files,
       undefined,
       new Map(links.map((link) => [link, choiceIn(known, link)])),
+      (...step) => setResult(stepLine(...step)),
     );
     setBusy(false);
     setResult(describe(outcome));
+    setOnly(onlyItem(outcome));
+    // What was sent is not what it was: asked again, it is in the library by now.
+    setFound(new Map([...known].filter(([link]) => !links.includes(link))));
     setToReference(outcome.reference > 0);
     setToPeriodicals(outcome.subscribed.length > 0);
     if (!outcome.failed.length) {
       setText("");
       setFiles([]);
       setSkipped([]);
+      setRefused("");
       setChosen(new Map());
+      // Save goes quiet with the links gone, and the keyboard with it: the next one goes in here.
+      // On a phone that would put its keyboard over what the save came to.
+      if (!touch) field.current?.focus();
     }
   }
 
   // A file that looks like one already listed is not added twice, and the owner is told (#276).
+  // One that cannot be sent is named at once, and not listed (#885).
   function add(chosen: File[]) {
-    const next = withNew(files, chosen);
+    const named = (why: "kind" | "size") =>
+      chosen.filter((file) => refusedFile(file) === why).map((file) => file.name);
+    setRefused(refusedLine(named("kind"), named("size")));
+    const next = withNew(
+      files,
+      chosen.filter((file) => refusedFile(file) === null),
+    );
     setFiles(next.files);
     setSkipped(next.skipped);
   }
@@ -197,7 +234,7 @@ export function AddDialog({
       setText((current) => [current.trim(), ...what.links].filter(Boolean).join("\n"));
   }
 
-  const count = links.length + files.length;
+  const count = links.filter((link) => choiceFor(link).what !== "kept").length + files.length;
   // A click on the dimmed page closes the dialog (decision 830), unless that would lose something:
   // links that were typed, files that were chosen, a save under way. Escape and Close still do.
   const backdrop = useBackdropClose(() => {
@@ -205,7 +242,7 @@ export function AddDialog({
   });
   return (
     // The dimmed page: Escape and Close are the keyboard's way.
-    <div className="dialog-backdrop" {...backdrop}>
+    <div ref={backdropRef} className="dialog-backdrop" {...backdrop}>
       <form
         ref={form}
         className="card focal add-dialog"
@@ -250,7 +287,8 @@ export function AddDialog({
               <LinkPlan
                 key={link}
                 link={link}
-                source={found.get(link)}
+                facts={found.get(link)}
+                close={close}
                 failed={guessed.current.has(link)}
                 choice={choiceFor(link)}
                 onChoose={(what) => {
@@ -260,6 +298,8 @@ export function AddDialog({
               />
             ))}
           </ul>
+        ) : text.trim() ? (
+          <Status className="meta">No link found. An address looks like example.com/page.</Status>
         ) : null}
         {/* Nothing is dropped on a phone: there the files are one button, with no frame to
             drop them in (decision 911). */}
@@ -285,10 +325,9 @@ export function AddDialog({
             />
           </label>
           {skipped.length ? (
-            <p className="meta" role="status">
-              Already listed: {skipped.join(", ")}
-            </p>
+            <Status className="meta">Already listed: {skipped.join(", ")}</Status>
           ) : null}
+          {refused ? <Status className="meta">{refused}</Status> : null}
           {files.length ? (
             <ul aria-label="Files to add" className="chips">
               {files.map((file, i) => (
@@ -311,15 +350,16 @@ export function AddDialog({
           ) : null}
         </div>
         {result ? (
-          <p role="status">
+          <Status>
             {result}
+            {only ? <PlaceLink href={only} label="Open it" close={close} /> : null}
             {toReference ? (
               <PlaceLink href="/reference" label="Open Reference" close={close} />
             ) : null}
             {toPeriodicals ? (
               <PlaceLink href="/periodicals" label="Open Feeds" close={close} />
             ) : null}
-          </p>
+          </Status>
         ) : null}
         <div className="page-actions">
           <button ref={saveButton} type="submit" className="primary" disabled={busy || count === 0}>
@@ -338,10 +378,13 @@ export function AddDialog({
 function PlaceLink({
   href,
   label,
+  about,
   close,
 }: {
   href: string;
   label: string;
+  /** What it opens, where several links say the same. */
+  about?: string;
   close: { current: () => void };
 }) {
   return (
@@ -349,6 +392,7 @@ function PlaceLink({
       {" "}
       <a
         href={href}
+        aria-label={about ? `${label}: ${about}` : undefined}
         onClick={(e) => {
           // A modified or middle click opens the place elsewhere: this dialog stays.
           if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
@@ -368,45 +412,69 @@ const WHAT_LABEL: Record<LinkChoice["what"], string> = {
   reading: "Save to Reading",
   reference: "Save to Reference",
   subscribe: "Subscribe",
+  kept: "Leave it as it is",
 };
 
 /** One link and what Save does with it: a choice of Reading, Reference, or its source. */
 function LinkPlan({
   link,
-  source,
+  facts,
   failed,
   choice,
   onChoose,
+  close,
 }: {
   link: string;
   /** Undefined while the link is being checked. */
-  source: FoundSource | null | undefined;
+  facts: LinkFacts | undefined;
   /** Its check failed: it is offered as a page, and Save checks it again. */
   failed: boolean;
   choice: LinkChoice;
   onChoose: (what: LinkChoice["what"]) => void;
+  close: { current: () => void };
 }) {
+  const { source, kept } = facts ?? {};
   const name = shortLink(link);
   const subscribeLabel = source
     ? `Subscribe to ${source.title ?? (source.self ? name : "its feed")} (${source.label})`
     : null;
   return (
-    <li className="link-plan-row">
+    <li className={kept && !source ? "link-plan-row is-kept" : "link-plan-row"}>
       <span className="link-plan-link" title={link}>
         {name}
       </span>
-      <label>
-        <span className="visually-hidden">What to do with {name}</span>
-        <select
-          value={choice.what}
-          onChange={(e) => onChoose(e.target.value as LinkChoice["what"])}
-        >
-          {subscribeLabel ? <option value="subscribe">{subscribeLabel}</option> : null}
-          <option value="reading">{WHAT_LABEL.reading}</option>
-          <option value="reference">{WHAT_LABEL.reference}</option>
-        </select>
-      </label>
-      {source === undefined ? <span className="meta">Checking…</span> : null}
+      {/* A page that is kept has nothing to choose, unless it also names a feed. */}
+      {kept && !source ? null : (
+        <label>
+          <span className="visually-hidden">What to do with {name}</span>
+          <select
+            value={choice.what}
+            onChange={(e) => onChoose(e.target.value as LinkChoice["what"])}
+          >
+            {subscribeLabel ? <option value="subscribe">{subscribeLabel}</option> : null}
+            {kept ? (
+              <option value="kept">{WHAT_LABEL.kept}</option>
+            ) : (
+              <>
+                <option value="reading">{WHAT_LABEL.reading}</option>
+                <option value="reference">{WHAT_LABEL.reference}</option>
+              </>
+            )}
+          </select>
+        </label>
+      )}
+      {kept ? (
+        <span className="meta">
+          {keptLine(kept.shelf)}
+          <PlaceLink
+            href={`/items/${encodeURIComponent(kept.id)}`}
+            label="Open it"
+            about={kept.title ?? name}
+            close={close}
+          />
+        </span>
+      ) : null}
+      {facts === undefined ? <span className="meta">Checking…</span> : null}
       {failed ? <span className="meta">Not checked yet: Save tries again.</span> : null}
     </li>
   );

@@ -43,7 +43,7 @@ describe("extraction chain", () => {
       url: "https://en.wikipedia.org/wiki/Bloom_filter",
       repair,
     });
-    expect(result.extractor).toEqual({ name: "site-wikipedia", version: "1" });
+    expect(result.extractor).toEqual({ name: "site-wikipedia", version: "2" });
     expect(outcomes(result.trace)).toEqual(["site:accepted"]);
     expect(repair).not.toHaveBeenCalled();
   });
@@ -138,5 +138,29 @@ describe("extractor versions", () => {
   it("match the installed packages", () => {
     expect(DEFUDDLE_VERSION).toBe(installed("defuddle"));
     expect(READABILITY_VERSION).toBe(installed("@mozilla/readability"));
+  });
+});
+
+describe("what is no page (#1077)", () => {
+  const url = "https://arxiv.org/pdf/1706.03762";
+  it("reads nothing from a file's bytes and asks no model", async () => {
+    const repair = vi.fn(async () => "# Made up");
+    const png = new TextDecoder("latin1").decode(
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13]),
+    );
+    for (const html of ["%PDF-1.5\n1 0 obj\n<< /Length 3 >>", png]) {
+      const result = await extract({ html, url, repair });
+      expect(result).toMatchObject({ blocks: [], title: null, quality: 0 });
+    }
+    expect(repair).not.toHaveBeenCalled();
+  });
+
+  it("reads a page that has no <html> element, and throws on nothing", async () => {
+    const words = "A paragraph of a page somebody wrote by hand, with no element around it. ";
+    const html = `<h1>By hand</h1>${`<p>${words.repeat(4)}</p>`.repeat(4)}`;
+    const result = await extract({ html, url });
+    expect(result.blocks.filter((block) => block.type === "paragraph")).toHaveLength(4);
+    for (const nothing of ["", "{}", "only words"])
+      await expect(extract({ html: nothing, url })).resolves.toBeDefined();
   });
 });

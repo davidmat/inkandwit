@@ -64,4 +64,6 @@ jobs:
           BUILD: ${{ github.run_number }}
           # "on" once the App ID has Associated Domains (decision 1140).
           APP_LINKS: ${{ vars.APP_LINKS }}
+          # "on" once the widgets' App ID has the App Group (decision 1584).
+          APP_WIDGETS: ${{ vars.APP_WIDGETS }}
         run: bash apps/apple/scripts/testflight.sh

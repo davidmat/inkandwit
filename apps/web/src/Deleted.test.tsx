@@ -71,7 +71,11 @@ describe("deleting from the library", () => {
     const list = await screen.findByRole("list", { name: "Saved items" });
     fireEvent.click(within(list).getByRole("button", { name: "More for Delete me" }));
     fireEvent.click(within(list).getByRole("button", { name: "Delete Delete me" }));
-    const notice = await screen.findByRole("status");
+    const notice = await vi.waitFor(() => {
+      const shown = document.querySelector<HTMLElement>(".notice-card");
+      if (!shown) throw new Error("no notice yet");
+      return shown;
+    });
     expect(notice.textContent).toContain("Deleted “Delete me”");
     expect(api.deleteItem).toHaveBeenCalledWith("2");
     expect(within(list).queryByText("Delete me")).toBeNull();
@@ -79,7 +83,7 @@ describe("deleting from the library", () => {
     fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
     await screen.findByRole("link", { name: "Delete me" });
     expect(api.restoreItem).toHaveBeenCalledWith("2");
-    await vi.waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    await vi.waitFor(() => expect(document.querySelector(".notice-card")).toBeNull());
   });
 });
 
@@ -107,7 +111,7 @@ describe("the Deleted page", () => {
       </>,
     );
     const list = await screen.findByRole("list", { name: "Deleted items" });
-    expect(api.listItems).toHaveBeenCalledWith({ view: "deleted", limit: 200 });
+    expect(api.listItems).toHaveBeenCalledWith({ view: "deleted", limit: 50 });
     const [first, second] = within(list).getAllByRole("listitem") as HTMLElement[];
     // Nothing in Deleted can be read on, so a row shows no progress (#390), and its two buttons
     // go under its words on a phone (`wide-actions`).
@@ -137,26 +141,89 @@ describe("the Deleted page", () => {
     expect(api.deleteItemPermanently).toHaveBeenCalledWith("2");
   });
 
-  it("tells the sidebar when Delete all stops part way (#275)", async () => {
-    const api = {
+  /** 450 items that wait in Deleted, behind the API. */
+  function full() {
+    let kept = Array.from({ length: 450 }, (_, i) =>
+      item({ id: `d${i}`, title: `Gone ${i}`, deletedAt: 10_000 - i }),
+    );
+    return {
       ...emptyApi(),
-      listItems: vi.fn(async () => ({
-        items: [item({ id: "1", title: "One" }), item({ id: "2", title: "Two" })],
-        next: null,
+      shelves: vi.fn(async () => ({
+        reading: 0,
+        reference: 0,
+        done: 0,
+        stacks: 0,
+        all: 0,
+        deleted: kept.length,
       })),
-      deleteItemPermanently: vi.fn(async (id: string) => {
-        if (id === "2") throw new Error("Network down");
+      listItems: vi.fn(async ({ limit = 50, before }: { limit?: number; before?: string } = {}) => {
+        const from = before ? Number(before) : 0;
+        const next = from + limit < kept.length ? String(from + limit) : null;
+        return { items: kept.slice(from, from + limit), next };
+      }),
+      emptyDeleted: vi.fn(async (upTo: number) => {
+        kept = [
+          ...kept.filter((i) => (i.deletedAt ?? 0) > upTo),
+          ...kept.filter((i) => (i.deletedAt ?? 0) <= upTo).slice(200),
+        ];
+        return kept.length;
       }),
     };
+  }
+
+  it("says how many wait, shows them all, and empties in one go (#875)", async () => {
+    const api = full();
+    render(<DeletedPage api={api} />);
+    await screen.findByText("450 items");
+    const rows = () => [
+      ...screen.getByRole("list", { name: "Deleted items" }).querySelectorAll("li"),
+    ];
+    expect(rows()).toHaveLength(50);
+    expect(rows()[0]?.textContent).toContain("deleted ");
+    for (let n = 100; n <= 450; n += 50) {
+      fireEvent.click(screen.getByRole("button", { name: /^Show 50 more/ }));
+      await vi.waitFor(() => expect(rows()).toHaveLength(n));
+    }
+    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
+    // The second turn is held, so that what is left can be read.
+    const turn = api.emptyDeleted.getMockImplementation() as (upTo: number) => Promise<number>;
+    let go = () => {};
+    const held = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    api.emptyDeleted.mockImplementationOnce(turn).mockImplementationOnce(async (upTo) => {
+      await held;
+      return turn(upTo);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Empty Deleted" }));
+    screen.getByText("Delete all 450 permanently?");
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete all" }));
+    await screen.findByText("Deleting for good. 250 items left.");
+    go();
+    await screen.findByText(/Nothing deleted\./);
+    // Up to the newest one that was there when it was asked for.
+    expect(api.emptyDeleted.mock.calls).toEqual([[10_000], [10_000], [10_000]]);
+  });
+
+  it("shows what is left, and tells the sidebar, when emptying stops part way (#275)", async () => {
+    const api = full();
+    const once = api.emptyDeleted.getMockImplementation() as (upTo: number) => Promise<number>;
+    api.emptyDeleted.mockImplementationOnce(once).mockRejectedValueOnce(new Error("Network down"));
     const changed = vi.fn();
     window.addEventListener(CHANGED, changed);
     onTestFinished(() => window.removeEventListener(CHANGED, changed));
-    render(<DeletedPage api={api} />);
+    render(
+      <>
+        <DeletedPage api={api} />
+        <Notices />
+      </>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Empty Deleted" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, delete all" }));
-    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
-    expect(api.deleteItemPermanently).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText("One")).toBeNull();
-    expect(screen.getByText("Two")).toBeTruthy();
+    await screen.findByText("Network down");
+    await screen.findByText("250 items");
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Gone 0")).toBeNull();
+    expect(screen.getByText("Gone 200")).toBeTruthy();
   });
 });

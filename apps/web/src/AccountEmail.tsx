@@ -9,6 +9,7 @@ import { type AccountEmail, EMAIL_CONFIRM_HOURS, type Me } from "@library/schema
 import { type FormEvent, useEffect, useState } from "react";
 import { type Api, ApiError } from "./api";
 import { GoogleMark } from "./google";
+import { Said } from "./Layout";
 
 export function EmailSection({
   api,
@@ -174,7 +175,7 @@ export function EmailSection({
           The link goes to the new address, and your account's address changes when you open it.
         </p>
       ) : null}
-      {error ? <p role="alert">{error}</p> : null}
+      <Said message={error} />
     </section>
   );
 }

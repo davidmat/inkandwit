@@ -113,17 +113,19 @@ describe("change log", () => {
         ) ?? [];
       // Server-side columns no client syncs: the Collection chips' order, who set an item's
       // queue flag and type, when upkeep last checked a page, which changes card reported an
-      // activity, and an Acquisition's claim while it is being accepted (issue #88).
+      // activity, an Acquisition's claim while it is being accepted (issue #88), how many
+      // vectors an item's text has (decision 1855), and when the Librarian was last asked about a
+      // comment (decision 1836), which is read with its page.
       const serverOnly =
         text.match(
-          /UPDATE (items|collections|pages|activities|acquisitions) SET (used_at|type_settled|queued_by|checked_at|card_id|claimed_at) = [^,]*? WHERE/g,
+          /UPDATE (items|collections|pages|activities|acquisitions|page_comments) SET (used_at|type_settled|queued_by|checked_at|card_id|claimed_at|passages|rested_at|tried_at = \?, tries) = [^,]*? WHERE/g,
         ) ?? [];
       // Changes no row: where it finds one it breaks its batch, NULL being refused there
       // (`contentUnchanged` and `placesUnchanged` in library.ts).
       const checks = text.match(/UPDATE (contents SET blocks|items SET url) = NULL WHERE/g) ?? [];
       if (writes.length === 0) continue;
       expect(file).toMatch(
-        /(library|highlights|collections|enrichment|connect|knowledge|media|documents|librarian|activity|bulletin|cards|membership|deletion|retention|captures|touch|memories|x-compliance|encyclopedia\/\w+)\.ts$/,
+        /(library|highlights|collections|enrichment|connect|knowledge|media|documents|librarian|activity|bulletin|cards|membership|deletion|retention|captures|touch|memories|passages|x-compliance|encyclopedia\/\w+)\.ts$/,
       );
       // `changeRowRead` records a row that was changed in SQL, read in the same batch, and a
       // sweep over many rows writes their change rows in SQL too.

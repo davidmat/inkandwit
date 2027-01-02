@@ -58,7 +58,7 @@ Models need no gateway routes: each workload's model is set in the admin portal,
 
 ## 6. WebMCP origin trial
 
-The web app's tools for Chrome's own agent (decision 323) need Chrome's WebMCP origin trial until WebMCP ships. Register at https://developer.chrome.com/origintrials (trial "WebMCP") once for each web host, `https://members.stage.inkandwit.app` and `https://members.inkandwit.app`, and put each token in GitHub: Settings, Environments, `staging` or `production`, Environment variables, `WEBMCP_TRIAL_TOKEN`. The next deploy builds it in. Without a token the tools appear only in a Chrome with `chrome://flags/#enable-webmcp-testing` turned on.
+The web app's tools for Chrome's own agent (decision 323) need Chrome's WebMCP origin trial until WebMCP ships. Register at https://developer.chrome.com/origintrials (trial "WebMCP") once for each web host, `https://members.stage.inkandwit.app` and `https://members.inkandwit.app`, and put each token in GitHub: Settings, Environments, `staging` or `production`, Environment variables, `WEBMCP_TRIAL_TOKEN`. The next deploy builds it in. A token ends on a day of its own: the [alert issue](operations.md#alerts) names it three weeks before, and a new one from the same page replaces it here (decision 1865). The trial runs to Chrome 162. Without a token the tools appear only in a Chrome with `chrome://flags/#enable-webmcp-testing` turned on.
 
 ## 7. The iPhone app
 

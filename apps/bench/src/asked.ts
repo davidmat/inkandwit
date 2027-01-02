@@ -154,6 +154,7 @@ const SAMPLES: { [W in BenchWorkload]: { cases: CaseOf[W][]; shared: SharedOf[W]
         html: '<ul><li><a href="/bees">Bees in town</a></li></ul>',
         outline: 'ul > li > a "Bees in town"',
         known: [],
+        whole: false,
       },
     ],
     shared: null,

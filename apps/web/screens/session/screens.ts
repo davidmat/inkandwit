@@ -23,6 +23,26 @@ export const sessionScreens: Screen[] = [
   // Where the link in a confirmation mail leads, on any device.
   { name: "confirm-email", path: "/confirm-email#token=demo", states: ["ready", "signed-out"] },
   { name: "sign-in", path: "/", states: ["signed-out"] },
+  // The passkey prompt was closed without choosing one.
+  {
+    name: "sign-in-not-used",
+    path: "/",
+    states: ["signed-out"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+      await page.locator(".sign-in").getByRole("status").waitFor();
+    },
+  },
+  // The session ended while an item was open: the card over the page, which stays (decision 1640).
+  {
+    name: "sign-in-again",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.evaluate(() => window.dispatchEvent(new Event("screens:end-session")));
+      await page.getByRole("dialog", { name: "Sign in again" }).waitFor();
+    },
+  },
   // Back from Google with an account that opens nothing here.
   { name: "sign-in-google", path: "/?google=unknown", states: ["signed-out"] },
   // While the App Store's reviewer has a way in: the form for the demo account, opened.
@@ -51,6 +71,8 @@ export const sessionScreens: Screen[] = [
   { name: "register-account", path: "/register#invite=demo-account", states: ["signed-out"] },
   // An account without an invitation: the address is asked for, and the answer for every address.
   { name: "sign-up", path: "/sign-up", states: ["signed-out"] },
+  // The same while new accounts are closed: said before anything is typed (#785).
+  { name: "sign-up-closed", path: "/sign-up?closed", states: ["signed-out"] },
   {
     name: "sign-up-sent",
     path: "/sign-up",
@@ -58,7 +80,7 @@ export const sessionScreens: Screen[] = [
     act: async (page) => {
       await page.getByLabel("Your e-mail address").fill("david@example.com");
       await page.getByRole("button", { name: "Send me a link" }).click();
-      await page.getByRole("status").waitFor();
+      await page.locator(".sign-in").getByRole("status").waitFor();
     },
   },
   {
@@ -69,7 +91,7 @@ export const sessionScreens: Screen[] = [
     act: async (page) => {
       await page.getByLabel("Your e-mail address").fill("david@example.com");
       await page.getByRole("button", { name: "Send me a link" }).click();
-      await page.getByRole("status").waitFor();
+      await page.locator(".sign-in").getByRole("status").waitFor();
     },
   },
   // "Lost your passkey?", from the sign-in card, and its answer, the same for every address.
@@ -81,7 +103,7 @@ export const sessionScreens: Screen[] = [
     act: async (page) => {
       await page.getByLabel("Your e-mail address").fill("david@example.com");
       await page.getByRole("button", { name: "Send me a link" }).click();
-      await page.getByRole("status").waitFor();
+      await page.locator(".sign-in").getByRole("status").waitFor();
     },
   },
 ];
@@ -97,6 +119,7 @@ export const sessionTitles: Title[] = [
   ["/confirm-email#token=demo", "Confirm your e-mail address · Ink & Wit"],
   ["/recover", "Lost your passkey? · Ink & Wit"],
   ["/sign-up", "Create an account · Ink & Wit"],
+  ["/sign-up?closed", "Create an account · Ink & Wit"],
   [
     `/sign-up?continue=${encodeURIComponent("https://api.screens.test/app-sign-in?challenge=c&state=s")}`,
     "Create an account · Ink & Wit",

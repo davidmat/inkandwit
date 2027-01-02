@@ -67,15 +67,16 @@ jobs:
           path: apps/extension/${{ steps.build.outputs.package }}
           if-no-files-found: error
 
-      # A cache entry per fingerprint remembers what was submitted. Losing one (unused for seven
-      # days) only means the same code is submitted once more under a new version.
+      # A cache entry per fingerprint remembers what was submitted. GitHub removes one that was not
+      # read for seven days, so this restores it (a lookup alone is not sure to count): the daily
+      # run is what keeps it. Losing one only means the same code is submitted once more under a new
+      # version.
       - name: Look for this build among those already submitted
         id: seen
         uses: actions/cache/restore@v5
         with:
           path: apps/extension/dist/submitted
           key: chrome-web-store-${{ steps.build.outputs.fingerprint }}
-          lookup-only: true
 
       # Runs for a build submitted before too: it then uploads nothing, and still says what the
       # store serves (decision 1470).

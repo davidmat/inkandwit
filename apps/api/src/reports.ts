@@ -13,7 +13,7 @@
  */
 
 import { contentText, snapToCharacter } from "@library/reader/text";
-import type { Block } from "@library/schema";
+import type { Block, Failed } from "@library/schema";
 import {
   type ItemReport,
   type PortalReport,
@@ -351,6 +351,28 @@ export async function listReports(env: Reach, at = now()): Promise<PortalReport[
     .map(toPortalReport);
 }
 
+/** What one member shares with the admin now, newest first: when, and never which page. */
+export async function memberReports(
+  env: Reach,
+  userId: string,
+  at = now(),
+): Promise<{ id: string; createdAt: number; openedAt: number | null }[]> {
+  const [here, marks] = await Promise.all([
+    env.DB.prepare(`SELECT ${SHARED_COLUMNS} ${SHARED} AND r.user_id = ? LIMIT ${REPORTS_MAX}`)
+      .bind(at, userId)
+      .all<SharedRow>(),
+    env.DB.prepare(
+      `SELECT m.id, m.user_id, u.name AS member_name ${MARKED} AND m.user_id = ? LIMIT ${REPORTS_MAX}`,
+    )
+      .bind(at, userId)
+      .all<Mark>(),
+  ]);
+  const there = await Promise.all(marks.results.map((mark) => behind(env, mark, at)));
+  return [...here.results, ...there.flatMap((share) => (share ? [share.row] : []))]
+    .sort((a, b) => b.created_at - a.created_at)
+    .map((row) => ({ id: row.id, createdAt: row.created_at, openedAt: row.opened_at }));
+}
+
 /** One share that is open now, with the library it is in: the database, or its member's store. */
 async function sharedRow(env: Reach, id: string, at: number): Promise<Found | null> {
   const row = await env.DB.prepare(`SELECT ${SHARED_COLUMNS} ${SHARED} AND r.id = ?`)
@@ -365,7 +387,10 @@ async function sharedRow(env: Reach, id: string, at: number): Promise<Found | nu
   return mark ? behind(env, mark, at) : null;
 }
 
-const NOT_SHARED = { error: "This page is not shared, or no longer." };
+const NOT_SHARED: Failed = {
+  error: "This page is not shared, or no longer.",
+  kind: "missing",
+};
 
 /** The start of a text, as much as the portal shows, never ending on half a character. */
 const cut = (text: string) =>
@@ -380,7 +405,7 @@ export async function readReport(
   actor: Actor,
   id: string,
   at = now(),
-): Promise<PortalReportDetail | { error: string }> {
+): Promise<PortalReportDetail | Failed> {
   const found = await sharedRow(env, id, at);
   if (!found) return NOT_SHARED;
   const { row, library: db } = found;
@@ -464,7 +489,7 @@ export async function readReportCopy(
   actor: Actor,
   id: string,
   at = now(),
-): Promise<ReportCopy | { error: string }> {
+): Promise<ReportCopy | Failed> {
   const found = await sharedRow(env, id, at);
   if (!found) return NOT_SHARED;
   const { row, library } = found;
@@ -475,11 +500,11 @@ export async function readReportCopy(
     )
     .bind(row.user_id, row.item_id)
     .first<{ r2_key: string; content_type: string; size: number }>();
-  if (!copy) return { error: "No copy of this page was kept." };
+  if (!copy) return { error: "No copy of this page was kept.", kind: "missing" };
   if (copy.size > REPORT_COPY_MAX)
-    return { error: "The saved copy is too large to hand out here." };
+    return { error: "The saved copy is too large to hand out here.", kind: "refused" };
   await auditRecord(env.DB, actor, "report.copy", row.id, {}, at).run();
   const object = await env.SNAPSHOTS.get(copy.r2_key);
-  if (!object) return { error: "The saved copy is no longer stored." };
+  if (!object) return { error: "The saved copy is no longer stored.", kind: "missing" };
   return { contentType: copy.content_type, bytes: await object.arrayBuffer() };
 }

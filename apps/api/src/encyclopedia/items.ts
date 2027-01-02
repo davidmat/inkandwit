@@ -15,12 +15,13 @@ import {
 import { Activities, type UndoStep } from "../activity";
 import { changeRow } from "../changes";
 import { Collections } from "../collections";
-import { Deletion } from "../deletion";
+import { Deletion, restoredMeanwhile } from "../deletion";
 import { type ActionResult, itemLabel } from "../librarian";
 import { Library } from "../library";
 import { Members } from "../membership";
 import { MAX_CURRENT_MEMORIES, OwnerMemories } from "../memories";
 import { newId, now } from "../util";
+import { retryOnPageChange } from "./actions";
 import { restoreItemPages, withdrawItem } from "./lifecycle";
 import { pendingStatements } from "./pending";
 
@@ -30,9 +31,14 @@ export async function deleteItem(
   userId: string,
   itemId: string,
 ): Promise<Item | null> {
-  const item = await new Deletion(db, userId).softDelete(itemId);
-  if (item) await withdrawItem(db, userId, item);
-  return item;
+  return retryOnPageChange(async () => {
+    const deletion = await new Deletion(db, userId).softDeletion(itemId);
+    if (!deletion) return null;
+    // One batch for the item and the pages that cite it: a failure leaves both as they were, and
+    // the delete can be asked again (decision 1837).
+    await withdrawItem(db, userId, deletion.item, deletion.statements);
+    return deletion.item;
+  });
 }
 
 /** The owner's Restore: the item comes back from Deleted, and so do the pages it changed. */
@@ -41,9 +47,15 @@ export async function restoreItem(
   userId: string,
   itemId: string,
 ): Promise<Item | "missing" | "not deleted"> {
-  const result = await new Deletion(db, userId).restore(itemId);
-  if (typeof result !== "string") await restoreItemPages(db, userId, itemId);
-  return result;
+  const restoration = await new Deletion(db, userId).restoration(itemId);
+  if (typeof restoration === "string") return restoration;
+  try {
+    await restoreItemPages(db, userId, itemId, restoration.statements);
+  } catch (error) {
+    if (restoredMeanwhile(error)) return "not deleted";
+    throw error;
+  }
+  return restoration.item;
 }
 
 /** What the owner's words must say for each move (decision 227: only on explicit instruction). */
@@ -271,8 +283,8 @@ export class InstructedActions {
       [{ op: "restore_item", table: "items", id: itemId }],
       at,
     );
-    // The record goes first: if the deletion fails part way, the log still shows the move and
-    // its undo (Restore copes with an item that is not in Deleted), never the other way round.
+    // The record goes first: if the deletion fails, the log still shows the move and its undo
+    // (Restore copes with an item that is not in Deleted), never the other way round.
     await this.db.batch(statements);
     await deleteItem(this.db, this.userId, itemId);
     return { ok: true, activityId: id, summary };

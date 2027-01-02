@@ -31,17 +31,18 @@ const ORIGIN = env.BENCH_ORIGIN;
 
 class Library implements BenchApi {
   admins = new Set(["owner"]);
+  ended = new Set<string>();
   tickets = new Map<string, { state: string; userId: string }>();
   defaults: { userId: string; workload: string; setting: unknown; source: BenchSource }[] = [];
   async signIn(ticket: string, state: string) {
     const t = this.tickets.get(ticket);
     this.tickets.delete(ticket);
     return t && t.state === state && this.admins.has(t.userId)
-      ? { userId: t.userId, name: "Owner" }
+      ? { userId: t.userId, name: "Owner", opening: `opening-of-${ticket}` }
       : null;
   }
-  async isAdmin(userId: string) {
-    return this.admins.has(userId);
+  async isAdmin(userId: string, opening?: string) {
+    return this.admins.has(userId) && !this.ended.has(opening ?? "");
   }
   async configuration() {
     return {
@@ -186,7 +187,21 @@ describe("sign-in", () => {
       .bind(Date.now() - RECHECK_MS - 1)
       .run();
     library.admins.clear();
-    expect((await request("/", { headers: { Cookie: cookie } })).status).toBe(403);
+    // To the sign-in, where the API says who may open the bench.
+    const sent = await request("/", { headers: { Cookie: cookie } });
+    expect(sent.status).toBe(302);
+    expect(sent.headers.get("Location")).toBe("/sign-in");
+    const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions").first<{ n: number }>();
+    expect(left?.n).toBe(0);
+  });
+
+  it("ends the session whose opening the API ended, and no other (decision 1494)", async () => {
+    const cookie = await signIn();
+    await env.DB.prepare("UPDATE sessions SET checked_at = 0").run();
+    expect((await request("/", { headers: { Cookie: cookie } })).status).toBe(200);
+    await env.DB.prepare("UPDATE sessions SET checked_at = 0").run();
+    library.ended.add("opening-of-ticket-1");
+    expect((await request("/", { headers: { Cookie: cookie } })).status).toBe(302);
     const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions").first<{ n: number }>();
     expect(left?.n).toBe(0);
   });

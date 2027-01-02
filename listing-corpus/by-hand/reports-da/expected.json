@@ -1,0 +1,39 @@
+{
+  "page": "https://havinstituttet.example/rapporter",
+  "lang": "da",
+  "kind": "reports without a date",
+  "recipe": {
+    "entry": ".reports > .row",
+    "link": "a.btn",
+    "title": "h3",
+    "date": null,
+    "summary": "p"
+  },
+  "entries": [
+    {
+      "url": "https://havinstituttet.example/rapporter/torsk-i-oeresund",
+      "title": "Torsk i Øresund: bestanden i 2026",
+      "published": null
+    },
+    {
+      "url": "https://havinstituttet.example/rapporter/plast-paa-strande",
+      "title": "Plast på danske strande",
+      "published": null
+    },
+    {
+      "url": "https://havinstituttet.example/rapporter/aalegraes",
+      "title": "Ålegræs vender tilbage",
+      "published": null
+    },
+    {
+      "url": "https://havinstituttet.example/rapporter/stoej-under-vand",
+      "title": "Støj under vand fra skibe",
+      "published": null
+    },
+    {
+      "url": "https://havinstituttet.example/rapporter/varmere-fjorde",
+      "title": "Varmere fjorde, færre fisk",
+      "published": null
+    }
+  ]
+}

@@ -18,6 +18,7 @@ import type {
   AiSettings,
   Answer,
   AppOldest,
+  AuditFind,
   AuditPage,
   CreatedInvite,
   DeadLetters,
@@ -29,20 +30,22 @@ import type {
   InviteList,
   InviteRequests,
   JobRun,
+  JobRuns,
   JobState,
   KeeperHealth,
   ManagedFeed,
   ManagedFeedDetail,
   MemberChange,
   MemberLimits,
+  MembersFind,
   MovesAsked,
   OutsideReason,
   OutsideStore,
-  PortalAdmin,
   PortalAppVersions,
   PortalDataRequest,
   PortalFairUse,
   PortalIntegration,
+  PortalMemberDetail,
   PortalMembers,
   PortalOverview,
   PortalReport,
@@ -53,16 +56,17 @@ import type {
   PortalSignUp,
   PortalStatistics,
   PortalStores,
+  PortalVisit,
   PortalWays,
+  RefusalKind,
   Refused,
   ReportCopy,
   ReviewOpened,
   SignUpSettings,
   WebSearchTrial,
 } from "@library/schema";
-import { DATA_WORDS_MAX, MEMBER_CHANGES, MEMBERS_PAGE } from "@library/schema";
+import { DATA_WORDS_MAX, MEMBER_CHANGES } from "@library/schema";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import {
   aiSettings,
   createInvite,
@@ -76,92 +80,56 @@ import {
   setModel,
   tryWebSearch,
 } from "./admin";
-import { type Actor, auditPage, auditRecord, recordOutsideRead } from "./admin-audit";
+import { type Actor, auditEntries, auditPage, auditRecord, recordOutsideRead } from "./admin-audit";
+import { adminAtTheDoor, STATE } from "./admin-door";
 import {
   changeFeed,
-  NO_FEED,
+  managedFeed,
+  managedFeeds,
   previewFeed,
   removeFeed,
   repairFeed,
   runFeed,
   setFeedPaused,
 } from "./admin-feeds";
-import { portalJobs, runJobNow } from "./admin-jobs";
-import { portalSharedWork, setSharedRemoved } from "./admin-shared";
+import { portalJobRuns, portalJobs, runJobNow } from "./admin-jobs";
+import { listMembers, memberDetail } from "./admin-members";
+import { portalNow, portalWaiting, portalWaits } from "./admin-now";
+import { portalSharedWork, repeatSharedRemovals, setSharedRemoved } from "./admin-shared";
 import { askMoves, portalStores } from "./admin-stores";
 import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
 import { portalAppVersions, setOldestApp } from "./app-versions";
-import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
-import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
+import { type AppEnv, forgetSessions } from "./auth";
+import { answerDataRequest, listDataRequests } from "./data-requests";
 import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
 import { portalIntegrations, setIntegration } from "./integrations";
-import {
-  approveRequest,
-  declineRequest,
-  listRequests,
-  setRequestsOpen,
-  waitingRequests,
-} from "./invite-requests";
+import { approveRequest, declineRequest, listRequests, setRequestsOpen } from "./invite-requests";
 import { setInvitesLeft } from "./invites";
 import { keeperHealth } from "./keeper";
 import { memberLimits, OPEN_INVITE, SIGNED_UP, setMemberLimits } from "./limits";
-import { feedsApi } from "./made-feeds";
-import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
+import { changeMember, type MemberChanged, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
-import { listReports, openReports, readReport, readReportCopy } from "./reports";
+import { listReports, readReport, readReportCopy } from "./reports";
 import { closeReview, openReview, portalReview } from "./review-access";
 import { portalSignUp, setSignUp } from "./sign-up";
 import { statistics } from "./statistics";
 import { now, randomToken, sha256Hex } from "./util";
 
-/** How old the session's passkey check may be when the portal is opened. */
-export const PASSKEY_FRESH_MS = 5 * 60_000;
 /** How long a portal sign-in ticket lasts: one redirect. */
 export const ADMIN_TICKET_TTL_MS = 2 * 60_000;
 /** How long a portal session lasts, whatever is done in it. */
 export const ADMIN_SESSION_TTL_MS = 12 * 3600_000;
 
-const STATE = /^[A-Za-z0-9_-]{16,128}$/;
 const REFUSED: Refused = { refused: true };
 
 /**
- * `GET /admin-sign-in?state=<the portal's state>`. Signed out: to the web app's sign-in, which
- * comes back here. Not an admin: 403. An admin whose passkey check is older than five minutes, or
- * who never made one in this session: to the web app's `/confirm`, which asks for the passkey and
- * comes back here. Otherwise: to the portal's `/auth` with a ticket.
- *
- * Only for a person going to a page: a browser says what a request is for, and a picture, a frame
- * or a script's fetch is never given a ticket.
+ * `GET /admin-sign-in?state=<the portal's state>`: to the portal's `/auth` with a ticket, for an
+ * admin `adminAtTheDoor` lets through.
  */
 export async function adminSignIn(c: Context<AppEnv>): Promise<Response> {
-  const state = c.req.query("state") ?? "";
-  const [mode, dest] = [c.req.header("Sec-Fetch-Mode"), c.req.header("Sec-Fetch-Dest")];
-  const page = (mode ?? "navigate") === "navigate" && (dest ?? "document") === "document";
-  if (!STATE.test(state) || !page) return c.text("This is not a sign-in to the admin portal.", 400);
-  c.header("Cache-Control", "no-store");
-  c.header("Referrer-Policy", "no-referrer");
-  const token = getCookie(c, SESSION_COOKIE);
+  const door = await adminAtTheDoor(c, "the admin portal");
+  if (door instanceof Response) return door;
   const at = now();
-  // Read from the database each time: a session cached by this instance says nothing of its
-  // passkey check, and this door should not open on a session that ended a moment ago.
-  const session = token
-    ? await c.env.DB.prepare(
-        `SELECT u.id, u.admin, s.passkey_at FROM sessions s
-         JOIN users u ON u.id = s.user_id AND u.paused_at IS NULL
-         WHERE s.token_hash = ? AND s.client = 'web' AND s.expires_at > ?`,
-      )
-        .bind(await sha256Hex(token), at)
-        .first<{ id: string; admin: number; passkey_at: number | null }>()
-    : null;
-  const back = (path: string) => {
-    const to = new URL(path, c.env.WEB_ORIGIN);
-    to.searchParams.set("continue", c.req.url);
-    return c.redirect(to.href, 302);
-  };
-  if (!session) return back("/");
-  if (session.admin !== 1) return c.text("Only an admin can open the admin portal.", 403);
-  if (session.passkey_at === null || at - session.passkey_at > PASSKEY_FRESH_MS)
-    return back("/confirm");
   const ticket = randomToken();
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM admin_sign_ins WHERE expires_at < ?").bind(at),
@@ -169,20 +137,31 @@ export async function adminSignIn(c: Context<AppEnv>): Promise<Response> {
       "INSERT INTO admin_sign_ins (ticket_hash, admin_id, state_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
     ).bind(
       await sha256Hex(ticket),
-      session.id,
-      await sha256Hex(state),
+      door.adminId,
+      await sha256Hex(door.state),
       at + ADMIN_TICKET_TTL_MS,
       at,
     ),
   ]);
   const target = new URL("/auth", c.env.ADMIN_ORIGIN);
   target.searchParams.set("ticket", ticket);
-  target.searchParams.set("state", state);
+  target.searchParams.set("state", door.state);
   return c.redirect(target.href, 302);
 }
 
-/** A refusal's words without the status a route would answer it with. */
-const failed = (problem: { error: string }): Failed => ({ error: problem.error });
+/** What the status a route of the API would give a refusal says of its kind. */
+const KINDS: Record<400 | 404 | 409 | 503, RefusalKind> = {
+  400: "refused",
+  404: "missing",
+  409: "taken",
+  503: "away",
+};
+
+/** A refusal as the portal is told it: its words and its kind. */
+const failed = (problem: { error: string; status: keyof typeof KINDS }): Failed => ({
+  error: problem.error,
+  kind: KINDS[problem.status],
+});
 
 export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   /** The admin a live session belongs to, as the actor of what it does; null otherwise. */
@@ -229,9 +208,11 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return { token, admin, expiresAt };
   }
 
-  async session(token: string): Promise<PortalAdmin | null> {
+  async session(token: string): Promise<PortalVisit | null> {
     const actor = await this.#actor(token);
-    return actor ? { id: actor.id, name: actor.name } : null;
+    return actor
+      ? { id: actor.id, name: actor.name, waiting: await portalWaiting(this.env) }
+      : null;
   }
 
   async signOut(token: string): Promise<void> {
@@ -246,7 +227,8 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   }
 
   async overview(token: string): Promise<Answer<PortalOverview>> {
-    if (!(await this.#actor(token))) return REFUSED;
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
     const at = now();
     const counts = await this.env.DB.prepare(
       `SELECT
@@ -266,8 +248,14 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
         leaving: number;
         open_invites: number;
       }>();
-    const jobs = await portalJobs(this.env.DB);
-    const reembed = await reembedProgress(this.env.DB);
+    const [jobs, reembed, limits, waits, wrong, log] = await Promise.all([
+      portalJobs(this.env.DB),
+      reembedProgress(this.env.DB),
+      memberLimits(this.env.DB),
+      portalWaits(this.env, at),
+      portalNow(this.env, actor.id, at),
+      auditEntries(this.env.DB, {}, 8),
+    ]);
     return {
       members: counts?.members ?? 0,
       signedUp: counts?.signed_up ?? 0,
@@ -275,68 +263,24 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       paused: counts?.paused ?? 0,
       leaving: counts?.leaving ?? 0,
       openInvites: counts?.open_invites ?? 0,
-      memberCeiling: (await memberLimits(this.env.DB)).memberCeiling,
-      waitingRequests: await waitingRequests(this.env.DB),
-      openReports: await openReports(this.env, at),
-      dataRequests: await waitingDataRequests(this.env.DB, at),
+      memberCeiling: limits.memberCeiling,
+      ...waits,
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
-      latest: (await auditPage(this.env.DB, undefined, 8)).entries,
+      now: wrong,
+      latest: log,
     };
   }
 
-  async members(token: string, from = 0): Promise<Answer<PortalMembers>> {
+  async members(token: string, from = 0, find?: MembersFind): Promise<Answer<PortalMembers>> {
     if (!(await this.#actor(token))) return REFUSED;
-    const at = now();
-    const skip = Number.isSafeInteger(Number(from)) && Number(from) > 0 ? Number(from) : 0;
-    const total = await this.env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{
-      n: number;
-    }>();
-    // The account only: nothing here reads a library.
-    const { results } = await this.env.DB.prepare(
-      `SELECT u.id, u.name, u.admin, u.created_at, u.paused_at, u.paused_by, u.removal_at,
-         u.email, u.email_verified_at, u.invites_granted,
-         (SELECT COUNT(*) FROM invites i WHERE i.created_by = u.id AND i.from_supply = 1
-            AND i.user_id IS NULL AND i.revoked_at IS NULL
-            AND (i.used_at IS NOT NULL OR i.expires_at > ?1)) AS invites_held,
-         (SELECT COUNT(*) FROM credentials c WHERE c.user_id = u.id) AS passkeys,
-         (SELECT COUNT(*) FROM identities g WHERE g.user_id = u.id AND g.provider = 'google') AS google,
-         (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS last_sign_in
-       FROM users u ORDER BY u.created_at, u.id LIMIT ?2 OFFSET ?3`,
-    )
-      .bind(at, MEMBERS_PAGE, skip)
-      .all<{
-        id: string;
-        name: string;
-        admin: number;
-        created_at: number;
-        paused_at: number | null;
-        paused_by: "admin" | "member" | null;
-        removal_at: number | null;
-        email: string | null;
-        email_verified_at: number | null;
-        invites_granted: number;
-        invites_held: number;
-        passkeys: number;
-        google: number;
-        last_sign_in: number | null;
-      }>();
-    const members = results.map((row) => ({
-      id: row.id,
-      name: row.name,
-      admin: row.admin === 1,
-      state: stateOf(row),
-      closedBy: row.paused_by,
-      removalAt: row.removal_at,
-      joinedAt: row.created_at,
-      passkeys: row.passkeys,
-      google: row.google > 0,
-      lastSignInAt: row.last_sign_in,
-      email: row.email,
-      emailVerified: row.email_verified_at !== null,
-      invitesLeft: Math.max(0, row.invites_granted - row.invites_held),
-    }));
-    return { total: total?.n ?? 0, from: skip, members };
+    return listMembers(this.env.DB, Number(from), find ?? {});
+  }
+
+  async member(token: string, id: string): Promise<Answer<PortalMemberDetail | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    const found = await memberDetail(this.env, String(id));
+    return "error" in found ? failed(found) : found;
   }
 
   async changeMember(
@@ -347,11 +291,11 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     if (!MEMBER_CHANGES.includes(change) || typeof id !== "string")
-      return { error: "no such change" };
+      return { error: "no such change", kind: "refused" };
     const changed = await changeMember(this.env.DB, actor, change, id);
     // A session this instance checked is forgotten, so the change holds here at once.
     forgetSessions();
-    if ("error" in changed) return { error: changed.error };
+    if ("error" in changed) return failed(changed);
     if (change === "remove" && changed.removalAt !== null)
       this.ctx.waitUntil(tellClosed(this.env, id, "admin", changed.removalAt));
     return changed;
@@ -365,7 +309,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     const set = await setInvitesLeft(this.env.DB, actor, id, left);
-    return "error" in set ? { error: set.error } : set;
+    return "error" in set ? failed(set) : set;
   }
 
   async limits(token: string): Promise<Answer<MemberLimits>> {
@@ -377,19 +321,19 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     const set = await setMemberLimits(this.env.DB, actor, input);
-    return "error" in set ? { error: set.error } : set;
+    return "error" in set ? failed(set) : set;
   }
 
-  async fairUse(token: string, from = 0): Promise<Answer<PortalFairUse>> {
+  async fairUse(token: string, from = 0, held = false): Promise<Answer<PortalFairUse>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return fairUseFigures(this.env.DB, now(), Number(from));
+    return fairUseFigures(this.env.DB, now(), { from: Number(from), held: held === true });
   }
 
   async setFairUse(token: string, input: unknown): Promise<Answer<FairUse | Failed>> {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     const set = await setFairUse(this.env.DB, actor, input);
-    return "error" in set ? { error: set.error } : set;
+    return "error" in set ? failed(set) : set;
   }
 
   async setAllowance(
@@ -399,12 +343,24 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   ): Promise<Answer<{ allowanceEur: number } | Failed>> {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
-    return setAllowance(this.env.DB, actor, id, eur);
+    const set = await setAllowance(this.env.DB, actor, id, eur);
+    return "error" in set ? failed(set) : set;
   }
 
   async statistics(token: string, days: number): Promise<Answer<PortalStatistics>> {
     if (!(await this.#actor(token))) return REFUSED;
     return statistics(this.env.DB, days);
+  }
+
+  async downloadStatistics(token: string, days: number): Promise<Answer<PortalStatistics>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const figures = await statistics(this.env.DB, days);
+    // A file leaves the portal, so it leaves a record, and there is no file without one.
+    await auditRecord(this.env.DB, actor, "statistics.download", null, {
+      after: { days: figures.days.length },
+    }).run();
+    return figures;
   }
 
   async integrations(token: string): Promise<Answer<PortalIntegration[]>> {
@@ -447,14 +403,14 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return "error" in gone ? failed(gone) : gone;
   }
 
-  async feeds(token: string): Promise<Answer<ManagedFeed[]>> {
+  async feeds(token: string): Promise<Answer<ManagedFeed[] | Failed>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return feedsApi(this.env).list();
+    return managedFeeds(this.env);
   }
 
   async feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return (await feedsApi(this.env).feed(String(id))) ?? NO_FEED;
+    return managedFeed(this.env, String(id));
   }
 
   async previewFeed(
@@ -520,6 +476,12 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     return setSharedRemoved(this.env, actor, String(address), removed === true);
+  }
+
+  async repeatSharedRemovals(token: string): Promise<Answer<{ told: number } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return repeatSharedRemovals(this.env, actor);
   }
 
   async models(token: string): Promise<Answer<AiSettings>> {
@@ -622,7 +584,10 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (!actor) return REFUSED;
     const words = typeof answer === "string" ? answer.trim() : "";
     if (!words || words.length > DATA_WORDS_MAX)
-      return { error: `Write an answer of at most ${DATA_WORDS_MAX} characters.` };
+      return {
+        error: `Write an answer of at most ${DATA_WORDS_MAX} characters.`,
+        kind: "refused",
+      };
     const done = await answerDataRequest(this.env, actor, String(id), words);
     return isProblem(done) ? failed(done) : done;
   }
@@ -699,6 +664,19 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return portalJobs(this.env.DB);
   }
 
+  async jobRuns(
+    token: string,
+    job: string,
+    options: { failed?: boolean; before?: string } = {},
+  ): Promise<Answer<JobRuns | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    const page = await portalJobRuns(this.env.DB, String(job), {
+      failed: options?.failed === true,
+      before: typeof options?.before === "string" ? options.before : undefined,
+    });
+    return "error" in page ? failed(page) : page;
+  }
+
   async runJob(
     token: string,
     job: string,
@@ -722,9 +700,9 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return "error" in asked ? failed(asked) : asked;
   }
 
-  async audit(token: string, before?: string): Promise<Answer<AuditPage>> {
+  async audit(token: string, before?: string, find?: AuditFind): Promise<Answer<AuditPage>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return auditPage(this.env.DB, typeof before === "string" ? before : undefined);
+    return auditPage(this.env.DB, typeof before === "string" ? before : undefined, find ?? {});
   }
 
   async recordOutsideRead(

@@ -22,7 +22,7 @@ import {
 } from "@library/ai";
 import catalogueFile from "../config/models.json";
 import { searchWeb, serviceRunner } from "./integrations/models";
-import { Ledger } from "./ledger";
+import { Ledger, UpkeepLedger } from "./ledger";
 import { registerOf } from "./store/database";
 
 let cached: { text: string; config: WorkloadConfig } | null = null;
@@ -166,4 +166,12 @@ export async function modelsFor(
   runner: Runner = gatewayRunner(env, userId),
 ): Promise<Models> {
   return modelsWith(env, await effectiveConfig(env), runner, new Ledger(env.DB, userId));
+}
+
+/** Models for work the app does by itself, for no member: booked to everyone's month alone. */
+export async function modelsForUpkeep(
+  env: Pick<Env, "AI" | "AI_GATEWAY_ID" | "WORKLOADS" | "DB">,
+): Promise<Models> {
+  const runner = gatewayRunner(env, "upkeep");
+  return modelsWith(env, await effectiveConfig(env), runner, new UpkeepLedger(env.DB));
 }

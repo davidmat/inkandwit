@@ -14,8 +14,8 @@ import {
   type Usage,
   type Workload,
 } from "@library/ai";
-import { fairUseLevel } from "./fair-use";
-import { trialMade, upkeepRead } from "./statistics";
+import { atCeiling, fairUseLevel } from "./fair-use";
+import { trialMade, upkeepCall, upkeepRead } from "./statistics";
 import { registerOf } from "./store/database";
 import { newId, now } from "./util";
 
@@ -120,6 +120,35 @@ export class Ledger implements Gate {
           "UPDATE usage SET input_units = ?, cost_micro_eur = ? WHERE user_id = ? AND id = ?",
         )
         .bind(posts, costMicroEur, this.userId, holdId),
+    ]);
+  }
+}
+
+/**
+ * The ledger of model calls the app makes by itself, for no member: like its reads of X they
+ * count in the month for everyone and in nobody's allowance, and wait once that is at the ceiling.
+ */
+export class UpkeepLedger implements Gate {
+  private readonly db: D1Database;
+
+  constructor(db: D1Database) {
+    this.db = registerOf(db);
+  }
+
+  async admit(): Promise<boolean> {
+    return !(await atCeiling(this.db));
+  }
+
+  async record(
+    _workload: Workload,
+    _priority: Priority,
+    _usage: Usage,
+    costMicroEur: number,
+  ): Promise<void> {
+    const at = now();
+    await this.db.batch([
+      this.db.prepare(MONTH_ROW).bind(monthStart(at), costMicroEur),
+      ...upkeepCall(this.db, costMicroEur, at),
     ]);
   }
 }

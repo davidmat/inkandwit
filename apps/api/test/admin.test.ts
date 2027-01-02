@@ -487,7 +487,7 @@ describe("the admin's AI settings", () => {
     )
       .bind(id)
       .first<{ model: string; total: number; finished_at: number | null }>();
-    expect(run).toMatchObject({ model: workloadConfig(env).embed.model, total: 1 });
+    expect(run).toMatchObject({ model: workloadConfig(env).embed.model, total: 2 });
     expect(run?.finished_at).not.toBeNull();
   });
 
@@ -521,7 +521,7 @@ describe("the admin's AI settings", () => {
       .bind(id)
       .first<{ total: number; done: number; finished_at: number | null }>();
     // The item, the highlight and its note.
-    expect(run).toMatchObject({ total: 3, done: 3 });
+    expect(run).toMatchObject({ total: 4, done: 4 });
     expect(run?.finished_at).not.toBeNull();
     expect(vectors.vectors.has(`${id}|item:${item}`)).toBe(true);
     expect([...vectors.vectors.keys()].filter((key) => key.startsWith(`${id}|`))).toHaveLength(3);

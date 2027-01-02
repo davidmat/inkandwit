@@ -34,11 +34,11 @@ The bench calls models with the `Models` class from `packages/ai`, the same code
 The admin only (decision 182). The bench has no accounts of its own. Sign-in is handed off from the app, like the MCP Worker's (decision 183), with the protections OAuth would give it (decision 332):
 
 1. The bench makes a random `state`, keeps it in a short-lived HttpOnly cookie on the bench host, and sends the browser to the API's `/bench-sign-in?state=<state>`.
-2. The API checks the Library session (signed out: the app's sign-in, then back) and `users.admin`, makes a one-time ticket bound to that `state` (only their SHA-256 are stored, 2 minutes), and redirects to the bench's `/auth` with the ticket and the state. The bench's address is the API's `BENCH_ORIGIN` variable, one per environment, never taken from the request, so the ticket cannot be sent anywhere else.
+2. The API checks the web app's own session (signed out: the app's sign-in, then back), `users.admin`, and that the passkey checked the admin in the last five minutes (if not: the app's `/confirm`, then back), as for the admin portal (decision 1494), makes a one-time ticket bound to that `state` (only their SHA-256 are stored, 2 minutes), and redirects to the bench's `/auth` with the ticket and the state. The bench's address is the API's `BENCH_ORIGIN` variable, one per environment, never taken from the request, so the ticket cannot be sent anywhere else.
 3. The bench's `/auth` checks that the state matches its cookie, so a ticket made for someone else's browser is refused, and redeems the ticket with `BenchService.signIn(ticket, state)`, which marks it used.
 4. The bench keeps its own session: an HttpOnly, Secure, SameSite=Lax cookie on the bench host, its SHA-256 in the bench's D1, 12 hours.
 
-Every request checks with `BenchService.isAdmin` at most once a minute, so removing the admin flag closes the bench within a minute. State-changing requests must come from the bench's own origin.
+Every request checks with `BenchService.isAdmin` at most once a minute, so removing the admin flag closes the bench within a minute. So does removing one of the admin's passkeys: the session names the ticket it began with (`opening`), and the API forgets that ticket's row (decision 1494). State-changing requests must come from the bench's own origin.
 
 `BenchService` is a named `WorkerEntrypoint` of the API Worker, reachable only through the Service Binding. Its methods: `signIn`, `isAdmin`, `configuration` (the workload configuration in use and the model catalogue) and `makeDefault`.
 
@@ -62,14 +62,14 @@ The build reads only the repository, so it runs offline and spends nothing. Mate
 |---|---|---|
 | `summarise` | 24 corpus pages across categories and languages, plus the 15 hand cases of the old set | `corpus/<page>/expected.md` as the item's text; language from the page |
 | `repair` | 24 corpus pages that fit one reply | The page's HTML as the repair stage sends it; anchors from `expected.md` (issue #78) |
-| `relate` | 26 passage pairs, among them pairs on one subject that should not be linked | `apps/bench/data/sets/relate.json` |
+| `relate` | 28 passage pairs, among them pairs on one subject that should not be linked | `apps/bench/data/sets/relate.json` |
 | `decide` | 25 cases, each the questions the app asks about one item or one pair of passages | `apps/bench/data/sets/decide.json` |
 | `embed` | 67 queries over 47 passages: ten of the queries nothing there answers, and six of the passages are a title alone (#988) | `apps/bench/data/sets/embed.json` |
 | `watch` | 20 public talks on YouTube | A list of addresses with phrases each talk says, and for 8 of them the talk's length |
 | `transcribe` | 20 corpus paragraphs read aloud, and the 2 public-domain recordings of the old set | Paragraphs of `expected.md`, read by the `BENCH` voices the first time a run needs them and kept in `MEDIA`, paid from that run's budget (the hold includes it); the recordings have no reference text and are scored on phrases they say, like `watch` |
 | `describe` | 20 figures with captions from corpus pages | The image's address in the page, its caption and alt text; the image is fetched by the bench Worker the first time a run needs it (with a User-Agent of its own, which Wikimedia requires) and kept in `MEDIA` |
 | `websearch` | 10 searches for a known page and 10 questions about a subject | A corpus page's title, with its address as the expected result; and questions with the sites that answer them well (`apps/bench/data/websearch.json`) |
-| `recipe` | 38 listing pages of sites that also have a feed | `listing-corpus/<site>/`: the page's outline as the app sends it, the page to run the recipe on, and the feed's entries that the page links to ([Generated feeds](generated-feeds.md#the-listing-corpus)) |
+| `recipe` | 38 listing pages of sites that also have a feed, and 12 of other kinds written by hand, 4 of them with no list | `listing-corpus/<site>/`: the page's outline as the app sends it, the page to run the recipe on, and the feed's entries that the page links to; for a page written by hand, all it lists ([Generated feeds](generated-feeds.md#the-listing-corpus)) |
 | `agent` | 20 questions over a shelf of 12 short items | Hand-written questions with the items to cite and phrases the answer needs (`apps/bench/data/agent.json`) |
 
 The old sets of `packages/ai/eval/` that the bench still draws on are in `apps/bench/data/sets/`.
@@ -82,14 +82,14 @@ Every case scores from 0 to 1. Where the answer can be checked, it is checked; w
 |---|---|
 | `decide` | Share of questions answered right. The run also shows, for each kind of question, how often the model was sure enough for the app to take its answer, and how often it was right then |
 | `embed` | Reciprocal rank of the first relevant passage, and for a query nothing answers whether every passage stays under the model's `minSimilarity`; the run also suggests the similarity cut-off: the one that keeps the right passages of 95% of the queries |
-| `relate` | Classification right (a half), evidence quotes found in the passages (three eighths), one sentence (an eighth); a pair that should not be linked is right or wrong. Through the cascade, the link the app would make: right 1, a link of the wrong kind between related passages 0.5, else 0 |
+| `relate` | Classification right (a half), evidence quotes found in the passages (three eighths), one sentence that calls neither text by a letter (an eighth); a pair may have more than one right answer, and one that should not be linked is right or wrong. Through the cascade, the link the app would make: right 1, a link of the wrong kind between related passages 0.5, else 0 |
 | `repair` | Share of anchor lines found: every heading, the first paragraph and the first line of every code block |
 | `watch` | Share of the talk's phrases in the transcript, times how far into the talk the transcript goes where its length is known. A reply that broke off counts half where it is not |
 | `transcribe` | Paragraphs read aloud: 1 minus the word error rate against the text (at least 0). The two recordings: share of their phrases in the transcript |
 | `websearch` | A known page: 1 when it is among the results, 0.5 when a page of its site is, else 0. A subject: 1 when two of its good sites are among the results, 0.5 for one |
 | `summarise` | Half checks (valid reply, the item's language recorded, written in English, 3 to 5 key points, within the word limits, addressed to the owner), half judge (faithful, covers the main points, says why it matters, concise; decision 554) |
 | `describe` | Half the caption's key words found, half judge (accurate, specific, nothing invented) |
-| `recipe` | The feed's entries the recipe finds on the page (0.5), their titles right (0.3), nothing else found among them (0.2). Whether dates are right is reported and not scored |
+| `recipe` | The feed's entries the recipe finds on the page (0.5), their titles right (0.3), nothing else found among them (0.2). Whether dates are right is reported and not scored. On a page written by hand everything else found counts against it, below the last entry too, and where the page shows dates these weigh 0.1 (found 0.45, titles 0.25). A page with no list scores 1 for the answer that says so and 0 for a list (decision 1629) |
 | `agent` | Citations right (0.4), required phrases (0.3), judge (0.3: answers the question, only from the shelf). Without a verdict, the first two alone |
 
 The `agent` score is of questions without tools: the whole shelf is in the prompt and the model answers once. The Librarian's real work, a run that searches, reads and writes pages with its tools, is not measured here yet ([#1056](https://github.com/davidmat/inkandwit/issues/1056)). So the portal calls these scores "questions without tools", and they are no reason by themselves to change the Librarian's model.

@@ -6,19 +6,20 @@ import {
   readFields,
   recognise,
   registerConnector,
+  SOURCE_FAILURES,
   SourceError,
   type SourceIo,
   type SourceState,
 } from "../src";
 import {
-  boundHtml,
   type FeedCursor,
   feedConnector,
-  HTML_CHARS,
   MAX_FEED_BYTES,
+  MAX_JSON_BYTES,
 } from "../src/feed/connector";
 import type { FeedItem } from "../src/feed/parse";
 import { counterConnector } from "../src/testing";
+import { boundHtml, HTML_CHARS } from "../src/text";
 import { fixture, fixtureBytes } from "./fixtures";
 
 interface Served {
@@ -48,6 +49,9 @@ function web(routes: Record<string, Served | ((request: Request) => Served)>) {
   };
   return { io, requests };
 }
+
+const utf8 = (text: string) => new TextEncoder().encode(text);
+const latin1 = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 
 const FEED = "https://fieldnotes.example.org/feed/";
 
@@ -152,7 +156,7 @@ describe("feed connector", () => {
     });
     expect(await recognise(SITE, io)).toMatchObject({
       settings: { address: `${SITE}feed/` },
-      title: "Notes &#x110000; &#55296; & more",
+      title: "Notes \uFFFD \uFFFD & more",
       self: false,
     });
   });
@@ -163,30 +167,113 @@ describe("feed connector", () => {
       .check(source(null, "https://x.example.com/"), io)
       .catch((e) => e);
     expect(error).toBeInstanceOf(SourceError);
-    expect(error).toMatchObject({ message: "no feed found at this address", retry: false });
+    expect(error).toMatchObject({ message: SOURCE_FAILURES.page, retry: false });
   });
 
   it.each([
-    [500, "the feed answered 500", true],
-    [404, "the feed is gone (404)", true],
-    [410, "the feed is gone (410)", false],
+    [500, "The site answered with an error.", true],
+    [404, "There is no feed at this address.", true],
+    [410, "There is no feed at this address.", false],
   ])("reports HTTP %i", async (status, message, retry) => {
     const { io } = web({ [FEED]: { status, body: "nope" } });
     await expect(feedConnector.check(source(), io)).rejects.toMatchObject({ message, retry });
   });
 
-  it("reports an unreachable feed and refuses one that is too large", async () => {
+  it("reports an unreachable feed", async () => {
     const down: SourceIo = {
       now: 0,
       fetch: async () => {
         throw new TypeError("fetch failed");
       },
     };
-    await expect(feedConnector.check(source(), down)).rejects.toThrow(
-      "the feed could not be reached (fetch failed)",
-    );
-    const { io } = web({ [FEED]: { body: new Uint8Array(MAX_FEED_BYTES + 1) } });
-    await expect(feedConnector.check(source(), io)).rejects.toThrow("the feed is too large");
+    await expect(feedConnector.check(source(), down)).rejects.toThrow("The site did not answer.");
+  });
+
+  const long = (entry: string, close: string, size = 20_000_000) =>
+    `${entry.repeat(Math.ceil(size / entry.length))}${close}`;
+  it.each([
+    [
+      "RSS",
+      `<rss version="2.0"><channel><title>Long</title>${long(
+        `<item><guid>a</guid><link>https://x.example.com/a</link><description>${"word ".repeat(2000)}</description></item>`,
+        "</channel></rss>",
+      )}`,
+    ],
+    [
+      "Atom",
+      `<feed xmlns="http://www.w3.org/2005/Atom"><title>Long</title>${long(
+        `<entry><id>a</id><link href="https://x.example.com/a"/><summary>${"word ".repeat(2000)}</summary></entry>`,
+        "</feed>",
+      )}`,
+    ],
+  ])(
+    "reads the first entries of 20 MB of %s, each of them whole",
+    async (_format, body) => {
+      const { io } = web({ [FEED]: { body } });
+      const checked = await feedConnector.check(source(), io);
+      if (checked.unchanged) throw new Error("unchanged");
+      expect(checked.title).toBe("Long");
+      expect(checked.raw.length).toBeGreaterThan(400);
+      expect(new Set(checked.raw.map((i) => i.summary?.length))).toEqual(new Set([9999]));
+    },
+    30_000,
+  );
+
+  it("refuses only a JSON Feed past its limit", async () => {
+    const json = (size: number) =>
+      JSON.stringify({ title: "J", items: [{ id: "1", content_text: "x".repeat(size) }] });
+    const { io } = web({ [FEED]: { body: json(MAX_FEED_BYTES + 1000) } });
+    await expect(feedConnector.check(source(), io)).resolves.toMatchObject({ title: "J" });
+    const larger = web({ [FEED]: { body: json(MAX_JSON_BYTES) } });
+    await expect(feedConnector.check(source(), larger.io)).rejects.toThrow(SOURCE_FAILURES.size);
+  });
+
+  it("keeps the time a feed asks for, and the place it moved to for good", async () => {
+    const asks = web({ [FEED]: { status: 429, headers: { "Retry-After": "86400" } } });
+    await expect(feedConnector.check(source(), asks.io)).rejects.toMatchObject({
+      message: SOURCE_FAILURES.busy,
+      waitMs: 86_400_000,
+    });
+    const to = "https://new.example.com/feed";
+    for (const [status, address] of [
+      [301, to],
+      [302, undefined],
+    ] as const) {
+      const { io } = web({
+        [FEED]: { status, headers: { Location: to } },
+        [to]: { body: fixtureBytes("latin1.xml") },
+      });
+      const checked = await feedConnector.check(source(), io);
+      expect(checked.address).toBe(address);
+      if (checked.unchanged) throw new Error("unchanged");
+      const again = await feedConnector.check(source(checked.marker), io);
+      expect(again).toEqual({ unchanged: true, ...(address ? { address } : {}) });
+    }
+  });
+
+  it("writes every reason as a sentence of the app's", () => {
+    for (const sentence of Object.values(SOURCE_FAILURES)) {
+      expect(sentence).toMatch(/^[A-Z][^.:()\d]+\.$/);
+    }
+  });
+
+  const utf16 = (text: string, big: boolean) => {
+    const bytes = new Uint8Array(text.length * 2);
+    for (let i = 0; i < text.length; i++)
+      new DataView(bytes.buffer).setUint16(i * 2, text.charCodeAt(i), !big);
+    return bytes;
+  };
+  const cafe = (charset: string) =>
+    `<?xml version="1.0" encoding="${charset}"?><rss><channel><title>Café</title></channel></rss>`;
+  it.each([
+    ["a header that is wrong", latin1(cafe("ISO-8859-1")), "text/xml; charset=utf-8"],
+    ["another header that is wrong", utf8(cafe("UTF-8")), "text/xml; charset=ISO-8859-1"],
+    ["UTF-16", utf16(`\ufeff${cafe("UTF-16")}`, false), "text/xml"],
+    ["UTF-16, the other way round", utf16(`\ufeff${cafe("UTF-16")}`, true), "text/xml"],
+    ["UTF-16 without its mark", utf16(cafe("UTF-16"), false), "text/xml"],
+  ])("reads the letters of a feed with %s", async (_what, body, type) => {
+    const { io } = web({ [FEED]: { body, headers: { "Content-Type": type } } });
+    await expect(feedConnector.check(source(), io)).resolves.toMatchObject({ title: "Café" });
   });
 
   it("decodes the charset the XML declaration names", async () => {
@@ -196,11 +283,12 @@ describe("feed connector", () => {
     expect(entries[0]?.title).toBe("Crème brûlée");
   });
 
-  it("maps items without an address to nothing and keys items by guid, then address", () => {
+  it("keeps items without an address, and keys items by guid, then address", () => {
     const state = source();
     const item = (over: Partial<FeedItem>): FeedItem => ({
       id: null,
       url: "https://x.example.com/a",
+      elsewhere: null,
       title: null,
       author: null,
       published: null,
@@ -215,6 +303,16 @@ describe("feed connector", () => {
       ...over,
     });
     expect(feedConnector.map(item({ url: null }), state)).toBeNull();
+    const site = "https://x.example.com/";
+    const post = { url: null, elsewhere: site };
+    expect(feedConnector.map(item({ ...post, id: "g1" }), state)).toMatchObject({
+      key: "g1",
+      url: site,
+    });
+    const [one, two] = ["One", "Two"].map((summary) =>
+      feedConnector.map(item({ ...post, summary }), state),
+    );
+    expect(one?.key).not.toBe(two?.key);
     expect(feedConnector.map(item({ id: "g1" }), state)?.key).toBe("g1");
     expect(feedConnector.map(item({}), state)?.key).toBe("https://x.example.com/a");
     expect(feedConnector.map(item({ id: "x".repeat(400) }), state)?.key).toMatch(/^hash:/);
@@ -261,6 +359,12 @@ describe("connector framework", () => {
     expect(readFields(feed, { address: "ftp://example.com/feed" })).toBe(
       "Feed or site address must be a web address",
     );
+    expect(readFields(feed, { address: "feed://example.com/rss" })).toEqual({
+      address: "https://example.com/rss",
+    });
+    expect(readFields(feed, { address: "feed:http://example.com/rss" })).toEqual({
+      address: "http://example.com/rss",
+    });
     // A private address is not a web address a feed can be read from (#248).
     for (const address of ["http://192.168.1.4/feed", "http://localhost:8080/rss", "intranet/feed"])
       expect(readFields(feed, { address })).toBe("Feed or site address must be a web address");
@@ -284,7 +388,7 @@ describe("connector framework", () => {
       },
     });
     const io: SourceIo = { now: 0, fetch: async () => new Response(endless) };
-    await expect(feedConnector.check(source(), io)).rejects.toThrow("the feed is too large");
+    await expect(feedConnector.check(source(), io)).rejects.toThrow(SOURCE_FAILURES.page);
     expect(pulled * 64 * 1024).toBeLessThan(MAX_FEED_BYTES + 256 * 1024);
   });
 

@@ -15,8 +15,41 @@
         The extension saves to your library. Connect it once, and it stays connected on this
         computer.
       </p>
-      <button id="connect" type="button">Connect</button>
-      <button id="disconnect" type="button" hidden>Disconnect</button>
+      <div class="actions">
+        <button id="save-waiting" type="button" hidden>Save that page</button>
+        <button id="connect" type="button">Connect</button>
+        <button id="disconnect" type="button" hidden>Disconnect</button>
+      </div>
+      <h2>How to use it</h2>
+      <ol>
+        <li>
+          <strong>Pin the button.</strong> Press the puzzle piece at the top right of Chrome, then
+          the pin beside Ink&nbsp;&amp;&nbsp;Wit.
+          <!-- Chrome's toolbar: the puzzle piece, and under it the menu's row with its pin. -->
+          <svg class="pin" viewBox="0 0 300 92" role="img" aria-label="The puzzle piece in Chrome's toolbar, and the pin beside Ink &amp; Wit in the menu under it">
+            <rect class="bar" x="1" y="1" width="298" height="34" rx="9" />
+            <rect class="field" x="12" y="9" width="200" height="18" rx="9" />
+            <path class="ink" d="M234 11h5a3 3 0 1 1 6 0h5v5a3 3 0 1 1 0 6v5h-16v-5a3 3 0 1 0 0-6z" />
+            <g class="ink"><circle cx="278" cy="12" r="1.7" /><circle cx="278" cy="18" r="1.7" /><circle cx="278" cy="24" r="1.7" /></g>
+            <rect class="bar" x="106" y="44" width="164" height="46" rx="9" />
+            <image href="icons/32.png" x="118" y="58" width="18" height="18" />
+            <text class="name" x="144" y="72">Ink &amp; Wit</text>
+            <circle class="here" cx="246" cy="67" r="13" />
+            <path class="on" d="M242 60h8l-1.2 1.6v4l2.7 2.8v1.4h-4.7v5.4l-.8 1-.8-1v-5.4h-4.7v-1.4l2.7-2.8v-4z" />
+          </svg>
+        </li>
+        <li>
+          <strong>Save a page.</strong> Press the button on any page<span id="save-key" hidden>,
+          or <kbd></kbd></span>. Pressed again while the card shows, it moves the keyboard into the
+          card.
+        </li>
+        <li>
+          <strong>Highlight and capture.</strong> Select a passage, right-click it and choose
+          Highlight in Ink&nbsp;&amp;&nbsp;Wit<span id="highlight-key" hidden>, or press
+          <kbd></kbd></span>. Right-click an image to capture it.
+        </li>
+      </ol>
+      <p class="version">Version <span id="version"></span></p>
     </main>
     <script type="module" src="connect.js"></script>
   </body>

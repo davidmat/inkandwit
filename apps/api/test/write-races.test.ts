@@ -8,6 +8,7 @@ import { Activities } from "../src/activity";
 import { fadeCards, reportChanges } from "../src/cards";
 import { Collections } from "../src/collections";
 import { Deletion } from "../src/deletion";
+import { restoreItem } from "../src/encyclopedia/items";
 import { OwnerMemories } from "../src/memories";
 import { now } from "../src/util";
 import { call, createUser, resetModels, testEnv } from "./helpers";
@@ -60,6 +61,14 @@ async function savedItem(cookie: string, name: string) {
 }
 
 describe("writes at the same time", () => {
+  it("answers a restore that another one came before, and not a fault, as not deleted", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await savedItem(cookie, "restored-twice");
+    await call(`/items/${itemId}`, { method: "DELETE", cookie });
+    const db = racing(() => restoreItem(env.DB, id, itemId));
+    expect(await restoreItem(db, id, itemId)).toBe("not deleted");
+  });
+
   it("does not purge an item restored between the check and the purge", async () => {
     const { id: user, cookie } = await createUser();
     const itemId = await savedItem(cookie, "restored-meanwhile");

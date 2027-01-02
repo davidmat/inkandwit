@@ -403,6 +403,26 @@ const ENRICHMENT: ItemEnrichment = {
   tags: [{ id: "tg1", name: "trees" }],
   topics: [{ id: "t-pg2", name: "Living cities", description: "Streets, shade and water." }],
 };
+/** What the first entry of Feeds says, which an iPad shows beside its list. */
+const LEDGER: Block[] = [
+  p(
+    "The best street in town was planted by a clerk. His ledger is still in the cellar of the town hall: forty limes, two carts of leaf mould, one boy with a bucket, and a note that the baker had promised to keep an eye on them.",
+  ),
+  p(
+    "He wrote down every tree by its number for eleven years. Number 7 leaned. Number 19 was hit by a cart and bound with sailcloth. Number 31 was replaced twice, and then the clerk moved it a metre to the left, away from a drain, and it has stood there since.",
+  ),
+  h("What he knew"),
+  p(
+    "Nothing in the ledger is clever. It says when it rained and who watered when it did not. It says which trees had sun in the morning. After three summers it begins to say what will happen next, and it is mostly right.",
+  ),
+  p(
+    "That is the part worth copying. A street gets its trees in a week and keeps them by being looked at for ten years, by somebody who writes it down.",
+  ),
+  h("What is left"),
+  p(
+    "Thirty-six of the forty are alive. On a hot afternoon you can walk from the square to the river without leaving their shade, past the bakery, where number 7 still leans.",
+  ),
+];
 const content: ItemContent = {
   itemId: "demo",
   blocks: ARTICLE,
@@ -412,7 +432,7 @@ const content: ItemContent = {
 const entryContent: EntryContent = {
   entryId: "en1",
   origin: "feed",
-  blocks: ARTICLE,
+  blocks: LEDGER,
   words: 260,
   feed: true,
   page: "possible",
@@ -431,6 +451,8 @@ export const STORE = {
       texts: ITEMS.map(({ id, updatedAt }) => ({ itemId: id, updatedAt })),
       highlights: HIGHLIGHTS,
       notes: NOTES,
+      collections: [],
+      collectionItems: [],
       sources: SOURCES.map(({ unreadCount: _count, ...rest }) => rest),
       entries: ENTRIES,
       gone: [],

@@ -62,6 +62,8 @@ export const Activity = z.object({
   reason: z.string(),
   undoneAt: z.number().nullable(),
   createdAt: z.number(),
+  /** In the log: whether the item, page or draft it was made to is still there to be opened. */
+  there: z.boolean().optional(),
 });
 export type Activity = z.infer<typeof Activity>;
 
@@ -138,6 +140,10 @@ export const CardRef = z.object({
   id: z.string(),
   /** A title or quote to show, resolved when the card is read. */
   label: z.string().nullable().optional(),
+  /** What the card quotes from it, word for word: both sides of a contradiction or connection. */
+  quote: z.string().nullable().optional(),
+  /** For a highlight that is quoted: the item it is in. */
+  from: z.object({ itemId: z.string(), title: z.string() }).optional(),
 });
 export type CardRef = z.infer<typeof CardRef>;
 
@@ -466,8 +472,27 @@ export const LibrarianAnswer = z.object({
    * labelled as coming from outside the library; it never reaches an Encyclopedia page.
    */
   outside: z.string().nullable().default(null),
+  /**
+   * The answer is still being written: ask again with `questionId` for it (decision 1816). Absent
+   * from one that is whole.
+   */
+  pending: z.boolean().optional(),
+  questionId: z.string().optional(),
 });
 export type LibrarianAnswer = z.infer<typeof LibrarianAnswer>;
+
+/**
+ * Why an action cannot be undone, as the API says it. The app tells by these words whether Undo is
+ * worth offering again.
+ */
+export const UNDO_REFUSED = {
+  already: "This was already undone.",
+  restore: "Restore the deleted item from Deleted first: its pages come back with it.",
+  gone: "What this would bring back was deleted for good.",
+  // A page that was written again since would lose that with it (decision 1591).
+  revised: "The page has newer changes, which this would take away too. It was left as it is.",
+  unsourced: "What this would bring back rests only on things that were deleted since.",
+} as const;
 
 /** Who wrote a Chat message: the owner, the Librarian, or an outside assistant by name. */
 export const ChatAuthor = z.enum(["owner", "librarian", "assistant"]);
@@ -479,6 +504,10 @@ export type ChatAuthor = z.infer<typeof ChatAuthor>;
  */
 export const ChatStatus = z.enum(["pending", "answering", "done", "failed"]);
 export type ChatStatus = z.infer<typeof ChatStatus>;
+
+/** A web page the part of an answer from outside the library refers to, as [1], [2] and so on. */
+export const OutsideSource = z.object({ title: z.string().nullable(), url: z.string() });
+export type OutsideSource = z.infer<typeof OutsideSource>;
 
 /** One message of the owner's single conversation with the Librarian; kept for 7 days. */
 export const ChatMessage = z.object({
@@ -501,6 +530,17 @@ export const ChatMessage = z.object({
   cards: z.array(Card),
   /** The answer page this answer was saved as. */
   pageId: z.string().nullable(),
+  /**
+   * Why the answer was not written, or not to its end, in a sentence of the app's. `body` holds
+   * what was written before it broke off, or the same sentence when nothing was.
+   */
+  failure: z.string().nullable().optional(),
+  /** The answer stopped at its length limit: there is more to ask for. */
+  cut: z.boolean().optional(),
+  /** The web pages `outside` refers to by number, the first as [1]. */
+  outsideSources: z.array(OutsideSource).optional(),
+  /** What the Librarian changed while answering, each with its Undo; suggestions are in `cards`. */
+  changes: z.array(Activity).optional(),
   createdAt: z.number(),
 });
 export type ChatMessage = z.infer<typeof ChatMessage>;
@@ -512,9 +552,12 @@ export const ChatHistory = z.object({
 });
 export type ChatHistory = z.infer<typeof ChatHistory>;
 
+/** The longest message Chat takes, in characters. */
+export const CHAT_MOST = 4000;
+
 /** Body of `POST /chat`: a message, optionally about a card (Discuss). */
 export const ChatSend = z.object({
-  body: z.string().trim().min(1).max(4000),
+  body: z.string().trim().min(1).max(CHAT_MOST),
   cardId: z.string().optional(),
 });
 export type ChatSend = z.infer<typeof ChatSend>;

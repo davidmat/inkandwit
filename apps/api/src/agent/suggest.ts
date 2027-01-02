@@ -8,9 +8,19 @@ import { arr, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { BudgetRefused, type WebResult } from "@library/ai";
 import type { AcquisitionOrigin, Boldness } from "@library/schema";
 import { modelsFor } from "../ai";
+import { type Known, knownPages } from "../known-pages";
 import { LibrarianActions } from "../librarian";
 import { Members } from "../membership";
-import { anchorsOf, quotesPrivateText, specificity, topicNames } from "../specific";
+import {
+  addressQuotes,
+  anchorsOf,
+  isPrimer,
+  MAX_ADDRESS_TAIL,
+  quotesPrivateText,
+  specificity,
+  tailOf,
+  topicNames,
+} from "../specific";
 import { instructionOf } from "./cards";
 import { acted, text } from "./output";
 import { noteShown, shownAddresses } from "./run-notes";
@@ -25,6 +35,13 @@ export const CHAT_SEARCHES_PER_RUN = 3;
 
 /** Most Acquisitions one run may propose, by Membership boldness. */
 export const PROPOSALS_PER_RUN: Record<Boldness, number> = { cautious: 3, balanced: 5, bold: 10 };
+
+/** What a search result says about a page the owner knows already. */
+const ALREADY: Record<Known, string> = {
+  kept: "in the library",
+  declined: "declined by the owner",
+  suggested: "suggested",
+};
 
 /** The web search and the suggestion, for the run a conversation belongs to. */
 export function suggestTools(host: ToolHost): ToolRegistration[] {
@@ -82,33 +99,21 @@ export function suggestTools(host: ToolHost): ToolRegistration[] {
       noteShown(host.notes, run.id, {
         addresses: results.map((r) => ({ url: r.url, title: r.title || null })),
       });
-      const urls = results.map((r) => r.url);
-      const marks = `(${urls.map(() => "?").join(", ")})`;
-      const [saved, suggested] = await Promise.all([
-        env.DB.prepare(
-          `SELECT url FROM items WHERE user_id = ? AND deleted_at IS NULL AND url IN ${marks}`,
-        )
-          .bind(host.userId(), ...urls)
-          .all<{ url: string }>(),
-        env.DB.prepare(`SELECT url, state FROM acquisitions WHERE user_id = ? AND url IN ${marks}`)
-          .bind(host.userId(), ...urls)
-          .all<{ url: string; state: string }>(),
-      ]);
-      const inLibrary = new Set(saved.results.map((r) => r.url));
-      const status = new Map(suggested.results.map((r) => [r.url, r.state]));
+      // In Chat a result is referred to by its number among all its run found (decision 1817).
+      const found = run.kind === "chat" ? shownAddresses(host.notes, run.id) : [];
+      const known = await knownPages(
+        env.DB,
+        host.userId(),
+        results.map((r) => r.url),
+      );
       return text(
         results.map((r) => ({
+          ...(found.length ? { number: found.findIndex((page) => page.url === r.url) + 1 } : {}),
           url: r.url,
           title: r.title,
           description: r.description?.slice(0, 500) ?? null,
           modified: r.modified,
-          ...(inLibrary.has(r.url)
-            ? { already: "in the library" }
-            : status.get(r.url) === "declined"
-              ? { already: "declined by the owner" }
-              : status.has(r.url)
-                ? { already: "suggested" }
-                : {}),
+          ...(known.has(r.url) ? { already: ALREADY[known.get(r.url) as Known] } : {}),
         })),
       );
     },
@@ -152,7 +157,8 @@ export function suggestTools(host: ToolHost): ToolRegistration[] {
       const run = host.run(String(api.conversationId));
       const env = host.env();
       const membership = await new Members(env.DB, host.userId()).get();
-      const cap = PROPOSALS_PER_RUN[membership.settings.boldness];
+      // A highlight suggests the one thing its own words point to (decision 1820).
+      const cap = run?.kind === "references" ? 1 : PROPOSALS_PER_RUN[membership.settings.boldness];
       if (run) {
         const made = await env.DB.prepare(
           "SELECT COUNT(*) AS n FROM activities WHERE user_id = ? AND run_id = ? AND action = 'propose_acquisition'",
@@ -160,7 +166,12 @@ export function suggestTools(host: ToolHost): ToolRegistration[] {
           .bind(host.userId(), run.id)
           .first<{ n: number }>();
         if ((made?.n ?? 0) >= cap)
-          return text(`Not done: at most ${cap} suggestions per run (Membership boldness).`, true);
+          return text(
+            run.kind === "references"
+              ? "Not done: one suggestion for a highlight."
+              : `Not done: at most ${cap} suggestions per run (Membership boldness).`,
+            true,
+          );
       }
       let address = url ?? null;
       let name = title ?? null;
@@ -209,7 +220,7 @@ export function suggestTools(host: ToolHost): ToolRegistration[] {
       if (
         !asked &&
         (tailOf(address).length > MAX_ADDRESS_TAIL ||
-          (run?.kind !== "references" && (await repeatsWords(env.DB, host.userId(), address))))
+          (run?.kind !== "references" && (await addressQuotes(env.DB, host.userId(), address))))
       )
         return text("Not done: that address carries more than an address.", true);
       // In Chat the card is the owner's request, shown in the answer as well (decision 212).
@@ -229,7 +240,10 @@ export function suggestTools(host: ToolHost): ToolRegistration[] {
           ? "reference"
           : "web_search";
       // What the Librarian suggests on its own must be tied to the owner's material (issue
-      // #160); a highlighted citation already is, and in Chat the owner asked for it.
+      // #160); a highlighted citation already is, and in Chat the owner asked for it. A primer is
+      // no suggestion for either (decision 462).
+      if (origin === "reference" && isPrimer(name, address))
+        return text("Not done: it is an encyclopedia article or a primer.", true);
       if (run && run.kind !== "chat" && origin !== "reference") {
         const refused = await specificity(env.DB, host.userId(), {
           words: reason,
@@ -259,27 +273,6 @@ export function suggestTools(host: ToolHost): ToolRegistration[] {
   };
 
   return [searchWeb, proposeAcquisition] as ToolRegistration[];
-}
-
-/** The longest path and query, in characters, of an address the Librarian suggests by itself. */
-const MAX_ADDRESS_TAIL = 1000;
-
-/** An address's path and query; empty when it is no address, which `proposeAcquisition` says. */
-function tailOf(address: string): string {
-  if (!URL.canParse(address)) return "";
-  const { pathname, search: query } = new URL(address);
-  return pathname + query;
-}
-
-/** Whether an address repeats the owner's highlights or notes, as a web search may not either. */
-async function repeatsWords(db: D1Database, userId: string, address: string): Promise<boolean> {
-  let words = tailOf(address).replaceAll(/[+_]/g, " ");
-  try {
-    words = decodeURIComponent(words);
-  } catch {
-    // Not every address decodes; it is read as it is.
-  }
-  return quotesPrivateText(db, userId, words);
 }
 
 /** Query parameters that only track where a click came from. */

@@ -5,7 +5,8 @@
  * `signed-out` or `offline` (no network, and page data not kept on the device, as the service
  * worker answers then), `member` (signed in to an account that is not an admin's) or `leaving`
  * (signed out, and signing in finds an account its member deleted and can still keep), or
- * `nothing-to-read` (the Reading shelf is read through, and the library holds the rest). The
+ * `nothing-to-read` (the Reading shelf is read through, and the library holds the rest), or
+ * `refused` (the library can be read and takes no change, with the API's own sentence). The
  * account and its Collections always load, so the shell is drawn. A test that wants a page drawn
  * again while its data is on the way sets `localStorage["screens.hold"]` once the first draw is
  * there: page data asked for after that never arrives.
@@ -43,3 +44,19 @@ export const found = (id: string): Item => {
 };
 
 export const ok = <T>(value: T) => Promise.resolve(value);
+
+/** What the API says where it takes no change, as it is in `apps/api/src`; a test compares them. */
+export const REFUSALS = {
+  /** `DAY_FULL` in `fair-use.ts`. */
+  day: new ApiError(
+    403,
+    "The library has taken in as much as it does in one day. Save this again tomorrow.",
+  ),
+  /** `NO_ROOM` in `storage.ts`. */
+  room: new ApiError(
+    403,
+    "The library has no room for more files. Deleting some permanently makes room, and links still save as always.",
+  ),
+  /** `MOVING` in `store/moving.ts`. */
+  moving: new ApiError(503, "Your library is being moved. Try again in a moment."),
+};

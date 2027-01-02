@@ -10,12 +10,14 @@
 import { blockWords, feedBlocks, withRoomForDrawings } from "@library/extractor/server";
 import type {
   Block,
+  CheckSources,
   ContentKind,
   Enclosure,
   Entry,
   EntryList,
   EntryQuery,
   EntryState,
+  FolderUpdate,
   ImportedSource,
   MarkAllRead,
   Source,
@@ -24,6 +26,7 @@ import type {
   SourceStatus,
   SourceUpdate,
 } from "@library/schema";
+import { MAX_ENTRIES_READ } from "@library/schema";
 import {
   type Checked,
   type Connector,
@@ -33,6 +36,7 @@ import {
   hashText,
   type ListFile,
   readFields,
+  SOURCE_FAILURES,
   SourceError,
   type SourceIo,
 } from "@library/sources";
@@ -40,6 +44,8 @@ import { changeRow } from "./changes";
 import { discoverSources } from "./link-check";
 import { accountOpenIn } from "./members";
 import { connectorAccount } from "./membership";
+import { stageFault } from "./reasons";
+import { LibraryMoving } from "./store/moving";
 import { newId, now } from "./util";
 
 /** Unread entries expire this long after they arrive (decision 53). */
@@ -52,14 +58,33 @@ const MAX_BACKOFF_MS = 24 * 3600_000;
 const GIVE_UP_BACKOFF_MS = 7 * 24 * 3600_000;
 /** A check in progress holds its source for this long (Queue consumers stop after 15 minutes). */
 const CHECK_LEASE_MS = 16 * 60_000;
-/** At most this many new entries are taken from one check. */
+/** A source that has worked is shown as not working after this many failed checks in a row. */
+const QUIET_FAILURES = 3;
+/** At most this many new entries are taken from one check; the next one follows at once for more. */
 const MAX_NEW_ENTRIES = 200;
-/** Entries are written in JSON chunks under D1's statement size limit. */
-const CHUNK_CHARS = 800_000;
+/** Of a feed that lists more entries than this, the newest are looked at. */
+const MAX_LISTED_ENTRIES = 5_000;
+/** The entries a new subscription starts with unread: the newest (decision 1623). */
+const FIRST_UNREAD = 10;
+/** Of the entries that are there already, this many of the newest are held against the feed. */
+const MAX_KNOWN = 200;
+/** A device is told that a source was checked at most this often, when nothing else changed. */
+const TELL_CHECKED_MS = 24 * 3600_000;
+/** An entry that left Feeds is forgotten this long after, once its source no longer lists it. */
+const FORGET_EXPIRED_MS = 30 * 24 * 3600_000;
+const FORGET_LIMIT = 1000;
+/** Entries are written in JSON chunks under D1's limit on a value, which is 2 MB. */
+const CHUNK_BYTES = 800_000;
+/** What an entry's short fields may hold; no real one comes near. */
+const MAX_ADDRESS_CHARS = 4_000;
+const TITLE_CHARS = 500;
+const AUTHOR_CHARS = 300;
 /** Plain-text content kept per entry. */
 const CONTENT_CHARS = 20_000;
 /** An entry's blocks are cut at a block boundary past this many characters of JSON. */
 export const MAX_BLOCKS_CHARS = 500_000;
+/** The same in bytes, which is what the database counts: most letters of the world take three. */
+const MAX_BLOCKS_BYTES = 1_200_000;
 /** Due sources queued per scheduler run, and entries expired per run. */
 const SCHEDULE_LIMIT = 500;
 /** A forced run leaves alone a source checked this recently. */
@@ -71,6 +96,8 @@ export interface CheckMessage {
   stage: "check";
   userId: string;
   sourceId: string;
+  /** The member asked for it and waits to see that it was done. */
+  asked?: boolean;
 }
 
 export interface SourceRow {
@@ -173,6 +200,7 @@ export function toEntry(row: EntryRow): Entry {
     expiresAt: row.expires_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    sortAt: row.sort_at,
   };
 }
 
@@ -180,6 +208,9 @@ export function toEntry(row: EntryRow): Entry {
 function sourceFields(source: Omit<Source, "id" | "unreadCount">): Record<string, unknown> {
   return { ...source };
 }
+
+/** A name the owner gave, on one line; an empty one is none. */
+const cleanName = (value: string | null | undefined) => value?.replace(/\s+/g, " ").trim() || null;
 
 /** Statements per D1 batch when an import writes its new subscriptions. */
 const IMPORT_BATCH = 100;
@@ -197,6 +228,28 @@ function prepareSubscription(
     if (error instanceof SourceError) return { error: error.message };
     throw error;
   }
+}
+
+/** The address a form's values are subscribed to under, or null when they make no source. */
+export function sourceAddress(kind: string, values: Record<string, string>): string | null {
+  const connector = connectorFor(kind);
+  const prepared = connector ? prepareSubscription(connector, values) : { error: "" };
+  return "error" in prepared ? null : prepared.address;
+}
+
+/** The most words of a search in Feeds that are looked at. */
+const MAX_WORDS = 8;
+
+/**
+ * A word as titles may write it. SQLite's `lower` knows only the letters of English, so a word
+ * with others is also looked for in small letters and with a capital.
+ */
+function writings(word: string): string[] {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: what is outside ASCII.
+  if (/^[\x00-\x7f]*$/.test(word)) return [word];
+  const small = word.toLowerCase();
+  const [first = ""] = small;
+  return [...new Set([word, small, first.toUpperCase() + small.slice(first.length)])];
 }
 
 export class Periodicals {
@@ -229,6 +282,48 @@ export class Periodicals {
   }
 
   /**
+   * The sources a check is asked for now: the one named, or those of a folder or all of them
+   * without the ones checked in the last `FORCED_CHECK_GAP_MS`, the longest unchecked first.
+   */
+  async sourcesToCheck(scope: CheckSources, at = now()): Promise<string[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT id FROM sources WHERE user_id = ?1 AND deleted_at IS NULL
+           AND (?2 IS NULL OR id = ?2) AND (?3 IS NULL OR folder = ?3)
+           AND (?2 IS NOT NULL OR COALESCE(last_checked_at, 0) <= ?4)
+         ORDER BY COALESCE(last_checked_at, 0), id`,
+      )
+      .bind(this.userId, scope.source ?? null, scope.folder ?? null, at - FORCED_CHECK_GAP_MS)
+      .all<{ id: string }>();
+    return results.map((row) => row.id);
+  }
+
+  /**
+   * Gives every source of a folder the folder's new name, or takes them out of it, in one
+   * statement: all of them move or none does (decision 1689). Answers how many were in it.
+   */
+  async updateFolder({ folder, name }: FolderUpdate): Promise<number> {
+    const at = now();
+    const to = cleanName(name);
+    const [, updated] = await this.db.batch([
+      this.db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+           SELECT user_id, 'source', id, 'upsert', json_object('folder', ?1, 'updatedAt', ?2), ?2
+           FROM sources WHERE user_id = ?3 AND folder = ?4 AND deleted_at IS NULL ORDER BY id`,
+        )
+        .bind(to, at, this.userId, folder),
+      this.db
+        .prepare(
+          `UPDATE sources SET folder = ?1, updated_at = ?2
+           WHERE user_id = ?3 AND folder = ?4 AND deleted_at IS NULL`,
+        )
+        .bind(to, at, this.userId, folder),
+    ]);
+    return updated?.meta.changes ?? 0;
+  }
+
+  /**
    * Changes the owner's settings of a source (decision 438): its name (empty or null gives back
    * the source's own title), its folder (empty or null takes it out of any) and which version of
    * an entry opens first.
@@ -237,20 +332,19 @@ export class Periodicals {
     const current = await this.getSource(id);
     if (!current) return null;
     const at = now();
-    const clean = (value: string | null | undefined) => value?.replace(/\s+/g, " ").trim() || null;
     const sets: string[] = [];
     const values: unknown[] = [];
     const fields: Record<string, unknown> = {};
     if (update.title !== undefined) {
-      const name = clean(update.title);
+      const name = cleanName(update.title);
       sets.push("name = ?");
       values.push(name);
       fields.title = name ?? current.feedTitle;
     }
     if (update.folder !== undefined) {
       sets.push("folder = ?");
-      values.push(clean(update.folder));
-      fields.folder = clean(update.folder);
+      values.push(cleanName(update.folder));
+      fields.folder = cleanName(update.folder);
     }
     if (update.content !== undefined) {
       sets.push("content = ?");
@@ -407,7 +501,7 @@ export class Periodicals {
     if (!connector?.discover) return { error: "this kind of source has nothing to look for" };
     const fields = readFields(connector, values);
     if (typeof fields === "string") return { error: fields };
-    const { found, problem } = await discoverSources(connector, fields);
+    const { found, problem } = await discoverSources(this.db, connector, fields);
     return { sources: await this.withSubscriptions(connector, found), problem };
   }
 
@@ -543,6 +637,13 @@ export class Periodicals {
       values.push(at);
     }
     if (query.view === "unread") conditions.push("e.read_at IS NULL");
+    for (const word of (query.q ?? "").split(/\s+/).filter(Boolean).slice(0, MAX_WORDS)) {
+      const ways = writings(word);
+      conditions.push(
+        `(${ways.map(() => "instr(lower(COALESCE(e.title, '') || ' ' || COALESCE(s.name, s.title, '')), lower(?)) > 0").join(" OR ")})`,
+      );
+      values.push(...ways);
+    }
     if (query.view === "saved") conditions.push("e.state = 'saved'");
     conditions.push("(e.sort_at < ? OR (e.sort_at = ? AND e.id > ?))");
     values.push(beforeAt, beforeAt, beforeId);
@@ -604,9 +705,9 @@ export class Periodicals {
   /**
    * Marks as read every unread entry still in Feeds, of one source, one folder or all, that
    * arrived at or before `before`: what the owner had in the list when they asked. One marked
-   * unread after `made`, when they asked, stays so.
+   * unread after `made`, when they asked, stays so. Names what it marked, for Undo.
    */
-  async markAllRead(scope: MarkAllRead, made = now()): Promise<number> {
+  async markAllRead(scope: MarkAllRead, made = now()): Promise<{ marked: number; ids?: string[] }> {
     const at = now();
     const conditions = [
       "e.user_id = ?",
@@ -636,11 +737,13 @@ export class Periodicals {
         .bind(made, at, at, ...values),
       this.db
         .prepare(
-          `UPDATE entries SET read_at = ?, read_set_at = ?, updated_at = ? WHERE id IN (${due})`,
+          `UPDATE entries SET read_at = ?, read_set_at = ?, updated_at = ? WHERE id IN (${due})
+           RETURNING id`,
         )
         .bind(made, made, at, ...values),
     ]);
-    return updated?.meta.changes ?? 0;
+    const ids = ((updated?.results ?? []) as { id: string }[]).map((row) => row.id);
+    return { marked: ids.length, ...(ids.length <= MAX_ENTRIES_READ ? { ids } : {}) };
   }
 
   /**
@@ -734,17 +837,50 @@ export class Periodicals {
   async check(
     sourceId: string,
     io: SourceIo,
+    asked = false,
   ): Promise<"checked" | "unchanged" | "failed" | "busy"> {
     const at = io.now;
-    const row = await this.db
-      .prepare(
-        `UPDATE sources SET check_started_at = ?
-         WHERE user_id = ? AND id = ? AND deleted_at IS NULL
-           AND (check_started_at IS NULL OR check_started_at < ?)
-         RETURNING ${SOURCE_COLUMNS}`,
-      )
-      .bind(at, this.userId, sourceId, at - CHECK_LEASE_MS)
-      .first<SourceRow>();
+    const started = now();
+    // A check that never came back left its lease, and nobody wrote down that it failed: taking
+    // the lease counts that failure, so such a source is read less and less often (#1150).
+    const lost = "check_started_at IS NOT NULL AND check_started_at < ?1";
+    const [, , taken] = await this.db.batch<SourceRow>([
+      this.db
+        .prepare(
+          `UPDATE sources SET failures = failures + 1,
+             next_check_at = ?2 + MIN(?3 * (1 << MIN(failures, 10)), ?4),
+             status = CASE WHEN failures + 1 >= ?5 THEN 'failing' ELSE status END,
+             error = CASE WHEN failures + 1 >= ?5 THEN ?6 ELSE error END, updated_at = ?2
+           WHERE user_id = ?7 AND id = ?8 AND deleted_at IS NULL AND ${lost}`,
+        )
+        .bind(
+          at - CHECK_LEASE_MS,
+          at,
+          CHECK_INTERVAL_MS,
+          MAX_BACKOFF_MS,
+          QUIET_FAILURES,
+          SOURCE_FAILURES.lost,
+          this.userId,
+          sourceId,
+        ),
+      this.db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+           SELECT user_id, 'source', id, 'upsert',
+             json_object('status', status, 'error', error, 'nextCheckAt', next_check_at, 'updatedAt', updated_at), ?2
+           FROM sources WHERE user_id = ?3 AND id = ?4 AND deleted_at IS NULL AND ${lost}`,
+        )
+        .bind(at - CHECK_LEASE_MS, at, this.userId, sourceId),
+      this.db
+        .prepare(
+          `UPDATE sources SET check_started_at = ?2
+           WHERE user_id = ?3 AND id = ?4 AND deleted_at IS NULL
+             AND (check_started_at IS NULL OR check_started_at < ?1)
+           RETURNING ${SOURCE_COLUMNS}`,
+        )
+        .bind(at - CHECK_LEASE_MS, at, this.userId, sourceId),
+    ]);
+    const row = taken?.results[0];
     if (!row) return "busy";
     try {
       const connector = connectorFor(row.kind);
@@ -752,7 +888,8 @@ export class Periodicals {
         return await this.recordFailure(
           row,
           at,
-          new SourceError(`unknown kind of source: ${row.kind}`, false),
+          new SourceError(SOURCE_FAILURES.unsupported, false),
+          asked,
         );
       const state = {
         address: row.address,
@@ -766,13 +903,27 @@ export class Periodicals {
         checked = await connector.check(state, io);
         drafts = checked.unchanged ? [] : mapAll(connector, checked.raw, state);
       } catch (error) {
-        return await this.recordFailure(row, at, error);
+        return await this.recordFailure(row, at, error, asked);
       }
-      const cursor = connector.cursor(state.cursor, checked, drafts);
-      await this.db.batch([
-        ...(await this.storeEntries(row.id, drafts, at)),
-        ...this.recordSuccess(row, checked, cursor, at),
-      ]);
+      try {
+        // Entries are as old as their writing, not as the check: a list read while the check ran
+        // did not show them, and "Mark all as read" on it must leave them unread (#1158).
+        const written = () => at + Math.max(0, now() - started);
+        const { statements, more } = await this.storeEntries(row, drafts, at, written);
+        // With entries left over, the next check has to be given the whole source again.
+        const cursor = more ? state.cursor : connector.cursor(state.cursor, checked, drafts);
+        await this.db.batch([
+          ...statements,
+          ...this.forgetExpired(row, checked, drafts, at),
+          ...this.recordSuccess(row, checked, cursor, at, asked, more),
+        ]);
+      } catch (error) {
+        // A library that is moving is no fault of the source: the check is made again after it.
+        if (error instanceof LibraryMoving) throw error;
+        // One that cannot be written fails like any other, and is not tried every hour (#1161).
+        stageFault("check");
+        return await this.recordFailure(row, at, new SourceError(SOURCE_FAILURES.ours), asked);
+      }
       return checked.unchanged ? "unchanged" : "checked";
     } catch (error) {
       // Let the queue retry: the lease must not hold the source until it runs out.
@@ -789,63 +940,72 @@ export class Periodicals {
    * changed (another content hash) is updated in place, keeping its read state, the Librarian's
    * state and its expiry (decision 437). Expired and removed entries are left alone, so a feed
    * that still lists them does not bring them back. Each new or changed entry's content is turned
-   * into blocks here, once (decision 431).
+   * into blocks here, once (decision 431). Every entry the source lists is looked up; the newest
+   * 200 of the new ones are taken, and `more` says that others are left.
    */
   private async storeEntries(
-    sourceId: string,
+    source: SourceRow,
     drafts: EntryDraft[],
     at: number,
-  ): Promise<D1PreparedStatement[]> {
-    if (drafts.length === 0) return [];
-    const { results: known } = await this.db
-      .prepare(
-        `SELECT id, key, content_hash, state, deleted_at FROM entries
-         WHERE source_id = ? AND key IN (SELECT value FROM json_each(?))`,
-      )
-      .bind(sourceId, JSON.stringify(drafts.map((d) => d.key)))
-      .all<{
-        id: string;
-        key: string;
-        content_hash: string | null;
-        state: EntryState;
-        deleted_at: number | null;
-      }>();
-    const byKey = new Map(known.map((k) => [k.key, k]));
-    const rows: StoredEntry[] = [];
+    written: () => number,
+  ): Promise<{ statements: D1PreparedStatement[]; more: boolean }> {
+    if (drafts.length === 0) return { statements: [], more: false };
+    const first = source.cursor === null;
+    const listed = newestFirst(drafts, first ? Math.min(source.created_at, at) : at);
+    const byKey = await this.knownEntries(source.id, listed);
+    const unknown = listed.filter(({ draft }) => !byKey.has(draft.key));
+    const taken = unknown.slice(0, MAX_NEW_ENTRIES);
+    const newest = new Set(listed.slice(0, FIRST_UNREAD).map(({ draft }) => draft.key));
+    const rows = taken.map((entry) => {
+      const blocks = draftBlocks(entry.draft);
+      // What was there before the member subscribed is no news, and neither is an entry older
+      // than an entry's life in Feeds (decision 1623).
+      const old =
+        entry.draft.publishedAt !== null && entry.draft.publishedAt < at - ENTRY_LIFETIME_MS;
+      const read = first ? !newest.has(entry.draft.key) : old;
+      return stored(newId(), entry, blocks, contentHash(entry.draft, blocks), read ? at : null);
+    });
     const changed: StoredEntry[] = [];
-    // Entries stored before content hashes existed take the feed's content and hash quietly: they
-    // did not change, so they get no change row and keep their page (PR 157 review).
-    const adopted: StoredEntry[] = [];
-    for (const draft of drafts) {
-      const blocks = draftBlocks(draft);
-      const hash = contentHash(draft, blocks);
-      const existing = byKey.get(draft.key);
-      if (!existing) rows.push(stored(newId(), draft, blocks, hash, at));
-      else if (
-        existing.content_hash !== hash &&
-        !existing.deleted_at &&
-        existing.state !== "expired"
-      )
-        (existing.content_hash === null ? adopted : changed).push(
-          stored(existing.id, draft, blocks, hash, at),
-        );
+    // These take what the feed sends now and tell nobody: entries stored before content hashes
+    // existed (PR 157 review), and ones of which only the numbers in the text changed, as a count
+    // of comments does at every check. Their page stays, and no device reads them again.
+    const quiet: StoredEntry[] = [];
+    for (const entry of listed.filter(({ draft }) => byKey.has(draft.key)).slice(0, MAX_KNOWN)) {
+      const existing = byKey.get(entry.draft.key);
+      if (!existing || existing.deleted_at || existing.state === "expired") continue;
+      const blocks = draftBlocks(entry.draft);
+      const hash = contentHash(entry.draft, blocks);
+      const [before, beforeWithoutNumbers] = (existing.content_hash ?? "").split(".");
+      const [whole, withoutNumbers] = hash.split(".");
+      if (before === whole) continue;
+      const counted = !before || beforeWithoutNumbers === withoutNumbers;
+      (counted ? quiet : changed).push(stored(existing.id, entry, blocks, hash, null));
     }
+    const made = written();
     const statements: D1PreparedStatement[] = [];
     for (const chunk of chunks(rows.map(withoutBlocks)))
       statements.push(
         this.db
           .prepare(
             `INSERT INTO entries (id, user_id, source_id, key, url, title, author, published_at, summary, content,
-               content_kind, image, enclosures, content_hash, sort_at, expires_at, created_at, updated_at)
+               content_kind, image, enclosures, content_hash, sort_at, state, read_at, expires_at, created_at, updated_at)
              SELECT json_extract(value, '$.id'), ?, ?, json_extract(value, '$.key'), json_extract(value, '$.url'),
                json_extract(value, '$.title'), json_extract(value, '$.author'), json_extract(value, '$.published_at'),
                json_extract(value, '$.summary'), json_extract(value, '$.content'), json_extract(value, '$.content_kind'),
                json_extract(value, '$.image'), json_extract(value, '$.enclosures'), json_extract(value, '$.content_hash'),
-               json_extract(value, '$.sort_at'), ?, ?, ?
+               json_extract(value, '$.sort_at'), CASE WHEN json_extract(value, '$.read_at') IS NULL THEN 'unread' ELSE 'read' END,
+               json_extract(value, '$.read_at'), ?, ?, ?
              FROM json_each(?) WHERE true
              ON CONFLICT (source_id, key) DO NOTHING`,
           )
-          .bind(this.userId, sourceId, at + ENTRY_LIFETIME_MS, at, at, JSON.stringify(chunk)),
+          .bind(
+            this.userId,
+            source.id,
+            made + ENTRY_LIFETIME_MS,
+            made,
+            made,
+            JSON.stringify(chunk),
+          ),
       );
     // Rows this check inserted are the ones created at its time: the lease keeps checks of one
     // source apart. Bodies download on demand, so the change carries everything but the content.
@@ -857,7 +1017,7 @@ export class Periodicals {
              SELECT user_id, 'entry', id, 'upsert', ${ENTRY_CHANGE}, ?
              FROM entries WHERE user_id = ? AND source_id = ? AND created_at = ? ORDER BY sort_at, id`,
           )
-          .bind(at, this.userId, sourceId, at),
+          .bind(made, this.userId, source.id, made),
       );
     const update = (chunk: unknown[], touch: boolean) =>
       this.db
@@ -872,7 +1032,7 @@ export class Periodicals {
            WHERE entries.user_id = ?2 AND entries.id = json_extract(c.value, '$.id')`,
         )
         .bind(JSON.stringify(chunk), this.userId, ...(touch ? [at] : []));
-    for (const chunk of chunks(adopted.map(withoutBlocks))) statements.push(update(chunk, false));
+    for (const chunk of chunks(quiet.map(withoutBlocks))) statements.push(update(chunk, false));
     for (const chunk of chunks(changed.map(withoutBlocks)))
       statements.push(
         update(chunk, true),
@@ -895,7 +1055,7 @@ export class Periodicals {
       );
     // The feed's version of each new or changed entry, as blocks. A new row that lost to a
     // concurrent insert has no entry of this user under its id, so its content is not written.
-    const contents = [...rows, ...changed, ...adopted].map((r) => ({
+    const contents = [...rows, ...changed, ...quiet].map((r) => ({
       id: r.id,
       blocks: JSON.stringify(r.blocks),
       words: r.words,
@@ -914,7 +1074,94 @@ export class Periodicals {
           )
           .bind(this.userId, at, JSON.stringify(chunk)),
       );
-    return statements;
+    return { statements, more: unknown.length > taken.length };
+  }
+
+  /** The entries of a source that are there already, by key. */
+  private async knownEntries(sourceId: string, listed: Listed[]): Promise<Map<string, KnownEntry>> {
+    const known = new Map<string, KnownEntry>();
+    for (const chunk of chunks(listed.map(({ draft }) => draft.key))) {
+      const { results } = await this.db
+        .prepare(
+          `SELECT id, key, content_hash, state, deleted_at FROM entries
+           WHERE source_id = ? AND key IN (SELECT value FROM json_each(?))`,
+        )
+        .bind(sourceId, JSON.stringify(chunk))
+        .all<KnownEntry>();
+      for (const row of results) known.set(row.key, row);
+    }
+    return known;
+  }
+
+  /**
+   * An expired entry's row stays so that the source does not bring the entry again. Once the
+   * source has stopped listing it, it goes, a month after it left Feeds; looked at once a day.
+   */
+  private forgetExpired(
+    source: SourceRow,
+    checked: Checked<unknown>,
+    drafts: EntryDraft[],
+    at: number,
+  ): D1PreparedStatement[] {
+    const day = (time: number) => Math.floor(time / (24 * 3600_000));
+    if (checked.unchanged || !drafts.length || day(source.last_checked_at ?? 0) === day(at))
+      return [];
+    const [keys, ...rest] = chunks(drafts.map((d) => d.key));
+    if (!keys || rest.length || drafts.length >= MAX_LISTED_ENTRIES) return [];
+    const gone = `SELECT id FROM entries WHERE user_id = ?1 AND source_id = ?2 AND state = 'expired'
+      AND deleted_at IS NULL AND expires_at <= ?3 AND key NOT IN (SELECT value FROM json_each(?4))
+      ORDER BY id LIMIT ${FORGET_LIMIT}`;
+    const values = [this.userId, source.id, at - FORGET_EXPIRED_MS, JSON.stringify(keys), at];
+    return [
+      this.db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+           SELECT ?1, 'entry', id, 'delete', '{}', ?5 FROM (${gone})`,
+        )
+        .bind(...values),
+      this.db
+        .prepare(
+          `UPDATE entries SET deleted_at = ?5, updated_at = ?5 WHERE user_id = ?1 AND id IN (${gone})`,
+        )
+        .bind(...values),
+    ];
+  }
+
+  /**
+   * Statements that tell a member's devices what became of a source's check. A check that changed
+   * nothing they show is told at most once a day, so that they can say when it was, and takes the
+   * place of what was told of such checks before: the log does not grow with time (#1156).
+   */
+  private tellChecked(
+    row: SourceRow,
+    at: number,
+    next: number,
+    state: { status: SourceStatus; error: string | null },
+    others: Record<string, unknown>,
+    asked: boolean,
+  ): D1PreparedStatement[] {
+    const changed =
+      Object.keys(others).length > 0 || state.status !== row.status || state.error !== row.error;
+    if (!changed && !asked && at - row.updated_at <= TELL_CHECKED_MS) return [];
+    return [
+      this.db
+        .prepare(
+          `DELETE FROM changes WHERE user_id = ? AND entity = 'source' AND entity_id = ?
+             AND op = 'upsert' AND fields LIKE '{"status":%"lastCheckedAt":%"updatedAt":%}'
+             AND fields NOT LIKE '%"updatedAt":%,%'`,
+        )
+        .bind(this.userId, row.id),
+      this.db
+        .prepare("UPDATE sources SET updated_at = ? WHERE user_id = ? AND id = ?")
+        .bind(at, this.userId, row.id),
+      changeRow(this.db, this.userId, "source", row.id, {
+        ...state,
+        lastCheckedAt: at,
+        nextCheckAt: next,
+        updatedAt: at,
+        ...others,
+      }),
+    ];
   }
 
   private recordSuccess(
@@ -922,29 +1169,28 @@ export class Periodicals {
     checked: Checked<unknown>,
     cursor: unknown,
     at: number,
+    asked: boolean,
+    /** Entries are left over: the next check takes them, and comes at once. */
+    more: boolean,
   ): D1PreparedStatement[] {
-    const fields: Record<string, unknown> = {
-      status: "ok",
-      error: null,
-      lastCheckedAt: at,
-      nextCheckAt: at + CHECK_INTERVAL_MS,
-      updatedAt: at,
-    };
+    const next = more ? at : at + CHECK_INTERVAL_MS;
+    const others: Record<string, unknown> = {};
     if (!checked.unchanged) {
       const feedTitle = checked.title ?? row.title;
       // A name from an imported list that is the feed's own title is no name of the owner's.
-      fields.title = row.name && row.name !== feedTitle ? row.name : feedTitle;
-      fields.feedTitle = feedTitle;
-      fields.siteUrl = checked.siteUrl ?? row.site_url;
-      if (checked.icon) fields.iconUrl = checked.icon;
+      const title = row.name && row.name !== feedTitle ? row.name : feedTitle;
+      if (title !== (row.name ?? row.title)) others.title = title;
+      if (feedTitle !== row.title) others.feedTitle = feedTitle;
+      if (checked.siteUrl && checked.siteUrl !== row.site_url) others.siteUrl = checked.siteUrl;
+      if (checked.icon && checked.icon !== row.icon_url) others.iconUrl = checked.icon;
     }
     // A source found at a new address moves there, unless the owner already follows that one.
-    const moved = !checked.unchanged && checked.address ? checked.address : null;
+    const moved = checked.address && checked.address !== row.address ? checked.address : null;
     return [
       this.db
         .prepare(
           `UPDATE sources SET status = 'ok', error = NULL, failures = 0, cursor = ?, last_checked_at = ?,
-             next_check_at = ?, check_started_at = NULL, updated_at = ?,
+             next_check_at = ?, check_started_at = NULL,
              title = COALESCE(?, title), site_url = COALESCE(?, site_url), icon_url = COALESCE(?, icon_url),
              name = CASE WHEN name = COALESCE(?, title) THEN NULL ELSE name END,
              address = CASE WHEN ? IS NOT NULL AND NOT EXISTS (
@@ -953,10 +1199,9 @@ export class Periodicals {
            WHERE user_id = ? AND id = ?`,
         )
         .bind(
-          JSON.stringify(cursor),
+          cursor === null ? null : JSON.stringify(cursor),
           at,
-          at + CHECK_INTERVAL_MS,
-          at,
+          next,
           checked.unchanged ? null : checked.title,
           checked.unchanged ? null : checked.siteUrl,
           checked.unchanged ? null : (checked.icon ?? null),
@@ -967,45 +1212,58 @@ export class Periodicals {
           this.userId,
           row.id,
         ),
-      changeRow(this.db, this.userId, "source", row.id, fields),
+      ...this.tellChecked(row, at, next, { status: "ok", error: null }, others, asked),
       ...(moved
         ? [
             this.db
               .prepare(
                 `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
                  SELECT user_id, 'source', id, 'upsert', json_object('address', address), ?
-                 FROM sources WHERE user_id = ? AND id = ?`,
+                 FROM sources WHERE user_id = ? AND id = ? AND address = ?`,
               )
-              .bind(at, this.userId, row.id),
+              .bind(at, this.userId, row.id, moved),
           ]
         : []),
     ];
   }
 
-  private async recordFailure(row: SourceRow, at: number, error: unknown): Promise<"failed"> {
+  /**
+   * A check that failed: the source is asked again later, each time later than before. One that
+   * never worked is shown as not working at once, and left for a week when asking again cannot
+   * help. One that has worked may have had a bad hour (a page in place of its feed, an outage):
+   * it is asked again within hours, and shown as not working after a few failures in a row
+   * (decision 1624).
+   */
+  private async recordFailure(
+    row: SourceRow,
+    at: number,
+    error: unknown,
+    asked: boolean,
+  ): Promise<"failed"> {
     const failures = row.failures + 1;
-    const recoverable = !(error instanceof SourceError) || error.retry;
-    const wait = recoverable
-      ? Math.min(CHECK_INTERVAL_MS * 2 ** (failures - 1), MAX_BACKOFF_MS)
-      : GIVE_UP_BACKOFF_MS;
-    const message =
-      error instanceof SourceError
-        ? error.message
-        : `the source could not be read (${error instanceof Error ? error.message : String(error)})`;
+    const worked = row.cursor !== null;
+    const recoverable = worked || !(error instanceof SourceError) || error.retry;
+    const wait = Math.max(
+      recoverable
+        ? Math.min(CHECK_INTERVAL_MS * 2 ** (failures - 1), MAX_BACKOFF_MS)
+        : GIVE_UP_BACKOFF_MS,
+      (error instanceof SourceError && error.waitMs) || 0,
+    );
+    const quiet = worked && row.status === "ok" && failures < QUIET_FAILURES;
+    const state = quiet
+      ? { status: row.status, error: row.error }
+      : {
+          status: "failing" as const,
+          error: error instanceof SourceError ? error.message : SOURCE_FAILURES.ours,
+        };
     await this.db.batch([
       this.db
         .prepare(
-          `UPDATE sources SET status = 'failing', error = ?, failures = ?, last_checked_at = ?,
-             next_check_at = ?, check_started_at = NULL, updated_at = ? WHERE user_id = ? AND id = ?`,
+          `UPDATE sources SET status = ?, error = ?, failures = ?, last_checked_at = ?,
+             next_check_at = ?, check_started_at = NULL WHERE user_id = ? AND id = ?`,
         )
-        .bind(message, failures, at, at + wait, at, this.userId, row.id),
-      changeRow(this.db, this.userId, "source", row.id, {
-        status: "failing",
-        error: message,
-        lastCheckedAt: at,
-        nextCheckAt: at + wait,
-        updatedAt: at,
-      }),
+        .bind(state.status, state.error, failures, at, at + wait, this.userId, row.id),
+      ...this.tellChecked(row, at, at + wait, state, {}, asked),
     ]);
     return "failed";
   }
@@ -1030,12 +1288,53 @@ function mapAll<C>(
     } catch {
       continue; // one entry that cannot be read never loses the others
     }
-    if (!draft || seen.has(draft.key) || !/^https?:\/\//i.test(draft.url)) continue;
+    if (!draft || seen.has(draft.key) || !isAddress(draft.url)) continue;
     seen.add(draft.key);
     drafts.push(draft);
-    if (drafts.length === MAX_NEW_ENTRIES) break;
   }
   return drafts;
+}
+
+const isAddress = (url: string) => url.length <= MAX_ADDRESS_CHARS && /^https?:\/\//i.test(url);
+
+/** An entry of a source with its place in the lists of Feeds. */
+interface Listed {
+  draft: EntryDraft;
+  sortAt: number;
+}
+
+/** What is asked of an entry that is there already. */
+interface KnownEntry {
+  id: string;
+  key: string;
+  content_hash: string | null;
+  state: EntryState;
+  deleted_at: number | null;
+}
+
+/**
+ * A source's entries, newest first, each with its place. An entry without a date, or with one to
+ * come, is as new as the check, less its place in the feed; and of those that share a date, as in
+ * a feed that dates by the day, the one the feed lists first is the newest (#1159).
+ */
+function newestFirst(drafts: EntryDraft[], at: number): Listed[] {
+  const sameDate = new Map<number, number>();
+  const listed: Listed[] = [];
+  for (let i = drafts.length - 1; i >= 0; i--) {
+    const draft = drafts[i] as EntryDraft;
+    const date = draft.publishedAt;
+    if (date === null || date > at) {
+      listed.push({ draft, sortAt: at - i });
+      continue;
+    }
+    const after = sameDate.get(date) ?? 0;
+    sameDate.set(date, after + 1);
+    listed.push({ draft, sortAt: Math.min(date + after, at) });
+  }
+  return listed
+    .reverse()
+    .sort((a, b) => b.sortAt - a.sortAt)
+    .slice(0, MAX_LISTED_ENTRIES);
 }
 
 /** An entry as a check stores it. */
@@ -1053,6 +1352,8 @@ interface StoredEntry {
   enclosures: string;
   content_hash: string;
   sort_at: number;
+  /** Set on an entry that comes in as read. */
+  read_at: number | null;
   blocks: Block[];
   words: number;
 }
@@ -1065,28 +1366,35 @@ const ENTRY_CHANGE = `json_object('sourceId', source_id, 'url', url, 'title', ti
 
 function stored(
   id: string,
-  draft: EntryDraft,
+  { draft, sortAt }: Listed,
   blocks: Block[],
   hash: string,
-  at: number,
+  readAt: number | null,
 ): StoredEntry {
   return {
     id,
     key: draft.key,
     url: draft.url,
-    title: draft.title,
-    author: draft.author,
+    title: cut(draft.title, TITLE_CHARS),
+    author: cut(draft.author, AUTHOR_CHARS),
     published_at: draft.publishedAt,
     summary: draft.summary,
     content: draft.content ? draft.content.slice(0, CONTENT_CHARS) : null,
     content_kind: draft.contentKind ?? "full",
-    image: draft.image ?? null,
-    enclosures: JSON.stringify((draft.enclosures ?? []) satisfies Enclosure[]),
+    image: draft.image && isAddress(draft.image) ? draft.image : null,
+    enclosures: JSON.stringify(
+      (draft.enclosures ?? []).filter((e) => isAddress(e.url)) satisfies Enclosure[],
+    ),
     content_hash: hash,
-    sort_at: draft.publishedAt !== null && draft.publishedAt <= at ? draft.publishedAt : at,
+    sort_at: sortAt,
+    read_at: readAt,
     blocks,
     words: blockWords(blocks),
   };
+}
+
+function cut(text: string | null, max: number): string | null {
+  return text && text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
 /** The row as written to `entries`: blocks go to `entry_contents`. */
@@ -1098,20 +1406,38 @@ function withoutBlocks({ blocks: _blocks, words: _words, ...row }: StoredEntry) 
  * What makes an entry changed: its address, title, author, summary, the blocks the reader shows,
  * image and attachments. Blocks rather than the HTML, so markup that differs on every fetch
  * without changing what is shown (attributes, scripts, tracking pixels) is not a change, and a
- * corrected link, image or code block is (PR 157 review).
+ * corrected link, image or code block is (PR 157 review). A second hash follows the first, of the
+ * same without the numbers in the text: with that one alike, an entry only counts something anew.
  */
 function contentHash(draft: EntryDraft, blocks: Block[]): string {
-  return hashText(
-    JSON.stringify([
-      draft.url,
-      draft.title,
-      draft.author,
-      draft.summary,
-      blocks,
-      draft.image ?? null,
-      draft.enclosures ?? [],
-    ]),
+  const hash = (summary: string | null, text: Block[]) =>
+    hashText(
+      JSON.stringify([
+        draft.url,
+        draft.title,
+        draft.author,
+        summary,
+        text,
+        draft.image ?? null,
+        draft.enclosures ?? [],
+      ]),
+    );
+  const withoutNumbers = blocks.map((block) =>
+    block.type === "code" ? block : wordsWithoutNumbers(block),
   );
+  return `${hash(draft.summary, blocks)}.${hash(draft.summary && unnumbered(draft.summary), withoutNumbers)}`;
+}
+
+const unnumbered = (text: string) => text.replace(/\d+/g, "0");
+
+/** A block with the numbers taken out of its words, and its addresses as they are. */
+function wordsWithoutNumbers<T>(value: T, key = ""): T {
+  if (typeof value === "string") return (key === "text" ? unnumbered(value) : value) as T;
+  if (Array.isArray(value)) return value.map((v) => wordsWithoutNumbers(v, key)) as T;
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([name, inner]) => [name, wordsWithoutNumbers(inner, name)]),
+  ) as T;
 }
 
 /**
@@ -1148,22 +1474,29 @@ export function textBlocks(text: string | null): Block[] {
  */
 export function capBlocks(blocks: Block[]): Block[] {
   let size = 2;
+  let bytes = 2;
   const kept: Block[] = [];
   for (const block of withRoomForDrawings(blocks, MAX_BLOCKS_CHARS / 2)) {
-    size += JSON.stringify(block).length + 1;
-    if (size > MAX_BLOCKS_CHARS) break;
+    const json = JSON.stringify(block);
+    size += json.length + 1;
+    bytes += bytesOf(json) + 1;
+    if (size > MAX_BLOCKS_CHARS || bytes > MAX_BLOCKS_BYTES) break;
     kept.push(block);
   }
   return kept;
 }
 
+const encoder = new TextEncoder();
+const bytesOf = (text: string) => encoder.encode(text).byteLength;
+
+/** Rows in groups that each fit one statement: one larger than a group goes alone. */
 function chunks<T>(rows: T[]): T[][] {
   const result: T[][] = [];
   let current: T[] = [];
   let size = 0;
   for (const row of rows) {
-    const length = JSON.stringify(row).length;
-    if (current.length && size + length > CHUNK_CHARS) {
+    const length = bytesOf(JSON.stringify(row)) + 1;
+    if (current.length && size + length > CHUNK_BYTES) {
       result.push(current);
       current = [];
       size = 0;

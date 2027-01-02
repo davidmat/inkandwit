@@ -1,7 +1,9 @@
 /** Reading a page a feed is made from: politely, from public hosts only, and up to a limit. */
 import type { FeedProblem } from "@library/schema";
 import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
-import { decodePage, isWebPage, ROBOT, robotsAllow } from "@library/sources/recipe";
+import { USER_AGENT } from "@library/schema/robot";
+import { decodePage, isWebPage, robotsAllow } from "@library/sources/recipe";
+import { withoutTracking } from "./store";
 
 /** A page larger than this lists nothing a person would read. */
 export const MAX_PAGE_BYTES = 3 * 1024 * 1024;
@@ -9,7 +11,6 @@ export const MAX_PAGE_BYTES = 3 * 1024 * 1024;
 const MAX_ROBOTS_BYTES = 512 * 1024;
 const TIMEOUT_MS = 20_000;
 const ROBOTS_LIFETIME_MS = 24 * 3600_000;
-export const USER_AGENT = `Mozilla/5.0 (compatible; ${ROBOT}/1.0; feed reader)`;
 
 export class PageError extends Error {
   constructor(readonly problem: FeedProblem) {
@@ -39,7 +40,7 @@ export function pageAddress(address: string): string | null {
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
     if (url.username || url.password || url.href.length > 2_000) return null;
     url.hash = "";
-    return url.href;
+    return withoutTracking(url.href);
   } catch {
     return null;
   }

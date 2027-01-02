@@ -103,6 +103,7 @@ private struct DeletedPage: View {
                     }
                 }
             }
+            .readableRows()
             .onPaper()
             .refreshable { await model.load() }
             .overlay {
@@ -116,7 +117,7 @@ private struct DeletedPage: View {
             }
         }
         .navigationTitle("Deleted")
-        .navigationBarTitleDisplayMode(.inline)
+        .placeTitle()
         .toolbar {
             if let items = model.items, !items.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {

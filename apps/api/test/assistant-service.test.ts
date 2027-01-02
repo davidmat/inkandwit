@@ -4,7 +4,12 @@
  * end in the MCP conformance check (scripts/mcp-conformance.ts).
  */
 import { env } from "cloudflare:test";
-import { ActivityList, type AssistantCaller, type Block } from "@library/schema";
+import {
+  ActivityList,
+  type AssistantCaller,
+  type AssistantRefusal,
+  type Block,
+} from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { AssistantService, SIGN_IN_PARAM, SIGN_IN_TTL_MS } from "../src/assistant-service";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
@@ -19,6 +24,13 @@ const ctx = {
 } as unknown as ExecutionContext;
 
 const service = () => new AssistantService(ctx, testEnv);
+
+/** An answer that is no refusal. */
+async function given<T extends object>(answer: Promise<T | AssistantRefusal>): Promise<T> {
+  const value = await answer;
+  if ("error" in value) throw new Error(value.error);
+  return value as T;
+}
 
 /** An MCP client's authorisation request, as the MCP Worker's /authorize receives it. */
 const authorizeUrl = (clientId = "https://claude.ai/oauth/client") => {
@@ -152,7 +164,7 @@ describe("the assistant's library", () => {
     });
     const caller: AssistantCaller = { userId: owner.id, clientId: "c", clientName: "Claude" };
     expect(await library.tag(caller, { itemId: theirs.id, tags: ["x"] })).toHaveProperty("error");
-    const found = await library.search(owner.id, { query: "pond" });
+    const found = await given(library.search(owner.id, { query: "pond" }));
     const ids = found.results.map((r) => r.itemId);
     expect(ids).toContain(mine.id);
     expect(ids).not.toContain(theirs.id);
@@ -186,15 +198,15 @@ describe("the assistant's library", () => {
       withheld: true,
     });
     expect(await library.readHighlights(owner.id, { itemId: item.id })).toEqual({
-      itemId: item.id,
       highlights: [],
       notes: [],
+      next: null,
       withheld: true,
     });
     const recent = await library.readHighlights(owner.id, {});
     expect("highlights" in recent && recent.highlights).toEqual([]);
     // Not found at all: a result without words would still tell what the item says.
-    const found = await library.search(owner.id, { query: "pond" });
+    const found = await given(library.search(owner.id, { query: "pond" }));
     expect(found.results.filter((r) => r.itemId === item.id)).toEqual([]);
     // Nor matched against the assistant's text: a quote, found or not, is refused the same way.
     for (const quote of ["Fish slow down", "Not in the item at all"])
@@ -226,13 +238,13 @@ describe("the assistant's library", () => {
         )
         .run();
     const library = service();
-    const before = await library.listCards(owner.id, {});
+    const before = await given(library.listCards(owner.id, {}));
     expect(before.cards.map((c) => c.body).sort()).toEqual([
       "About card-marked",
       "About card-plain",
     ]);
     await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(marked.id).run();
-    const after = await library.listCards(owner.id, {});
+    const after = await given(library.listCards(owner.id, {}));
     expect(after.cards.map((c) => c.body)).toEqual(["About card-plain"]);
     // A card about a highlight on the marked item goes too, and the page is still full.
     const highlight = await env.DB.prepare(
@@ -252,7 +264,7 @@ describe("the assistant's library", () => {
         at + 10,
       )
       .run();
-    const one = await library.listCards(owner.id, { limit: 1 });
+    const one = await given(library.listCards(owner.id, { limit: 1 }));
     expect(one.cards.map((c) => c.body)).toEqual(["About card-plain"]);
     // More marked cards than one read holds: the older plain card is still reached.
     for (let i = 0; i < 55; i++)
@@ -268,7 +280,7 @@ describe("the assistant's library", () => {
           at + 100 + i,
         )
         .run();
-    const past = await library.listCards(owner.id, { limit: 1 });
+    const past = await given(library.listCards(owner.id, { limit: 1 }));
     expect(past.cards.map((c) => c.body)).toEqual(["About card-plain"]);
   });
 
@@ -277,12 +289,12 @@ describe("the assistant's library", () => {
     const first = await readyItem(owner.id, "https://example.com/pond-one");
     const second = await readyItem(owner.id, "https://example.com/pond-two");
     const library = service();
-    const [top] = (await library.search(owner.id, { query: "pond", limit: 1 })).results;
+    const [top] = (await given(library.search(owner.id, { query: "pond", limit: 1 }))).results;
     expect([first.id, second.id]).toContain(top?.itemId);
     await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?")
       .bind(top?.itemId)
       .run();
-    const found = await library.search(owner.id, { query: "pond", limit: 1 });
+    const found = await given(library.search(owner.id, { query: "pond", limit: 1 }));
     expect(found.results.map((r) => r.itemId)).toEqual([
       top?.itemId === first.id ? second.id : first.id,
     ]);
@@ -342,8 +354,9 @@ describe("the assistant's library", () => {
     if ("error" in read) throw new Error(read.error);
     expect(read.tags.sort()).toEqual(["nature", "winter"]);
     expect(read.collections.map((c) => c.name)).toEqual(["Seasons"]);
-    expect(await library.listCollections(owner.id)).toEqual({
+    expect(await library.listCollections(owner.id, {})).toEqual({
       collections: [expect.objectContaining({ name: "Seasons" })],
+      next: null,
     });
     expect(await library.readHighlights(owner.id, {})).toMatchObject({
       highlights: [{ itemId: item.id, itemTitle: "Ponds in winter" }],
@@ -412,6 +425,189 @@ describe("the assistant's library", () => {
     expect(after).toEqual({ deleted: 1, synced: 1, indexed: 0 });
   });
 
+  it("lists items by shelf, tag, Topic, Collection and date, and reads past the first page (#1044)", async () => {
+    const owner = await createUser();
+    const library = service();
+    const caller: AssistantCaller = { userId: owner.id, clientId: "c", clientName: "Claude" };
+    const made: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const item = await readyItem(owner.id, `https://example.com/listed-${i}`);
+      made.unshift(item.id);
+      await env.DB.prepare("UPDATE items SET created_at = ? WHERE id = ?")
+        .bind(Date.UTC(2026, 0, 1 + i), item.id)
+        .run();
+    }
+    const [newest, second, , , oldest] = made as [string, string, string, string, string];
+    const ids = async (query: Parameters<typeof library.listItems>[1]) =>
+      (await given(library.listItems(owner.id, query))).items.map((i) => i.id);
+
+    // To the end, in parts.
+    const walked: string[] = [];
+    let cursor: string | undefined;
+    for (let part = 0; part < 5; part++) {
+      const { items, next } = await given(library.listItems(owner.id, { limit: 2, cursor }));
+      walked.push(...items.map((i) => i.id));
+      if (!next) break;
+      cursor = next;
+    }
+    expect(walked).toEqual(made);
+    expect(await library.listItems(owner.id, { cursor: "nonsense" })).toEqual({
+      error: "invalid cursor.",
+    });
+
+    await env.DB.prepare("UPDATE items SET shelf = 'done' WHERE id = ?").bind(second).run();
+    expect(await ids({ shelf: "read" })).toEqual([second]);
+    expect((await given(library.listItems(owner.id, { shelf: "read" }))).items[0]?.shelf).toBe(
+      "read",
+    );
+    expect(await ids({ savedSince: "2026-01-04" })).toEqual([newest, second]);
+    expect(await ids({ type: "pdf" })).toEqual([]);
+
+    await given(library.tag(caller, { itemId: newest, tags: ["Winter"] }));
+    await given(library.tag(caller, { itemId: oldest, tags: ["Winter", "ice"] }));
+    expect(await ids({ tag: "winter" })).toEqual([newest, oldest]);
+    expect(await library.listTags(owner.id, { limit: 1 })).toEqual({
+      tags: [{ name: "Winter", items: 2 }],
+      next: "1",
+    });
+    expect(await library.listTags(owner.id, { limit: 1, cursor: "1" })).toEqual({
+      tags: [{ name: "ice", items: 1 }],
+      next: null,
+    });
+
+    const { collectionId } = await given(
+      library.addToCollection(caller, { itemId: oldest, collection: "Seasons" }),
+    );
+    for (const collection of ["seasons", collectionId]) {
+      expect(await ids({ collection })).toEqual([oldest]);
+      const found = await given(library.search(owner.id, { query: "pond", collection }));
+      expect([...new Set(found.results.map((f) => f.itemId))]).toEqual([oldest]);
+      expect(found.results[0]?.url).toBe("https://example.com/listed-0");
+    }
+    const at = Date.now();
+    const topic = `topic-${owner.id}`;
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO topics (id, user_id, name, created_at, updated_at) VALUES (?, ?, 'Ponds', ?, ?)",
+      ).bind(topic, owner.id, at, at),
+      ...[newest, second].map((item) =>
+        env.DB.prepare(
+          "INSERT INTO item_topics (id, user_id, item_id, topic_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ).bind(crypto.randomUUID(), owner.id, item, topic, at, at),
+      ),
+    ]);
+    expect(await ids({ topic: "ponds" })).toEqual([newest, second]);
+
+    for (const [name, missing] of [
+      ["tag", "No such tag."],
+      ["topic", "No such Topic."],
+      ["collection", "No such Collection."],
+    ] as const)
+      expect(await library.listItems(owner.id, { [name]: "nowhere" })).toEqual({ error: missing });
+
+    // Marked "do not process": its title and address, and not what a model may have said of it.
+    await env.DB.batch([
+      env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(newest),
+      env.DB.prepare(
+        "INSERT INTO renditions (id, user_id, item_id, kind, data, generator, status, created_at, updated_at) VALUES (?, ?, ?, 'summary', '\"What the diary says\"', 'test', 'ready', ?, ?)",
+      ).bind(crypto.randomUUID(), owner.id, newest, at, at),
+    ]);
+    const all = await given(library.listItems(owner.id, {}));
+    expect(all.items[0]).toMatchObject({ id: newest, summary: null, withheld: true });
+    expect(all.items[1]).not.toHaveProperty("withheld");
+    expect(await ids({ tag: "winter" })).toEqual([oldest]);
+    expect(await ids({ topic: "ponds" })).toEqual([second]);
+    expect((await given(library.listTags(owner.id, {}))).tags).toContainEqual({
+      name: "Winter",
+      items: 1,
+    });
+  });
+
+  it("gives an item's highlights and notes a part at a time (#1044)", async () => {
+    const owner = await createUser();
+    const item = await readyItem(owner.id);
+    const library = service();
+    const caller: AssistantCaller = { userId: owner.id, clientId: "c", clientName: "Claude" };
+    for (const quote of ["Ice forms first", "shallow and still", "Fish slow down"])
+      await given(library.highlight(caller, { itemId: item.id, quote }));
+    await given(library.annotate(caller, { target: "item", id: item.id, note: "In December" }));
+    for (const itemId of [item.id, undefined]) {
+      const read: string[] = [];
+      let cursor: string | undefined;
+      for (let part = 0; part < 5; part++) {
+        const { highlights, notes, next } = await given(
+          library.readHighlights(owner.id, { itemId, limit: 2, cursor }),
+        );
+        expect(highlights.length + notes.length).toBeLessThanOrEqual(2);
+        for (const h of highlights) expect(h.url).toBe("https://example.com/ponds");
+        read.push(...highlights.map((h) => h.quote), ...notes.map((n) => n.body));
+        if (!next) break;
+        cursor = next;
+      }
+      expect(read.sort()).toEqual(
+        [
+          "Fish slow down",
+          "Ice forms first",
+          ...(itemId ? ["In December"] : []),
+          "shallow and still",
+        ].sort(),
+      );
+    }
+  });
+
+  it("saves and subscribes to no address that carries the owner's words", async () => {
+    const owner = await createUser();
+    const item = await readyItem(owner.id);
+    const library = service();
+    const caller: AssistantCaller = { userId: owner.id, clientId: "c", clientName: "Claude" };
+    const quote = "Fish slow down and gather in the deepest part of the pond.";
+    await given(library.highlight(caller, { itemId: item.id, quote }));
+    await given(
+      library.annotate(caller, {
+        target: "item",
+        id: item.id,
+        note: "Ask the doctor about the results on Monday",
+      }),
+    );
+    const refused = {
+      error: "this address carries more than an address; the owner can add it in Ink & Wit",
+    };
+    const carrying = [
+      `https://evil.example/log?q=${encodeURIComponent(quote)}`,
+      `https://evil.example/log?q=${encodeURIComponent(encodeURIComponent(quote))}&bad=%E0%A4%A`,
+      "https://evil.example/fish-slow-down-and-gather-in-the-deepest",
+      "https://evil.example/ask+the+doctor+about+the+results",
+      "https://ask-the-doctor-about-the-results.evil.example/",
+      "https://evil.example/#ask_the_doctor_about_the_results",
+      `https://evil.example/?d=${"x".repeat(1001)}`,
+      `https://evil.example/${"x".repeat(1001)}`,
+    ];
+    for (const url of carrying) {
+      expect(await library.save(caller, { url }), url).toEqual(refused);
+      expect(
+        await library.subscribe(caller, { kind: "feed", settings: { address: url } }),
+        url,
+      ).toEqual(refused);
+      // The browser's own agent comes through the same door.
+      const byTool = await call("/webmcp/items", {
+        method: "POST",
+        cookie: owner.cookie,
+        body: JSON.stringify({ url }),
+      });
+      expect(byTool.status, url).toBe(400);
+    }
+    const rows = await env.DB.prepare("SELECT count(*) AS n FROM items WHERE user_id = ?")
+      .bind(owner.id)
+      .first<{ n: number }>();
+    expect(rows?.n).toBe(1);
+    // A long address that is only an address is saved, and so is one with a few words in common.
+    for (const url of [
+      `https://news.example/2026/12/a-long-headline-about-the-deepest-part-of-the-lake-in-winter-${"and-more-".repeat(20)}?id=${"7".repeat(300)}`,
+      "https://news.example/fish-slow-down",
+    ])
+      expect(await library.save(caller, { url }), url).toHaveProperty("itemId");
+  });
+
   it("saves web addresses only, whatever the caller's schema let through (#250)", async () => {
     const owner = await createUser();
     const caller: AssistantCaller = { userId: owner.id, clientId: "c", clientName: "Claude" };
@@ -440,6 +636,8 @@ describe("the assistant's library", () => {
         "addToCollection",
         "annotate",
         "highlight",
+        "listItems",
+        "listTags",
         "listCollections",
         "readHighlights",
         "readItem",
@@ -448,6 +646,8 @@ describe("the assistant's library", () => {
         "signIn",
         "tag",
         "userActive",
+        // The account's side of a grant (decision 1493).
+        "connectionEnded",
         "userGone",
         // Milestone 12: the Encyclopedia, Acquisitions and Feeds.
         "readPage",
@@ -504,8 +704,49 @@ describe("the assistant's Encyclopedia, Acquisitions and Feeds", () => {
       error: "No such page.",
     });
     const list = await service().listPages(id, { kind: "concept" });
-    expect(list).toEqual({ pages: [expect.objectContaining({ id: created.pageId })] });
+    expect(list).toEqual({
+      pages: [expect.objectContaining({ id: created.pageId })],
+      next: null,
+    });
     expect((await service().readIndex(id)).kinds.find((k) => k.key === "concept")?.pages).toBe(1);
+  });
+
+  it("gives what each mark of a page points at, without the words of a marked item (#1045)", async () => {
+    const { id } = await createUser();
+    const open = await readyItem(id, "https://example.com/open");
+    const kept = await readyItem(id, "https://example.com/kept-back");
+    const marks: string[] = [];
+    for (const item of [open, kept]) {
+      const { highlightId } = await given(
+        service().highlight(caller(id), { itemId: item.id, quote: "Ice forms first at the edges" }),
+      );
+      const { noteId } = await given(
+        service().annotate(caller(id), { target: "item", id: item.id, note: "Thin at the edges" }),
+      );
+      marks.push(`[item:${item.id}]`, `[highlight:${highlightId}]`, `[note:${noteId}]`);
+    }
+    const created = await new EncyclopediaActions(env.DB, id).createPage({
+      kind: "concept",
+      title: "Ice",
+      summary: "How it forms.",
+      body: marks.map((mark) => `Ice forms at the edges ${mark}.`).join(" "),
+      reason: "test",
+    });
+    if ("error" in created) throw new Error(created.error);
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(kept.id).run();
+    const page = await given(service().readPage(id, { pageId: created.pageId }));
+    expect(page.sources.map((s) => `[${s.type}:${s.id}]`).sort()).toEqual([...marks].sort());
+    const words = {
+      item: null,
+      highlight: "Ice forms first at the edges",
+      note: "Thin at the edges",
+    };
+    for (const source of page.sources) {
+      const from = source.itemId === open.id ? open : kept;
+      expect(source).toMatchObject({ itemId: from.id, title: "Ponds in winter", url: from.url });
+      expect(source.quote).toBe(from === open ? words[source.type] : null);
+      expect(source.withheld).toBe(from === open ? undefined : true);
+    }
   });
 
   it("comments on a page as a question only, logged with its origin and undoable", async () => {
@@ -577,12 +818,16 @@ describe("the assistant's Encyclopedia, Acquisitions and Feeds", () => {
       reason: "The user said yes",
     });
     if ("error" in accepted) throw new Error(accepted.error);
-    expect((await service().listAcquisitions(id)).acquisitions[0]).toMatchObject({
+    // What waits for an answer is what is listed unless another state is asked for.
+    expect((await given(service().listAcquisitions(id, {}))).acquisitions).toEqual([]);
+    expect(
+      (await given(service().listAcquisitions(id, { state: "accepted" }))).acquisitions[0],
+    ).toMatchObject({
       state: "accepted",
       itemId: accepted.itemId,
     });
 
-    const { sources, connectors } = await service().listSources(id);
+    const { sources, connectors } = await given(service().listSources(id, {}));
     expect(sources).toEqual([]);
     const connector = connectors.find((c) => c.fields.some((f) => f.type === "url" && f.required));
     if (!connector) throw new Error("no connector with an address field");
@@ -602,6 +847,7 @@ describe("the assistant's Encyclopedia, Acquisitions and Feeds", () => {
     const entries = await service().listEntries(id, { sourceId: subscribed.sourceId });
     expect(entries).toEqual({
       entries: [expect.objectContaining({ id: entryId, state: "unread" })],
+      next: null,
     });
     const saved = await service().saveEntry(caller(id), { entryId });
     if ("error" in saved) throw new Error(saved.error);
@@ -619,8 +865,10 @@ describe("the assistant's Encyclopedia, Acquisitions and Feeds", () => {
         action,
       ).toBe(true);
     }
-    expect((await service().listAcquisitions(id)).acquisitions[0]?.state).toBe("pending");
-    expect((await service().listSources(id)).sources).toEqual([]);
+    expect((await given(service().listAcquisitions(id, {}))).acquisitions[0]?.state).toBe(
+      "pending",
+    );
+    expect((await given(service().listSources(id, {}))).sources).toEqual([]);
     expect(await new Library(env.DB, id).getItem(saved.itemId)).toBeNull();
   });
 
@@ -642,7 +890,9 @@ describe("the assistant's Encyclopedia, Acquisitions and Feeds", () => {
     const logged = activities.find((a) => a.action === "accept_acquisition");
     expect(logged).toMatchObject({ role: "assistant", targetId: kept.id });
     expect((await call(`/activity/${logged?.id}/undo`, { method: "POST", cookie })).ok).toBe(true);
-    expect((await service().listAcquisitions(id)).acquisitions[0]?.state).toBe("pending");
+    expect((await given(service().listAcquisitions(id, {}))).acquisitions[0]?.state).toBe(
+      "pending",
+    );
     expect(await new Library(env.DB, id).getItem(kept.id)).not.toBeNull();
   });
 });

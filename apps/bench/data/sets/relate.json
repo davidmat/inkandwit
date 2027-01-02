@@ -8,7 +8,7 @@
     {
       "key": "contradicts",
       "name": "contradicts",
-      "definition": "A disputes, refutes or is in tension with B"
+      "definition": "A and B make claims about the same thing that cannot both be true; a contrast or a difference both could agree on is not one"
     },
     {
       "key": "extends",
@@ -74,6 +74,19 @@
       "a": "Highlighting is a passive activity that gives the illusion of learning without improving recall.",
       "b": "Active engagement with a text, such as highlighting or note taking, improves retention.",
       "relation": "contradicts"
+    },
+    {
+      "id": "con-5",
+      "a": "A spirit duplicator's master gives about 40 good copies before the dye runs out.",
+      "b": "One master of a spirit duplicator lasts for thousands of copies without fading.",
+      "relation": "contradicts"
+    },
+    {
+      "id": "contrast-1",
+      "a": "On a spirit master the wax is a mirror image of what was typed, so that it prints the right way round when it touches the paper.",
+      "b": "On a hectograph the original is written the right way round: the gelatin takes it up as a mirror image and turns it back when it prints.",
+      "relation": null,
+      "accepts": ["supports", "extends"]
     },
     {
       "id": "ext-1",

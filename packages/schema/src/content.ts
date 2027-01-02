@@ -8,12 +8,18 @@ import { z } from "zod";
 export const Mark = z.enum(["bold", "italic", "code", "strike", "sub", "sup"]);
 export type Mark = z.infer<typeof Mark>;
 
-/** A run of text with formatting, or inline math. Line breaks are "\n" inside text. */
+/**
+ * A run of text with formatting, or inline math. Line breaks are "\n" inside text. A run another
+ * run of the same text leads to has an `id`, and the one that leads there names it in `to`: a
+ * note's number and its note, a link to a heading (decision 1632).
+ */
 export const Inline = z.union([
   z.object({
     text: z.string(),
     marks: z.array(Mark).optional(),
     href: z.string().optional(),
+    id: z.string().optional(),
+    to: z.string().optional(),
   }),
   z.object({ math: z.string() }),
 ]);
@@ -39,7 +45,9 @@ export type Block =
   | { type: "math"; latex: string }
   | VideoBlock
   | AudioBlock
-  | EmbedBlock;
+  | EmbedBlock
+  /** A break between two parts of a text (`<hr>`). It has no text of its own. */
+  | { type: "rule" };
 
 /** A picture in the body, or a drawing kept from the page (`data:image/svg+xml`, decision 1059). */
 export interface ImageBlock {
@@ -47,6 +55,9 @@ export interface ImageBlock {
   src: string;
   alt: string;
   caption?: Inline[];
+  /** Its size in pixels as its page gives it, so the reader keeps its place before it loads. */
+  width?: number;
+  height?: number;
   /**
    * What the picture shows, in a model's words (decision 1065). Not part of the text model: search,
    * the summary and the Librarian read it, and a screen reader hears it where `alt` is empty.
@@ -63,8 +74,13 @@ export interface VideoBlock {
   src: string;
   poster?: string;
   caption?: Inline[];
+  /** Its size in pixels as its page gives it. */
+  width?: number;
+  height?: number;
   /** Seconds. */
   duration?: number;
+  /** The second the page starts it at. */
+  start?: number;
   /** A silent clip that repeats (what X calls a GIF). */
   loop?: boolean;
   captions?: Captions[];
@@ -101,7 +117,15 @@ export interface EmbedBlock {
   title?: string;
 }
 
-export type TableRow = { cells: { header: boolean; content: Inline[] }[] };
+/** A cell over more than one column or row says over how many. */
+export interface TableCell {
+  header: boolean;
+  content: Inline[];
+  colspan?: number;
+  rowspan?: number;
+}
+
+export type TableRow = { cells: TableCell[] };
 
 export const BlockType = z.enum([
   "paragraph",
@@ -115,6 +139,7 @@ export const BlockType = z.enum([
   "video",
   "audio",
   "embed",
+  "rule",
 ]);
 export type BlockType = z.infer<typeof BlockType>;
 
@@ -124,7 +149,14 @@ const TimeRangeSchema = z.object({
 });
 
 const TableRowSchema = z.object({
-  cells: z.array(z.object({ header: z.boolean(), content: z.array(Inline) })),
+  cells: z.array(
+    z.object({
+      header: z.boolean(),
+      content: z.array(Inline),
+      colspan: z.number().int().min(2).optional(),
+      rowspan: z.number().int().min(2).optional(),
+    }),
+  ),
 });
 
 const CaptionsSchema = z.object({ src: z.string(), language: z.string().optional() });
@@ -161,6 +193,8 @@ export const Block: z.ZodType<Block> = z.lazy(() =>
       src: z.string(),
       alt: z.string(),
       caption: z.array(Inline).optional(),
+      width: z.number().positive().optional(),
+      height: z.number().positive().optional(),
       description: z.string().optional(),
     }),
     z.object({ type: z.literal("table"), rows: z.array(TableRowSchema) }),
@@ -170,7 +204,10 @@ export const Block: z.ZodType<Block> = z.lazy(() =>
       src: z.string(),
       poster: z.string().optional(),
       caption: z.array(Inline).optional(),
+      width: z.number().positive().optional(),
+      height: z.number().positive().optional(),
       duration: z.number().nonnegative().optional(),
+      start: z.number().positive().optional(),
       loop: z.boolean().optional(),
       captions: z.array(CaptionsSchema).optional(),
       transcript: z.array(Block).optional(),
@@ -185,6 +222,7 @@ export const Block: z.ZodType<Block> = z.lazy(() =>
       transcript: z.array(Block).optional(),
     }),
     z.object({ type: z.literal("embed"), url: z.string(), title: z.string().optional() }),
+    z.object({ type: z.literal("rule") }),
   ]),
 ) as z.ZodType<Block>;
 

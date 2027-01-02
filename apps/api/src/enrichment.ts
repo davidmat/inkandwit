@@ -30,6 +30,7 @@ import { writeSourcePage } from "./encyclopedia/sources";
 import { Library } from "./library";
 import { visualIndexText } from "./media";
 import { accountOpenIn } from "./members";
+import { passagesOfEnriched } from "./passages";
 import { appendToItemIndex, indexStatements } from "./search";
 import { onceFor } from "./shared-work";
 import { newId, now, sha256Hex } from "./util";
@@ -186,11 +187,13 @@ export async function enrichItem(
         topics: [...chosen.values()],
         extra,
       });
-      return;
+      break;
     } catch (error) {
       if (attempt >= 3 || !nameTaken(error)) throw error;
     }
   }
+  // Last: the item is enriched without them, and they are the one part that can take a while.
+  await passagesOfEnriched(db, vectors, models, userId, itemId, input.text);
 }
 
 /** Whether a batch failed because a tag or Topic of the same name was created meanwhile. */
@@ -682,7 +685,10 @@ export async function itemEnrichment(
       .all<Tag>(),
     db
       .prepare(
-        `SELECT t.id, t.name, t.description FROM item_topics it JOIN topics t ON t.id = it.topic_id
+        `SELECT t.id, t.name, t.description, p.id AS pageId
+         FROM item_topics it JOIN topics t ON t.id = it.topic_id
+         LEFT JOIN pages p ON p.user_id = it.user_id AND p.topic_id = it.topic_id
+           AND p.deleted_at IS NULL AND p.status = 'active'
          WHERE it.user_id = ? AND it.item_id = ? AND it.deleted_at IS NULL ORDER BY t.name`,
       )
       .bind(userId, itemId)

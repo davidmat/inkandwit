@@ -197,11 +197,25 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
     const shown = values.slice(from);
     if (shown.some((value) => value !== 0)) figures[name] = shown;
   }
+  /** The days before, where the ninety there are reach so far back. */
+  const before = (): PortalStatistics["before"] =>
+    from < span
+      ? null
+      : {
+          sums: Object.fromEntries(
+            Object.entries(all).map(([name, values]) => [
+              name,
+              values.slice(from - span, from).reduce((sum, value) => sum + value, 0),
+            ]),
+          ),
+          members: all.members?.[from - 1] ?? 0,
+        };
   return {
     days: Array.from({ length: span }, (_, i) => first + (from + i) * DAY_MS),
     closed: Array.from({ length: span }, (_, i) => i < span - 1),
     rolledAt: at - 12 * 60_000,
     figures,
+    before: before(),
     month: { spentMicroEur: 41_300_000, ceilingMicroEur: 150_000_000 },
     groups: demoGroups(at),
   };

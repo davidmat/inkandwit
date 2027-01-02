@@ -4,7 +4,7 @@
  * accepts or declines on the card, and outside assistants accept over MCP.
  */
 import type { Acquisition, AcquisitionState } from "@library/schema";
-import { Cards } from "./cards";
+import { Cards, cursorParts } from "./cards";
 import { changeRow } from "./changes";
 import { newId, now } from "./util";
 
@@ -63,6 +63,29 @@ export class Acquisitions {
       .bind(this.userId, state ?? null, state ?? null)
       .all<AcquisitionRow>();
     return results.map(toAcquisition);
+  }
+
+  /** One state's suggestions, newest first, a page at a time. */
+  async page(
+    state: AcquisitionState,
+    limit: number,
+    before?: string,
+  ): Promise<{ acquisitions: Acquisition[]; next: string | null }> {
+    const [at, id] = before ? cursorParts(before) : [Number.MAX_SAFE_INTEGER, ""];
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${ACQUISITION_COLUMNS} FROM acquisitions WHERE user_id = ? AND deleted_at IS NULL
+         AND state = ? AND (created_at < ? OR (created_at = ? AND id > ?))
+         ORDER BY created_at DESC, id LIMIT ?`,
+      )
+      .bind(this.userId, state, at, at, id, limit + 1)
+      .all<AcquisitionRow>();
+    const acquisitions = results.slice(0, limit).map(toAcquisition);
+    const last = acquisitions.at(-1);
+    return {
+      acquisitions,
+      next: results.length > limit && last ? `${last.createdAt}.${last.id}` : null,
+    };
   }
 
   async get(id: string): Promise<Acquisition | null> {
