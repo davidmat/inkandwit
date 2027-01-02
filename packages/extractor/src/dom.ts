@@ -637,6 +637,18 @@ export function ownMedia(document: Document): LinkedMedia[] {
 /** Ad slot labels news sites print where an ad loads ("Advertisement", "Skip advertisement"). */
 const AD_LABEL = /^(skip\s+)?advertisement$/i;
 
+/**
+ * What platforms set into a text of their own making: DEV's adverts, the icon of the site on a
+ * link card (Discourse, DEV), and the face beside a name in a quote on Discourse.
+ */
+const SET_IN = [
+  ".js-billboard",
+  ".body-billboard-container",
+  "aside.onebox img.site-icon",
+  "aside.quote > .title img.avatar",
+  ".c-embed img.c-embed__favicon",
+].join(", ");
+
 /** The most text a media player's figure holds outside its caption. */
 const MAX_PLAYER_TEXT = 120;
 
@@ -647,6 +659,7 @@ const MAX_PLAYER_TEXT = 120;
  * media, not its text).
  */
 export function removeNewsFurniture(document: Document, url?: string): void {
+  for (const el of Array.from(document.querySelectorAll(SET_IN))) el.remove();
   for (const el of Array.from(document.querySelectorAll("p, a, span, div"))) {
     if (!el.isConnected || el.children.length > 0) continue;
     if (AD_LABEL.test((el.textContent ?? "").replace(/\s+/g, " ").trim())) el.remove();

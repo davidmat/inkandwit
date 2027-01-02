@@ -15,6 +15,9 @@
   "cloudflare-blog-workers-isolates": {
     "author": "The byline is text without metadata (#1211)."
   },
+  "devto-embed-speaker-deck": {
+    "links": "Defuddle keeps only the words of a linked heading (#1211)."
+  },
   "eli-bendersky-closures": {
     "published": "The day stands only in the page's text (#1211)."
   },
