@@ -8,7 +8,7 @@ import type { ItemType } from "@library/schema";
 import type { FetchError } from "@library/schema/fetch";
 import { itemTypeForFileName } from "@library/schema/urls";
 import { fileItemType } from "./documents";
-import { StageSkipped, TryLater } from "./reasons";
+import { SAVE_IT_YOURSELF, StageSkipped, TryLater } from "./reasons";
 
 /** The media type a file is stored as when its server gave none the library reads. */
 export const FILE_MEDIA_TYPES: Record<string, string> = {
@@ -207,10 +207,6 @@ function siteOf(url: string): string {
     return "The site";
   }
 }
-
-/** The ways a member hands over a page our server is not given. */
-export const SAVE_IT_YOURSELF =
-  "Save it with the Chrome extension, or share it from Safari on your iPhone: both send the page as you see it, signed in.";
 
 /** What an item says when the site refused our server in words no known wall uses. */
 export function refusedMessage(url: string): string {

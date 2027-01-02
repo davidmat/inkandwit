@@ -8,8 +8,8 @@
 import { postTitle, xSize, xVideoHtml } from "@library/extractor/server";
 import { blueskyPost, serverPost, surelyServerPost } from "@library/schema";
 import { FetchError, publicFetch, readTextCapped } from "@library/schema/fetch";
-import { StageSkipped, TryLater } from "../reasons";
-import { retryAfter, SAVE_IT_YOURSELF, troubledMessage } from "../what-came";
+import { SAVE_IT_YOURSELF, StageSkipped, TryLater } from "../reasons";
+import { retryAfter, troubledMessage } from "../what-came";
 import { failureOfStatus, integrationOn, recordCall } from "./gateway";
 
 /** Bluesky's public service, the host its documentation names for reads without an account. */

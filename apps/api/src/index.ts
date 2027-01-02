@@ -168,6 +168,7 @@ import {
   extensionSignIn,
 } from "./extension-sign-in";
 import { DayFull, restingNow } from "./fair-use";
+import { saysMore } from "./fuller-page";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
 import { xHasMore } from "./integrations/x-api";
@@ -423,6 +424,10 @@ api.post("/items", async (c) => {
     (await xHasMore(c.env.DB, c.var.userId, known.item.id, body.data.url))
   )
     known.action = "recapture";
+  // A page the member's browser sent before, which showed less of it then: before a sign-in, or as
+  // the phone read it by itself (decision 1972).
+  if (known?.action === "same" && html !== undefined && known.item.status === "ready")
+    if (await saysMore(c.env, library, known.item.id, html)) known.action = "recapture";
   if (known?.action === "same")
     return c.json(
       {

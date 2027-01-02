@@ -679,6 +679,7 @@
   "Item.publishedOn": "anything",
   "Item.readingFraction": "number",
   "Item.readingOffset": "integer | null",
+  "Item.refused": "may be missing, boolean",
   "Item.resurfaced": "boolean",
   "Item.shelf": "Shelf",
   "Item.shelfChangedAt": "number",

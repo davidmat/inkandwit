@@ -125,6 +125,8 @@ export const noFetch: StageDeps = {
   followLink: async (url) => {
     throw new Error(`unexpected look at where ${url} leads`);
   },
+  // A page a site refuses is looked for in its feed (decision 1970): none is there.
+  fetchSource: async () => new Response("", { status: 404 }),
   runner: () => (model, body, workload) => gateway.runner(model, body, workload),
 };
 
