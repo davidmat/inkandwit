@@ -84,6 +84,27 @@ final class PadTests: XCTestCase {
         }
     }
 
+    /// A place with the window to itself has its name in line with what stands under it.
+    func testTheNameOfAPlaceStandsOverItsRows() {
+        continueAfterFailure = true
+        for (place, name) in [("collections", "Collections"), ("desk", "Writing desk"), ("search", "Search")] {
+            for window in [[], ["-narrow", "YES"]] where place == "search" || window.isEmpty {
+                let app = open(["-place", place, "-search", "agents"] + window)
+                let row = app.cells.firstMatch
+                XCTAssert(row.waitForExistence(timeout: 60), "\(place) shows nothing")
+                sleep(1)
+                let names = app.staticTexts.matching(NSPredicate(format: "label == %@", name))
+                let title = names.allElementsBoundByIndex.filter { $0.frame.height > 28 }.first
+                let words = row.staticTexts.firstMatch
+                XCTAssertNotNil(title, "\(place) \(window) has no title")
+                if let title, words.exists {
+                    XCTAssertEqual(title.frame.minX, words.frame.minX, accuracy: 24, "\(place) \(window)")
+                }
+                app.terminate()
+            }
+        }
+    }
+
     // MARK: Two columns
 
     private let first = "The bitter lesson, revisited"

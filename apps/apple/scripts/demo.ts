@@ -351,7 +351,7 @@ export const DEMO = {
     "/membership": F.MEMBERSHIP,
     "/push/key": { publicKey: null, apps: true } satisfies PushKey,
     "/push/devices": { devices: [] } satisfies PushDeviceList,
-    "/membership/card": F.MEMBERSHIP_CARD,
+    "/membership/card": { ...F.MEMBERSHIP_CARD, name: "Ada" },
     "/memories": { memories: F.OWNER_MEMORIES } satisfies OwnerMemoryList,
   },
 };

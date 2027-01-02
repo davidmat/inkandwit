@@ -46,8 +46,8 @@ extension View {
         safeAreaBar(edge: .top, spacing: 0) {
             picker()
                 .pickerStyle(.segmented)
-                .frame(maxWidth: ThisDevice.isPad ? 560 : nil)
                 .padding(.horizontal, Theme.margin)
+                .frame(maxWidth: ThisDevice.isPad ? Theme.readable : nil)
                 .padding(.vertical, 8)
         }
         .scrollEdgeEffectStyle(.hard, for: .top)

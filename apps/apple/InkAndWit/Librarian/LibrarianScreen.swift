@@ -4,6 +4,7 @@ import SwiftUI
 struct LibrarianScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(LibrarianModel.self) private var librarian
+    @Environment(\.hasRoom) private var hasRoom
 
     var body: some View {
         @Bindable var librarian = librarian
@@ -21,6 +22,7 @@ struct LibrarianScreen: View {
                     ForEach(LibrarianModel.Place.allCases) { Text($0.words).tag($0) }
                 }
             }
+            .heading("Librarian", isShown: hasRoom)
             .onPaper()
             .navigationTitle("Librarian")
             .tabTitle(hasSwitch: true)
