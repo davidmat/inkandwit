@@ -266,6 +266,30 @@ What they showed (the interval in brackets holds the mean difference 19 times in
 - **`agent` is tied for every model**, on questions over a shelf in the prompt and without the Librarian's tools. That is no reason to change its model ([#1056](https://github.com/davidmat/inkandwit/issues/1056)).
 - No OpenAI model answered on staging ([#579](https://github.com/davidmat/inkandwit/issues/579)), so `text-embedding-3-small` keeps its older score.
 
+### The newest models (02/01/2027)
+
+Run `5b4070c3` on staging (€2.25 of €8, judged by `google/gemini-3.8-flash`, which caught 6 of 6 planted faults for each of the two workloads it marks) compares the models added for [#1283](https://github.com/davidmat/inkandwit/issues/1283) with those in use. Time is the mean of a case. The judge is newer than that of `cd92abec`, so the scores of summarise and agent compare within this table only.
+
+| Workload | Model | Score | Failed | Cost a case | Time a case |
+| --- | --- | --- | --- | --- | --- |
+| summarise | anthropic/claude-sonnet-5.6 (low, in use) | 0.962 | 0 of 28 | €0.0156 | 4.0 s |
+| summarise | anthropic/claude-opus-5.6 (medium) | 0.968 | 0 of 28 | €0.0317 | 4.6 s |
+| agent | anthropic/claude-sonnet-5.6 (high, in use) | 0.950 | 0 of 20 | €0.0043 | 1.9 s |
+| agent | anthropic/claude-opus-5.6 (medium) | 0.930 | 0 of 20 | €0.0083 | 2.8 s |
+| decide | @cf/cloudflare/clef (in use) | 0.964 | 0 of 31 | €0.0002 | 0.2 s |
+| decide | @cf/cloudflare/clef-2 | 0.951 | 0 of 31 | €0.0002 | 0.1 s |
+| decide | google/gemini-decision-2 | 0.890 | 0 of 31 | under €0.0001 | 0.2 s |
+| transcribe | @cf/openai/whisper-large-v3-turbo (in use) | 0.943 | 0 of 21 | €0.0002 | 2.4 s |
+| transcribe | xai/grok-stt | 0.947 | 0 of 21 | €0.0005 | 0.6 s |
+
+What they showed (decision 1996):
+
+- **Opus 5.6 is level with Sonnet 5.6 at twice the cost**, on summaries and on questions over a shelf. The Librarian's real runs are not measured here ([#1056](https://github.com/davidmat/inkandwit/issues/1056)).
+- **Clef 2 is level with Clef**, and Gemini Decision 2 is below both.
+- **Grok is level with Whisper** and four times as fast, at three times the cost, and sends the sound to one more company.
+- **Nova-3 has no score**: it refused every recording for the shape of our request, which decision 1995 repairs.
+- The recording `kennedy-american-university-1963` is over the bench's 20 MB for a file, so it was left out for every model.
+
 ### One call or two for a summary (25/12/2026)
 
 Decision 1000 said the app would ask for a summary in two calls only once the bench found the two as good as the one. Two runs on staging the same afternoon, on the same 24 cases with Claude Sonnet 5.5, judged by `google/gemini-3.7-flash` (named in the request, decision 1002, because the configured judge gave no answer that day, [#579](https://github.com/davidmat/inkandwit/issues/579)):

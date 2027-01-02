@@ -385,6 +385,16 @@ describe("model repair through AI Gateway", () => {
     ]);
   });
 
+  it("sends sound as a stream to Workers AI itself, which the gateway does not pass on", async () => {
+    const run = vi.fn(async () => ({}));
+    const runner = gatewayRunner({ AI: { run } as never, AI_GATEWAY_ID: "library" }, "u1");
+    const audio = { body: new Uint8Array([1, 2]), contentType: "audio/mpeg" };
+    await runner("@cf/some/speech", { audio, punctuate: true }, "transcribe", {});
+    const [, body, options] = run.mock.calls[0] as unknown as [string, never, object];
+    expect((body as { audio: { body: unknown } }).audio.body).toBeInstanceOf(ReadableStream);
+    expect(options).not.toHaveProperty("gateway");
+  });
+
   it("pins Google models to Google AI Studio, where the gateway holds the key", () => {
     expect(workloadConfig(env).providers).toEqual({ google: "google-ai-studio" });
   });

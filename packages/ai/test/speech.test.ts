@@ -1,6 +1,6 @@
 /** The speech models' requests and answers (decision 1990). */
 import { describe, expect, it } from "vitest";
-import { heardLanguage, readSpeech, speechBody, WHOLE_BYTES } from "../src/index.ts";
+import { bindingBody, heardLanguage, readSpeech, speechBody, WHOLE_BYTES } from "../src/index.ts";
 
 const audio = new Uint8Array([1, 2, 3]);
 
@@ -11,18 +11,30 @@ describe("what a speech model is asked", () => {
       language: "nl",
     });
     expect(speechBody("deepgram", audio, { mediaType: "audio/ogg" })).toEqual({
-      audio: { body: "AQID", contentType: "audio/ogg" },
+      audio: { body: audio, contentType: "audio/ogg" },
       detect_language: true,
       punctuate: true,
     });
     expect(speechBody("deepgram", audio, { language: "nl" })).toEqual({
-      audio: { body: "AQID", contentType: "audio/mpeg" },
+      audio: { body: audio, contentType: "audio/mpeg" },
       language: "nl",
       punctuate: true,
     });
     expect(speechBody("xai", audio, { language: "nl", mediaType: "audio/mp4" })).toEqual({
       file: "data:audio/mp4;base64,AQID",
     });
+  });
+
+  it("goes as a stream, past the gateway, to a model that takes no text for sound", async () => {
+    const sent = bindingBody(speechBody("deepgram", audio, { language: "nl" }));
+    expect(sent.direct).toBe(true);
+    const body = sent.body as { audio: { body: ReadableStream; contentType: string } };
+    expect(body).toMatchObject({ language: "nl", audio: { contentType: "audio/mpeg" } });
+    expect(new Uint8Array(await new Response(body.audio.body).arrayBuffer())).toEqual(audio);
+    for (const protocol of ["whisper", "xai"] as const) {
+      const other = speechBody(protocol, audio, {});
+      expect(bindingBody(other)).toEqual({ body: other, direct: false });
+    }
   });
 
   it("says what the file is by its first bytes, where nobody said", () => {

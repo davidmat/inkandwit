@@ -72,10 +72,10 @@
       },
       "scores": {
         "summarise": {
-          "score": 0.973,
+          "score": 0.962,
           "cases": 28,
           "failed": 0,
-          "run": "cd92abec",
+          "run": "5b4070c3",
           "date": "2027-01-02",
           "version": "dfba3ea64259+7aeedade1836",
           "effort": "low"
@@ -90,13 +90,13 @@
           "effort": "low"
         },
         "agent": {
-          "score": 0.93,
+          "score": 0.95,
           "cases": 20,
           "failed": 0,
-          "run": "cd92abec",
+          "run": "5b4070c3",
           "date": "2027-01-02",
           "version": "4fe5412c07a7+4ade4aadcf0a",
-          "effort": "low"
+          "effort": "high"
         },
         "describe": {
           "score": 0.615,
@@ -121,7 +121,27 @@
         "cacheRead": 0.2,
         "cacheWrite": 5
       },
-      "note": "Anthropic's strongest here, at twice Sonnet's price, and not measured yet. Anthropic keeps what it is sent for 30 days, and its reviewers may read what its safety systems flag"
+      "note": "Anthropic's strongest here, at twice Sonnet's price, and level with it on summaries and on questions over a shelf (bench, 02/01/2027). Anthropic keeps what it is sent for 30 days, and its reviewers may read what its safety systems flag",
+      "scores": {
+        "summarise": {
+          "score": 0.968,
+          "cases": 28,
+          "failed": 0,
+          "run": "5b4070c3",
+          "date": "2027-01-02",
+          "version": "dfba3ea64259+7aeedade1836",
+          "effort": "medium"
+        },
+        "agent": {
+          "score": 0.93,
+          "cases": 20,
+          "failed": 0,
+          "run": "5b4070c3",
+          "date": "2027-01-02",
+          "version": "4fe5412c07a7+4ade4aadcf0a",
+          "effort": "medium"
+        }
+      }
     },
     {
       "model": "anthropic/claude-haiku-5.5",
@@ -306,7 +326,7 @@
           "score": 0.964,
           "cases": 31,
           "failed": 0,
-          "run": "cd92abec",
+          "run": "5b4070c3",
           "date": "2027-01-02",
           "version": "15179f4d7b1d+ba40369774be"
         }
@@ -322,7 +342,17 @@
         "input": 0.24,
         "output": 0
       },
-      "note": "Follows Clef at the same price. Not measured yet: how sure it is of an answer differs from Clef, and the app's floors were measured with Clef"
+      "note": "Follows Clef at the same price. Level with Clef and a little faster (bench, 02/01/2027), but how sure it is of an answer differs from Clef, and the app's floors were measured with Clef",
+      "scores": {
+        "decide": {
+          "score": 0.951,
+          "cases": 31,
+          "failed": 0,
+          "run": "5b4070c3",
+          "date": "2027-01-02",
+          "version": "15179f4d7b1d+ba40369774be"
+        }
+      }
     },
     {
       "model": "@cf/cloudflare/clef-flash",
@@ -376,7 +406,17 @@
         "input": 0.1,
         "output": 0
       },
-      "note": "Follows Gemini Decision 1 at the same price. Not measured yet"
+      "note": "Follows Gemini Decision 1 at the same price. Measured below Clef (bench, 02/01/2027)",
+      "scores": {
+        "decide": {
+          "score": 0.89,
+          "cases": 31,
+          "failed": 0,
+          "run": "5b4070c3",
+          "date": "2027-01-02",
+          "version": "15179f4d7b1d+ba40369774be"
+        }
+      }
     },
     {
       "model": "@cf/qwen/qwen3-embedding-0.6b",
@@ -495,7 +535,17 @@
         "output": 0
       },
       "protocol": "whisper",
-      "note": "About €0.03 an hour. Takes an MP3 or AAC of any length, and other files up to 24 MB"
+      "note": "About €0.03 an hour. Takes an MP3 or AAC of any length, and other files up to 24 MB",
+      "scores": {
+        "transcribe": {
+          "score": 0.943,
+          "cases": 21,
+          "failed": 0,
+          "run": "5b4070c3",
+          "date": "2027-01-02",
+          "version": "9b11a962ce20+b534211ccc33"
+        }
+      }
     },
     {
       "model": "@cf/deepgram/nova-3",
@@ -521,7 +571,17 @@
         "input": 27.78,
         "output": 0
       },
-      "note": "Sends the sound to SpaceXSI, which made xAI's Grok its own, in the United States. About €0.09 an hour. Files other than MP3 and AAC up to 18 MB. Not measured yet"
+      "note": "Sends the sound to SpaceXSI, which made xAI's Grok its own, in the United States. About €0.09 an hour. Files other than MP3 and AAC up to 18 MB. Level with Whisper on the bench and four times as fast (02/01/2027)",
+      "scores": {
+        "transcribe": {
+          "score": 0.947,
+          "cases": 21,
+          "failed": 0,
+          "run": "5b4070c3",
+          "date": "2027-01-02",
+          "version": "9b11a962ce20+b534211ccc33"
+        }
+      }
     },
     {
       "model": "exa",
