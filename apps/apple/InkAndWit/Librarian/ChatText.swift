@@ -33,7 +33,7 @@ struct ChatText: View {
                         .padding(.leading, 14)
                         .overlay(alignment: .leading) { Ink.inkMuted.color.frame(width: 2) }
                 case .code: Text(line.words).font(.callout.monospaced())
-                case .table(let rows): ChatTable(rows: rows)
+                case .table(let rows): ChatTable(rows: rows).padding(.bottom, 10)
                 case .item(let mark):
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(mark).monospacedDigit().foregroundStyle(Ink.inkMuted)
