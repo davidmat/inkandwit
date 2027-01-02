@@ -1,3 +1,4 @@
+import { heard } from "@library/i18n";
 import type { ConnectorInfo, Source, SourceDiscovery } from "@library/schema";
 import { type FormEvent, useId, useState } from "react";
 import type { Api } from "./api";
@@ -197,16 +198,16 @@ export function SubscribeDialog({
             >
               {connectors.map((c) => (
                 <option key={c.kind} value={c.kind}>
-                  {c.label}
+                  {heard(c.label)}
                 </option>
               ))}
             </select>
           </label>
         )}
-        <small>{connector.description}</small>
+        <small>{heard(connector.description)}</small>
         {connector.fields.map((field) => (
           <label key={field.name}>
-            {field.label}
+            {heard(field.label)}
             <input
               type="text"
               inputMode={field.type === "url" ? "url" : "text"}
@@ -220,7 +221,7 @@ export function SubscribeDialog({
               value={values[field.name] ?? ""}
               onChange={(e) => change({ ...values, [field.name]: e.target.value })}
             />
-            {field.help && <small>{field.help}</small>}
+            {field.help && <small>{heard(field.help)}</small>}
           </label>
         ))}
         {found.length ? (
