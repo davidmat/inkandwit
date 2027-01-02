@@ -77,7 +77,7 @@ struct ChatText: View {
         let start = text.lastIndex(where: \.isNewline).map { text.index(after: $0) } ?? text.startIndex
         // A row of a table waits for its last bar, and the names of its columns for the rule under them.
         func isRow(_ line: Substring) -> Bool { line.drop { $0 == " " }.hasPrefix("|") }
-        if isRow(text[start...]), text[start...].trimmed.wholeMatch(of: /\|.*[^\\]\|/) == nil {
+        if isRow(text[start...]), String(text[start...]).trimmed.wholeMatch(of: /\|.*[^\\]\|/) == nil {
             return settled(String(text[..<start]))
         }
         let table = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
