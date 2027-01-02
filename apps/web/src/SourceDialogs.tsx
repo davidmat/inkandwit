@@ -1,6 +1,7 @@
 /** The dialogs of Feeds' sources: one source's settings, ending a subscription, and an import. */
 import type { ImportedSource, Source, SourceContent } from "@library/schema";
 import { type FormEvent, useState } from "react";
+import { Status } from "./announce";
 import { Dialog, Said } from "./Layout";
 
 /** The name a source is listed under. */
@@ -200,11 +201,11 @@ export function ImportReport({
   return (
     <Dialog title="Import" onClose={onClose}>
       <div className="stack-form">
-        <p role="status">
+        <Status>
           {sources === null
             ? "Importing… A long list takes some seconds."
             : `${added} of ${sources.length} ${sources.length === 1 ? "subscription" : "subscriptions"} added. New ones fill in after their first check.`}
-        </p>
+        </Status>
         {sources ? (
           <>
             <ul className="import-report" aria-label="Imported subscriptions">

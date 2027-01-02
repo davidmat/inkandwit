@@ -21,6 +21,7 @@ import {
   withPlace,
 } from "@library/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Status } from "./announce";
 import type { Api } from "./api";
 import { useBarsAway } from "./bars";
 import { Contents } from "./Contents";
@@ -124,7 +125,9 @@ export function ItemPage({
   // the narrowest phones every move but the first. At 320 pixels the bar ran 31 past the window,
   // and a PDF's bar 50 past it on any phone.
   const phone = useMedia("(max-width: 800px)");
-  const tight = useMedia("(max-width: 389px)");
+  // 389 px at the usual text size. An `em` here is the browser's own, so with larger text the bar
+  // folds on a wider phone too (decision 1653).
+  const tight = useMedia("(max-width: 24.3125em)");
   const { detailsOpen, setDetailsOpen, showDetails, detailsButton, railRef } = useDetails();
   const articleRef = useRef<HTMLDivElement>(null);
   const loaded = item !== null;
@@ -800,13 +803,13 @@ export function ItemPage({
         </span>
       ) : null}
       {deleted ? (
-        <p className="undo-notice" role="status">
+        <Status className="undo-notice">
           <span>Deleted “{item.title ?? item.url}”.</span>
           <button type="button" onClick={() => void undoDelete()}>
             Undo
           </button>
           <a href="/deleted">Deleted items</a>
-        </p>
+        </Status>
       ) : (
         <div className={item.status === "ready" ? "reader-layout" : undefined}>
           <div className="reader-main">
@@ -873,9 +876,7 @@ export function ItemPage({
                 }}
               />
             ) : item.status !== "ready" ? (
-              <p className="muted" role="status">
-                Still processing…
-              </p>
+              <Status className="muted">Still processing…</Status>
             ) : content === null && item.type !== "video" && item.type !== "audio" ? (
               <Loading rows={8} label="Loading the text…" />
             ) : null}
@@ -964,11 +965,11 @@ export function ItemPage({
       )}
 
       {capturingRegion && (
-        <p role="status" className="floating region-help">
+        <Status className="floating region-help">
           {phone
             ? "Drag a rectangle on a page, or press two of its corners."
             : "Drag a rectangle on a page, or press two of its corners. With the keyboard, the arrows move a frame, Shift and the arrows size it, and Enter captures it. Esc cancels."}
-        </p>
+        </Status>
       )}
 
       {activeHighlight && (

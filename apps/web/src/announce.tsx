@@ -59,8 +59,17 @@ export function Announcer() {
  * A line about what was done, which comes and goes with its words. It is a status to who finds it
  * in the page; it is read aloud by the region above, so its own is off and nothing is said twice.
  */
-export function Status({ className, children }: { className?: string; children: ReactNode }) {
-  const line = useRef<HTMLParagraphElement>(null);
+export function Status({
+  as: Line = "p",
+  className,
+  children,
+}: {
+  /** A `div` where the line holds paragraphs of its own. */
+  as?: "p" | "div";
+  className?: string;
+  children: ReactNode;
+}) {
+  const line = useRef<HTMLParagraphElement & HTMLDivElement>(null);
   const last = useRef("");
   useEffect(() => {
     const text = line.current?.textContent ?? "";
@@ -68,9 +77,9 @@ export function Status({ className, children }: { className?: string; children: 
     last.current = text;
   });
   return (
-    <p ref={line} role="status" aria-live="off" className={className}>
+    <Line ref={line} role="status" aria-live="off" className={className}>
       {children}
-    </p>
+    </Line>
   );
 }
 
