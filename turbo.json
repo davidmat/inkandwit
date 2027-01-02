@@ -27,7 +27,7 @@
       "persistent": true
     },
     "@library/apple#build": {
-      "outputs": ["InkAndWit/Reader/**", "InkAndWit/Demo/**"],
+      "outputs": ["InkAndWit/Reader/**", "InkAndWit/Demo/**", "*/*.xcstrings", "InkAndWitShare/Page.js"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/web/screens/**",
@@ -188,7 +188,9 @@
         "$TURBO_ROOT$/apps/site/*.html",
         "$TURBO_ROOT$/apps/site/controller.ts",
         "$TURBO_ROOT$/apps/extension/src/**",
-        "$TURBO_ROOT$/apps/extension/manifest.json"
+        "$TURBO_ROOT$/apps/extension/manifest.json",
+        "$TURBO_ROOT$/apps/apple/words.json",
+        "$TURBO_ROOT$/apps/apple/reader/**"
       ]
     },
     "@library/mcp#test": {

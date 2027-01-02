@@ -25,10 +25,18 @@ nonisolated struct Heard: Sendable {
     private let words: [String: String]
     private let shapes: [Shape]
 
-    init(words: [String: String]) {
+    private let pluralForm: @Sendable (Int) -> String
+
+    /// The catalogue answers what the form of a number is called in the app's language.
+    init(
+        words: [String: String],
+        pluralForm: @escaping @Sendable (Int) -> String = { String(localized: "Plural form \($0)") }
+    ) {
         self.words = words
+        self.pluralForm = pluralForm
         // The one with the most words of its own first, so none is taken for a looser one.
-        shapes = words.keys.compactMap(Self.shape)
+        // Not the forms of a sentence, which `form` finds by its key.
+        shapes = words.keys.filter { !$0.contains(/@(zero|one|two|few|many)?$/) }.compactMap(Self.shape)
             .sorted { ($0.parts.joined().count, $0.key) > ($1.parts.joined().count, $1.key) }
     }
 
@@ -37,7 +45,7 @@ nonisolated struct Heard: Sendable {
         if let known = words[sentence] { return known }
         for shape in shapes {
             guard let values = Self.values(of: sentence, in: shape.parts) else { continue }
-            var said = words[shape.key] ?? sentence
+            var said = words[form(of: shape, values) ?? shape.key] ?? words[shape.key] ?? sentence
             // In one pass from the end, so a value that looks like a name in braces stays as it is.
             let found = said.matches(of: /\{(\w+)\}/)
             for match in found.reversed() {
@@ -47,6 +55,16 @@ nonisolated struct Heard: Sendable {
             return said
         }
         return sentence
+    }
+
+    /// The key of the sentence for the number in it, in a language where one is not written as two are.
+    /// The list names the value it goes by under `<key>@`, and has the sentence of each form under
+    /// `<key>@few` and its like.
+    private func form(of shape: Shape, _ values: [String]) -> String? {
+        guard let by = words[shape.key + "@"], let at = shape.names.firstIndex(of: by),
+            let number = Int(values[at])
+        else { return nil }
+        return "\(shape.key)@\(pluralForm(number))"
     }
 
     private static func shape(_ key: String) -> Shape? {

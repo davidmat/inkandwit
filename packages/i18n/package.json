@@ -13,6 +13,8 @@
     "./start": "./src/start.ts",
     "./languages": "./src/languages.ts",
     "./compile": "./src/compile.ts",
+    "./apple": "./src/apple.ts",
+    "./apple-build": "./src/apple-build.ts",
     "./catalogue": "./src/catalogue.ts",
     "./vite": "./src/vite.ts"
   },

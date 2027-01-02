@@ -297,6 +297,8 @@ const bridge = {
     if (!language) text.removeAttribute("lang");
     const heading = document.createElement("h1");
     if (language && title) heading.lang = language;
+    // A title runs the way of its own words, whatever the app's language is.
+    heading.dir = "auto";
     heading.textContent = author ?? title ?? "";
     const line = document.createElement("p");
     const words = page ? 0 : wordsToRead(blocks);

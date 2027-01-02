@@ -99,11 +99,12 @@ iOS learns the addresses from a file of the web app, `/.well-known/apple-app-sit
 
 ## The app's words
 
-Every word a member reads can be translated (issue #1229). In a view a literal is enough: `Text("Saved")`. Where the words are a `String`, write `String(localized: "Saved")`, also for a literal beside a `??`.
+The app is in 25 languages besides English ([translations](translations.md), issue #1229): the one iOS is in, or the one chosen for the app in iOS Settings. Every word a member reads can be translated. In a view a literal is enough: `Text("Saved")`. Where the words are a `String`, write `String(localized: "Saved")`, also for a literal beside a `??`.
 
 - Write whole sentences, one for each case: `count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")`, and never an "s" or a half sentence put in. Another language joins and counts in its own way.
 - One English word that means two things gets a name of its own: `String(localized: "Archive (place)", defaultValue: "Archive")`.
 - What the API says in English (a failure, a line of Changes, a card's button) goes through `heard()` (`Shared/Heard.swift`).
+- A new or changed text is shown in English until it is translated, and no pull request waits for that. Before a round of translations the label `words` lists the texts anew (`words.json`).
 - No code compares a sentence. The UI tests start the app in English.
 
 ## Notifications

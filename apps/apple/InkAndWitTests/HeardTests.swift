@@ -27,6 +27,19 @@ struct HeardTests {
                 == "„A tree“ zur Sammlung „{name} $1“ hinzugefügt")
     }
 
+    @Test func aNumberTakesTheFormOfTheLanguage() {
+        let split = "Split “{title}” into {parts} pages"
+        let polish = Heard(
+            words: [
+                split: "Podzielono „{title}” na {parts} strony", split + "@": "parts",
+                split + "@few": "Podzielono „{title}” na {parts} strony",
+                split + "@many": "Podzielono „{title}” na {parts} stron",
+            ], pluralForm: { $0 < 5 ? "few" : "many" })
+        #expect(polish.said("Split “A 1” into 3 pages") == "Podzielono „A 1” na 3 strony")
+        #expect(polish.said("Split “A 1” into 7 pages") == "Podzielono „A 1” na 7 stron")
+        #expect(polish.said("Split “A 1” into some pages") == "Podzielono „A 1” na some strony")
+    }
+
     @Test func aHalfOfASentenceIsNone() {
         #expect(german.said("Saved “”") == "Saved “”")
         #expect(german.said("Moved “A” to Deletedness") == "Moved “A” to Deletedness")
