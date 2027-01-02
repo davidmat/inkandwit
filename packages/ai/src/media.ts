@@ -221,10 +221,8 @@ export async function watchTranscript(
   // A broken reply with no usable segment is a failure, not an empty transcript.
   if (read.partial && !said.length)
     throw new Error("the video model's reply held no readable segments");
-  const cues = clip ? within(said, clip) : said;
-  // Words, and none of them from the stretch: it was not listened to, so something is missing.
-  const missed = said.length > 0 && !cues.length;
-  return { cues, language, partial: read.partial || missed };
+  // None left is a stretch where nothing is said, and no fault: the words around it were heard.
+  return { cues: clip ? within(said, clip) : said, language, partial: read.partial };
 }
 
 /** The visual pass over a public YouTube video: what is shown, in timed scenes. */

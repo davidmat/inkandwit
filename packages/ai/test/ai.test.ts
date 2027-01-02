@@ -831,8 +831,8 @@ describe("media workloads", () => {
     expect(all.cues.map((cue) => cue.start)).toEqual([1800, 3599]);
     expect(all.partial).toBe(false);
     expect(asked[0]).toContain("from second 1800 to second 3600 of the video (0:30:00 to 1:00:00)");
-    // Nothing of the stretch among what was said: it is asked for again.
-    expect(await heard(answer(3700, 7000))).toMatchObject({ cues: [], partial: true });
+    // A stretch of music or silence is whole, whatever was written down around it.
+    expect(await heard(answer(1700, 3700, 7000))).toMatchObject({ cues: [], partial: false });
     expect(await heard(answer())).toMatchObject({ cues: [], partial: false });
   });
 
