@@ -5,7 +5,7 @@
  * so selections, highlights and reading progress work the same way.
  */
 import type { PageRect, PdfLayout } from "@library/schema";
-import { type Heading, offsetAtTop, rangeToPosition, scrollToOffset } from "./dom";
+import { type Heading, rangeToPosition } from "./dom";
 import { type Area, blockAt } from "./layout";
 import { drawPageHighlights, PAGE_WIDTH, PdfTextLayer } from "./pdf";
 import { chooseRegion } from "./pdf-region";
@@ -49,8 +49,8 @@ export interface PdfHighlight {
 export interface PdfViewOptions {
   onHighlightClick?: (id: string, box: HTMLElement) => void;
   /**
-   * Lets go of a page's picture once it is far from the screen, and draws it again when it comes
-   * near: a phone has no room for the pictures of a long document.
+   * Lets go of a page's picture and of the words laid over it once it is far from the screen, and
+   * draws them again when it comes near: a phone has no room for those of a long document.
    */
   letsGo?: boolean;
 }
@@ -59,9 +59,14 @@ export class PdfView {
   private readonly pages: {
     box: HTMLElement;
     canvas: HTMLCanvasElement;
-    layer: PdfTextLayer;
+    /** The words to select, while the page is near the screen (decision 1886). */
+    layer: PdfTextLayer | null;
+    /** The page's words as plain text, unseen, for the browser's own search while it is far. */
+    words: HTMLElement;
     overlay: HTMLElement;
   }[] = [];
+  /** Pages that went far while something on them was selected: their words go once it is not. */
+  private readonly held = new Set<number>();
   private shown: PdfHighlight[] = [];
   private readonly observer: IntersectionObserver | null;
   /** The pages that are drawn or being drawn, each with the size it is drawn at. */
@@ -81,6 +86,8 @@ export class PdfView {
   };
   private readonly onClick = (event: Event) => {
     const point = event as MouseEvent;
+    // A link of the file's own is followed, or offered by who draws the page.
+    if ((event.target as Element | null)?.closest?.("a[href]")) return;
     const selection = this.root.ownerDocument.getSelection();
     if (selection && !selection.isCollapsed) return;
     // Highlight boxes sit under the text layer, so a click is matched to them by position.
@@ -122,10 +129,14 @@ export class PdfView {
       const canvas = doc.createElement("canvas");
       const overlay = doc.createElement("div");
       overlay.className = "pdf-highlights";
-      const layer = new PdfTextLayer(doc, layout, index, text);
-      box.append(canvas, overlay, layer.element);
+      const words = doc.createElement("div");
+      words.className = "pdf-words";
+      // Found by "find on this page" where the browser can look there; not drawn in any.
+      words.setAttribute("hidden", "until-found");
+      words.textContent = wordsOf(layout, index, text);
+      box.append(canvas, overlay, words);
       root.appendChild(box);
-      this.pages.push({ box, canvas, layer, overlay });
+      this.pages.push({ box, canvas, layer: null, words, overlay });
     });
     // Pages are drawn as they come near the screen, so long documents open at once.
     const View = doc.defaultView?.IntersectionObserver;
@@ -137,6 +148,7 @@ export class PdfView {
               if (entry.isIntersecting) this.draw(index);
               else if (options.letsGo) this.letGo(index);
             }
+            for (const index of [...this.held]) this.dropLayer(index);
           },
           { rootMargin: "800px 0px" },
         )
@@ -260,7 +272,8 @@ export class PdfView {
     const { size } = this;
     if (!page || this.rendered.get(index) === size) return;
     this.rendered.set(index, size);
-    page.layer.stretch();
+    this.held.delete(index);
+    this.layerOf(index)?.stretch();
     const canvas = page.box.ownerDocument.createElement("canvas");
     void this.render(index, canvas, this.width).then(
       (how) => {
@@ -295,15 +308,57 @@ export class PdfView {
 
   private letGo(index: number): void {
     const page = this.pages[index];
+    this.dropLayer(index);
     if (!this.rendered.delete(index) || !page) return;
     page.canvas.width = page.canvas.height = 0;
+  }
+
+  /** The words over a page, laid there now when they were not. */
+  private layerOf(index: number): PdfTextLayer | null {
+    const page = this.pages[index];
+    if (!page) return null;
+    if (!page.layer) {
+      page.layer = new PdfTextLayer(page.box.ownerDocument, this.layout, index, this.text);
+      page.words.replaceWith(page.layer.element);
+    }
+    return page.layer;
+  }
+
+  /** Takes a page's words away, unless the member has some of them selected. */
+  private dropLayer(index: number): void {
+    const page = this.pages[index];
+    if (!page?.layer) return;
+    const { element } = page.layer;
+    const selection = element.ownerDocument.getSelection();
+    const isSelected =
+      selection?.rangeCount &&
+      !selection.isCollapsed &&
+      selection.getRangeAt(0).intersectsNode(element);
+    if (isSelected || element.contains(element.ownerDocument.activeElement)) {
+      this.held.add(index);
+      return;
+    }
+    this.held.delete(index);
+    page.words.setAttribute("hidden", "until-found");
+    element.replaceWith(page.words);
+    page.layer = null;
   }
 
   /** The selector for the current selection, if it is in the PDF's text. */
   currentSelection(): Selector | null {
     const selection = this.root.ownerDocument.getSelection();
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
-    const position = rangeToPosition(this.root, selection.getRangeAt(0));
+    const range = selection.getRangeAt(0);
+    // A selection of everything ends on pages whose words are not laid out: they are, to be read.
+    const inIt = this.pages.flatMap(({ box }, index) =>
+      this.layout.pages[index]?.spans.length && range.intersectsNode(box) ? [index] : [],
+    );
+    for (const index of new Set([inIt[0], inIt.at(-1)]))
+      if (index !== undefined && !this.pages[index]?.layer) {
+        this.layerOf(index);
+        this.held.add(index);
+      }
+    const position = rangeToPosition(this.root, range);
     return position ? describe(this.text, position) : null;
   }
 
@@ -401,12 +456,32 @@ export class PdfView {
     return index === -1 ? Math.max(0, this.pages.length - 1) : index;
   }
 
+  /** The offset of the first words below `top`, told from where the layout has them. */
   offsetAtTop(top = 0): number {
-    return offsetAtTop(this.root, top);
+    for (let index = this.pageAtTop(top); index < this.pages.length; index++) {
+      const page = this.pages[index]?.box.getBoundingClientRect();
+      for (const { o, l, y, h } of this.layout.pages[index]?.spans ?? []) {
+        const start = (page?.top ?? 0) + y * (page?.height ?? 0);
+        const height = h * (page?.height ?? 0);
+        if (start + height <= top) continue;
+        if (start >= top || !height) return o;
+        return o + Math.min(Math.floor((l * (top - start)) / height), Math.max(l - 1, 0));
+      }
+    }
+    const last = this.layout.pages.findLast(({ spans }) => spans.length)?.spans.at(-1);
+    return last ? last.o + last.l : 0;
   }
 
+  /** Brings the words at an offset to the top. False when the file has none. */
   scrollToOffset(offset: number): boolean {
-    return scrollToOffset(this.root, offset);
+    const { pages } = this.layout;
+    let index = pages.findLastIndex(({ spans: [first] }) => first && first.o <= offset);
+    if (index === -1) index = pages.findIndex(({ spans }) => spans.length);
+    const layer = index === -1 ? null : this.layerOf(index);
+    if (!layer) return false;
+    const run = Math.max(0, pages[index]?.spans.findLastIndex(({ o }) => o <= offset) ?? 0);
+    layer.element.querySelectorAll("span")[run]?.scrollIntoView({ block: "start" });
+    return true;
   }
 
   destroy(): void {
@@ -426,6 +501,18 @@ export class PdfView {
     this.root.removeEventListener("click", this.onClick);
     this.root.replaceChildren();
   }
+}
+
+/** The words of a page in one line of text. */
+function wordsOf(layout: PdfLayout, index: number, text: string): string {
+  const spans = layout.pages[index]?.spans ?? [];
+  let from = Number.POSITIVE_INFINITY;
+  let to = 0;
+  for (const { o, l } of spans) {
+    from = Math.min(from, o);
+    to = Math.max(to, o + l);
+  }
+  return to > from ? text.slice(from, to) : "";
 }
 
 /**

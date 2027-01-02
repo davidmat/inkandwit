@@ -1388,7 +1388,7 @@ describe("reader states (milestone 15)", () => {
         api={fakeApi({
           getItem: vi.fn(async () => ({ ...ITEM, type: "pdf" as const })),
           layout: vi.fn(() => new Promise<never>(() => {})),
-          file: vi.fn(() => new Promise<never>(() => {})),
+          openFile: vi.fn(() => new Promise<never>(() => {})),
         })}
         itemId="item1"
       />,

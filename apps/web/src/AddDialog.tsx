@@ -3,6 +3,7 @@ import { type DragEvent, type FormEvent, useEffect, useRef, useState } from "rea
 import { Status } from "./announce";
 import type { Api } from "./api";
 import {
+  ACCEPTED_FILES,
   describe,
   dropped,
   firstChoice,
@@ -23,7 +24,7 @@ import { giveBack, isTopLayer, useModalLayer } from "./layer";
 import { NO_HOVER, useMedia } from "./use-media";
 
 /**
- * The Add dialog (decision 209): paste one or more links, or drop or choose PDF and EPUB files.
+ * The Add dialog (decision 209): paste one or more links, or drop or choose PDF, EPUB and text files.
  * It replaces the sidebar's save field and the Library's upload control. Before saving it asks the
  * API what each link is (decision 851) and says what Save will do with it: a feed is subscribed to,
  * a repo or tool goes to Reference, anything else to Reading; each choice can be changed.
@@ -306,16 +307,16 @@ export function AddDialog({
         <div className="drop-area" data-over={over ? "true" : undefined}>
           {touch ? null : (
             <>
-              <span>Drop PDF or EPUB files here, or</span>{" "}
+              <span>Drop PDF, EPUB or text files here, or</span>{" "}
             </>
           )}
           <label className="upload">
-            <span>{touch ? "Choose PDF or EPUB files" : "choose files"}</span>
+            <span>{touch ? "Choose PDF, EPUB or text files" : "choose files"}</span>
             <input
               type="file"
-              accept=".pdf,.epub,application/pdf,application/epub+zip"
+              accept={ACCEPTED_FILES}
               multiple
-              aria-label="Choose PDF or EPUB files"
+              aria-label="Choose PDF, EPUB or text files"
               onChange={(e) => {
                 const chosen = Array.from(e.target.files ?? []);
                 add(chosen);

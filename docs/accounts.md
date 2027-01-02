@@ -153,7 +153,7 @@ What an account keeps in files is measured from the files themselves (decision 8
 
 At the limit four things find no room:
 
-- a PDF or EPUB the member uploads;
+- a PDF, an EPUB or a text file the member uploads;
 - the file behind a saved link: a PDF, an EPUB, a recording;
 - the recording an episode's or a video's transcript is made from (one inside an article is held only while it is listened to, and needs no room: decision 1051);
 - the picture of a capture.

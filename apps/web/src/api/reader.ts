@@ -21,6 +21,16 @@ import {
 } from "@library/schema";
 import { type Core, json } from "./core";
 
+/** A file as it comes in: its first bytes at once, and any part of it when it is asked for. */
+export interface OpenFile {
+  /** How many bytes it has, or null where the answer did not say. */
+  size: number | null;
+  /** The file from its beginning. Cancelled, no more of it comes. */
+  stream: ReadableStream<Uint8Array>;
+  /** The bytes from `begin` up to `end`, which is not among them. */
+  part(begin: number, end: number): Promise<Uint8Array>;
+}
+
 export interface ReaderApi {
   /**
    * Asks for an item, its content and its highlights ahead of the reader, which takes the answers
@@ -39,6 +49,8 @@ export interface ReaderApi {
   layout(id: string): Promise<PdfLayout>;
   /** An item's stored file (a PDF's original). */
   file(id: string): Promise<ArrayBuffer>;
+  /** The same file to read while it comes in (decision 1886). */
+  openFile(id: string): Promise<OpenFile>;
   /** The item's share with the admin (Report a problem); null while it is not shared. */
   itemReport(id: string): Promise<ItemReport | null>;
   /** Shares the item with the admin for thirty days, with what is wrong with it. */
@@ -103,6 +115,27 @@ export const readerApi = ({ client, id, ask, baseUrl }: Core): ReaderApi => ({
   },
   async file(itemId) {
     return unwrap(client.GET("/items/{id}/file", { ...id(itemId), parseAs: "arrayBuffer" }));
+  },
+  async openFile(itemId) {
+    const whole = client.GET("/items/{id}/file", { ...id(itemId), parseAs: "stream" });
+    const stream = (await unwrap(whole)) as unknown as ReadableStream<Uint8Array>;
+    const size = Number((await whole).response.headers.get("Content-Length"));
+    return {
+      size: size > 0 ? size : null,
+      stream,
+      async part(begin, end) {
+        const call = client.GET("/items/{id}/file", {
+          ...id(itemId),
+          parseAs: "arrayBuffer",
+          headers: { Range: `bytes=${begin}-${end - 1}` },
+        });
+        const bytes = new Uint8Array((await unwrap(call)) as unknown as ArrayBuffer);
+        // A copy kept on the device is answered whole, whatever part was asked for.
+        const part = (await call).response.status === 206 ? bytes : bytes.slice(begin, end);
+        if (part.length !== end - begin) throw new Error("Another part of the file came.");
+        return part;
+      },
+    };
   },
   async itemReport(itemId) {
     return ItemReportState.parse(await unwrap(client.GET("/items/{id}/report", id(itemId)))).report;

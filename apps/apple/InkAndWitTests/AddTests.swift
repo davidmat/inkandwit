@@ -144,7 +144,7 @@ struct AddTests {
         #expect(await model.send(files, with: server.library()) { _ in false } == nil)
         #expect(
             model.error
-                == "Saved 2 items. 1 could not be saved. “Three.docx”: Only PDF and EPUB files can be saved.")
+                == "Saved 2 items. 1 could not be saved. “Three.docx”: Only PDF, EPUB, Markdown and text files can be saved.")
 
         server.isAway = true
         let settings = UserDefaults(suiteName: UUID().uuidString)!

@@ -236,7 +236,7 @@ struct ShareTests {
         let door = StandIn { _ in (saved, 202) }
         let model = ShareModel(api: api(door), token: "app.secret", isAllowed: true, waiting: nil)
         await model.save(.file(try file("Large.pdf", API.maxUpload + 1), .pdf))
-        #expect(model.state == .refused("This file is too large. A file can be up to 95 MB."))
+        #expect(model.state == .refused("This file is too large. A PDF can be up to 80 MB."))
         await model.save(.otherFile)
         #expect(model.state == .refused("Only PDF and EPUB files can be saved."))
         await model.save(.nothing)
@@ -244,6 +244,9 @@ struct ShareTests {
         #expect(door.asked.isEmpty)
         #expect(UploadKind(URL(filePath: "/a/Book.EPUB")) == .epub)
         #expect(UploadKind(URL(filePath: "/a/notes.docx")) == nil)
+        #expect(UploadKind(URL(filePath: "/a/notes.md")) == .markdown)
+        #expect(UploadKind(URL(filePath: "/a/notes.markdown")) == .markdown)
+        #expect(UploadKind(URL(filePath: "/a/Notes.TXT")) == .text)
     }
 
     @Test func theAppAndItsShareSheetReachOnePlace() {

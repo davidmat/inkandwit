@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { ItemPage } from "./ItemPage";
 import { DETAILS_KEY } from "./Reading";
-import { emptyApi } from "./testing";
+import { emptyApi, openedFile } from "./testing";
 
 afterEach(() => {
   cleanup();
@@ -118,7 +118,7 @@ describe("PDF item page", () => {
       })),
       listHighlights: vi.fn(async () => ({ highlights, notes: [] })),
       layout: vi.fn(async () => LAYOUT),
-      file: vi.fn(async () => new ArrayBuffer(4)),
+      openFile: vi.fn(async () => openedFile()),
       createHighlight: vi.fn(async (_id, body) => ({
         highlight: highlight({
           id: "new",

@@ -19,7 +19,7 @@ import type { Api } from "./api";
 import { PageBody } from "./Encyclopedia";
 import { ItemPage } from "./ItemPage";
 import { DETAILS_KEY } from "./Reading";
-import { emptyApi, makeItem } from "./testing";
+import { emptyApi, makeItem, openedFile } from "./testing";
 
 afterEach(() => {
   cleanup();
@@ -171,7 +171,7 @@ describe("capturing a region of a PDF page", () => {
       {
         createCapture,
         layout: vi.fn(async () => LAYOUT),
-        file: vi.fn(async () => new ArrayBuffer(4)),
+        openFile: vi.fn(async () => openedFile()),
       },
     );
     const renderPdf = vi.fn(async () => async (_page: number, canvas: HTMLCanvasElement) => {

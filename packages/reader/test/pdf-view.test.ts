@@ -183,3 +183,126 @@ describe("choosing a region", () => {
     expect(root.querySelector(".pdf-marquee")).toBeNull();
   });
 });
+
+describe("the words over the pages (#1116)", () => {
+  const LONG = Array.from({ length: 6 }, (_, n) => `Words of page ${n + 1}. `).join("");
+  const spanOf = (n: number) => ({ o: n * 17, l: 16, x: 0.1, y: 0.5, w: 0.5, h: 0.02 });
+  /** Six pages of 800 pixels each, the fourth a picture without words, scrolled by `at.top`. */
+  const start = () => {
+    let tell: (entries: Partial<IntersectionObserverEntry>[]) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(seen: typeof tell) {
+          tell = seen;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const at = { top: 0 };
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const top = Number((this as HTMLElement).dataset?.page ?? 0) * 800 - at.top;
+      return { left: 0, top, right: 600, bottom: top + 800, width: 600, height: 800 } as DOMRect;
+    });
+    const root = document.createElement("div");
+    document.body.replaceChildren(root);
+    const pages = Array.from({ length: 6 }, (_, n) => ({
+      width: 600,
+      height: 800,
+      spans: n === 3 ? [] : [spanOf(n)],
+      links:
+        n === 0
+          ? [
+              { href: "https://example.com/paper", x: 0.1, y: 0.495, w: 0.16, h: 0.03 },
+              { href: "javascript:alert(1)", x: 0.5, y: 0.5, w: 0.1, h: 0.02 },
+            ]
+          : [],
+    }));
+    const clicked = vi.fn();
+    const view = new PdfView(root, { pages }, LONG, async () => {}, {
+      letsGo: true,
+      onHighlightClick: clicked,
+    });
+    const boxes = [...root.querySelectorAll<HTMLElement>(".pdf-page")];
+    const near = (index: number, isIntersecting: boolean) =>
+      tell([{ target: boxes[index] as Element, isIntersecting }]);
+    const laid = () => boxes.flatMap((box, n) => (box.querySelector(".pdf-text-layer") ? [n] : []));
+    return { root, view, boxes, near, laid, at, clicked };
+  };
+
+  it("are there only near the screen, and for the browser's search everywhere else", () => {
+    const { boxes, near, laid } = start();
+    expect(laid()).toEqual([]);
+    const words = boxes[1]?.querySelector(".pdf-words");
+    expect(words?.textContent).toBe("Words of page 2.");
+    expect(words?.getAttribute("hidden")).toBe("until-found");
+    near(0, true);
+    near(1, true);
+    expect(laid()).toEqual([0, 1]);
+    expect(boxes[1]?.querySelector(".pdf-words")).toBeNull();
+    near(0, false);
+    expect(laid()).toEqual([1]);
+    expect(boxes[0]?.querySelector(".pdf-words")).not.toBeNull();
+  });
+
+  it("stay while some of them are selected, and go after that", () => {
+    const { view, boxes, near, laid } = start();
+    near(0, true);
+    near(1, true);
+    const word = (n: number) => boxes[n]?.querySelector("[data-o]")?.firstChild as Text;
+    document.getSelection()?.setBaseAndExtent(word(0), 0, word(1), 5);
+    near(0, false);
+    expect(laid()).toEqual([0, 1]);
+    expect(view.currentSelection()?.position).toEqual({ start: 0, end: 22 });
+    document.getSelection()?.removeAllRanges();
+    near(5, true);
+    expect(laid()).toEqual([1, 5]);
+  });
+
+  it("are all in a selection of everything", () => {
+    const { root, view, near } = start();
+    near(2, true);
+    document.getSelection()?.selectAllChildren(root);
+    expect(view.currentSelection()?.position).toEqual({ start: 0, end: 5 * 17 + 16 });
+    document.getSelection()?.removeAllRanges();
+  });
+
+  it("give a place, and are gone to, where none are laid out", () => {
+    const { view, laid, at } = start();
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent ?? "");
+    };
+    expect(view.offsetAtTop()).toBe(0);
+    at.top = 2 * 800 + 100;
+    expect(view.offsetAtTop()).toBe(2 * 17);
+    // On the page without words the next ones are those of the page after it.
+    at.top = 3 * 800 + 10;
+    expect(view.offsetAtTop()).toBe(4 * 17);
+    at.top = 7 * 800;
+    expect(view.offsetAtTop()).toBe(5 * 17 + 16);
+    expect(laid()).toEqual([]);
+    expect(view.scrollToOffset(4 * 17 + 3)).toBe(true);
+    expect(laid()).toEqual([4]);
+    expect(scrolled).toEqual(["Words of page 5."]);
+  });
+
+  it("have the file's own links over them, by their words (decision 1887)", () => {
+    const { root, view, near, clicked } = start();
+    near(0, true);
+    const links = [...root.querySelectorAll<HTMLAnchorElement>("a")];
+    expect(links.map((a) => [a.href, a.getAttribute("aria-label")])).toEqual([
+      ["https://example.com/paper", "Words"],
+    ]);
+    expect(links[0]?.style.left).toBe("10%");
+    view.setHighlights([{ id: "h", rects: [{ page: 0, x: 0, y: 0, w: 1, h: 1 }] }]);
+    root.addEventListener("click", (event) => event.preventDefault());
+    links[0]?.click();
+    expect(clicked).not.toHaveBeenCalled();
+    root.querySelector<HTMLElement>("[data-o]")?.click();
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+});

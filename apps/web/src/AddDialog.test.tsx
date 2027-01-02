@@ -14,14 +14,16 @@ describe("AddDialog", () => {
   it("asks a phone to choose its files, and a computer to drop or choose them (decision 911)", () => {
     const computer = render(<AddDialog api={{} as Api} onClose={() => undefined} />);
     const area = () => document.querySelector(".drop-area") as HTMLElement;
-    expect(area().textContent).toBe("Drop PDF or EPUB files here, or choose files");
+    expect(area().textContent).toBe("Drop PDF, EPUB or text files here, or choose files");
     computer.unmount();
     // A device with nothing that hovers has no window beside the app to drag a file from.
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === NO_HOVER }));
     render(<AddDialog api={{} as Api} onClose={() => undefined} />);
-    expect(area().textContent).toBe("Choose PDF or EPUB files");
+    expect(area().textContent).toBe("Choose PDF, EPUB or text files");
     // The same field takes the files, under the same name.
-    expect(screen.getByLabelText("Choose PDF or EPUB files").getAttribute("type")).toBe("file");
+    expect(screen.getByLabelText("Choose PDF, EPUB or text files").getAttribute("type")).toBe(
+      "file",
+    );
   });
 
   it("keeps focus in the dialog when its parent re-renders, and gives it back on close", () => {
@@ -380,10 +382,12 @@ describe("AddDialog", () => {
     render(<AddDialog api={{ upload } as unknown as Api} onClose={() => undefined} />);
     const large = new File(["x"], "atlas.pdf", { type: "application/pdf" });
     Object.defineProperty(large, "size", { value: 120 * 1024 * 1024 });
-    fireEvent.change(screen.getByLabelText("Choose PDF or EPUB files"), {
+    fireEvent.change(screen.getByLabelText("Choose PDF, EPUB or text files"), {
       target: { files: [large] },
     });
-    screen.getByText("Too large, a file can be at most 95 MB; skipped atlas.pdf.");
+    screen.getByText(
+      "Too large: a PDF can be at most 80 MB, an EPUB 95 MB and a text 10 MB. Skipped atlas.pdf.",
+    );
     expect(screen.queryByRole("list", { name: "Files to add" })).toBeNull();
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
   });

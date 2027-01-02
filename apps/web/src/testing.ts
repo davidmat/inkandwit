@@ -3,6 +3,19 @@
 import type { Item } from "@library/schema";
 import { vi } from "vitest";
 import type { Api } from "./api";
+import type { OpenFile } from "./api/reader";
+
+/** A stored file as the API hands it over, for a test whose pages are drawn by a stand-in. */
+export const openedFile = (bytes = new Uint8Array(4)): OpenFile => ({
+  size: bytes.length,
+  stream: new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  }),
+  part: async (begin, end) => bytes.slice(begin, end),
+});
 
 /** An Item with every field filled in; tests override what they care about. */
 export function makeItem(over: Partial<Item> = {}): Item {
@@ -68,6 +81,7 @@ export function emptyApi(): Api {
     requestVisualPass: vi.fn(async () => {}),
     layout: fail("layout"),
     file: fail("file"),
+    openFile: fail("openFile"),
     listItems: vi.fn(async () => ({ items: [], next: null })),
     save: fail("save"),
     getItem: fail("getItem"),

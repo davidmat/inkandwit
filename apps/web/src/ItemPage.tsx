@@ -38,7 +38,7 @@ import { type Passage, standsAt, useLinkedPassage, videoInText } from "./linked-
 import { type MediaHandle, MediaPanel, RecordingMoves } from "./Media";
 import { useNeighbours } from "./neighbours";
 import { notify } from "./notify";
-import { pdfRenderer } from "./PdfView";
+import { type PdfOpener, pagesOf, pdfRenderer } from "./PdfView";
 import { stepBack } from "./place";
 import { ReaderMenu } from "./ReaderMenu";
 import {
@@ -88,7 +88,7 @@ export function ItemPage({
 }: {
   api: Api;
   itemId: string;
-  renderPdf?: (data: ArrayBuffer) => Promise<PageRenderer>;
+  renderPdf?: PdfOpener;
   /** Opens a video or audio item's player at this second (`?t=`, a video moment's link). */
   startAt?: number | null;
   /** The highlight or the note the link names (`#highlight-<id>`, `#note-<id>`). */
@@ -305,9 +305,8 @@ export function ItemPage({
     let cancelled = false;
     let renderer: PageRenderer | null = null;
     if (isPdf) {
-      Promise.all([api.layout(itemId), api.file(itemId)])
-        .then(async ([layout, data]) => {
-          const render = await renderPdf(data);
+      pagesOf(api, itemId, renderPdf)
+        .then(([layout, render]) => {
           if (cancelled) {
             render.destroy?.();
             return;
@@ -879,6 +878,7 @@ export function ItemPage({
             ) : content === null && item.type !== "video" && item.type !== "audio" ? (
               <Loading rows={8} label="Loading the text…" />
             ) : null}
+            {drawn?.missing ? <p className="meta text-missing">{drawn.missing}</p> : null}
             <div ref={articleRef} lang={language} data-testid="reader" />
             <RecordingMoves
               recordings={recordings}

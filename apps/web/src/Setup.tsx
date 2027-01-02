@@ -168,8 +168,8 @@ export function Welcome({ api }: { api: Api }) {
           <h3>Add a link or a file</h3>
           <p>
             {touch
-              ? "Paste one or more links, or choose a PDF or an EPUB."
-              : "Paste one or more links, or drop a PDF or an EPUB anywhere on this page."}
+              ? "Paste one or more links, or choose a PDF, an EPUB or a text file."
+              : "Paste one or more links, or drop a PDF, an EPUB or a text file anywhere on this page."}
           </p>
           <p className="way-action">
             <button type="button" className="primary" aria-haspopup="dialog" onClick={askToAdd}>
