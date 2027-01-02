@@ -46,6 +46,7 @@ const MOMENT: Rule = { out: "Opens or finishes a sign-in under way, for minutes;
 export const EXPORT: Record<MemberTable, Rule> = {
   acquisitions: DATA,
   activities: DATA,
+  assistant_connections: DATA,
   assistant_sign_ins: MOMENT,
   auth_challenges: MOMENT,
   bench_sign_ins: MOMENT,
@@ -104,6 +105,7 @@ export const EXPORT: Record<MemberTable, Rule> = {
   },
   reports: DATA,
   run_scores: { in: "data", without: ["cost_micro_eur"] },
+  search_entries: { out: "Says where the search by keyword keeps each of your things" },
   search_index: { out: "Repeats the text of your items, highlights, notes and pages" },
   sessions: { in: "data", without: ["token_hash"] },
   sign_in_flows: MOMENT,
@@ -119,7 +121,7 @@ export const EXPORT: Record<MemberTable, Rule> = {
 
 /** The account's own row, which has no `user_id`: these columns of it. */
 const ACCOUNT_COLUMNS =
-  "id, name, email, email_verified_at, admin, created_at, updated_at, seen_at, paused_at, removal_at, librarian_review_at, publicist_pitch_at, encyclopedia_activity_at, encyclopedia_upkeep_at";
+  "id, name, email, email_verified_at, admin, created_at, updated_at, seen_at, paused_at, removal_at, librarian_review_at, librarian_feeds_at, publicist_pitch_at, encyclopedia_activity_at, encyclopedia_upkeep_at";
 
 /** Columns that hold JSON as text, written as the JSON they hold. */
 const JSON_COLUMNS = new Set([
@@ -128,10 +130,13 @@ const JSON_COLUMNS = new Set([
   "citations",
   "claims",
   "data",
+  "doubts",
   "enclosures",
   "evidence",
   "media_places",
   "moment",
+  "outside_sources",
+  "passages",
   "rects",
   "refs",
   "settings",
@@ -529,7 +534,8 @@ function itemMarkdown(
   if (own.length) parts.push("## Notes", ...own.map((note) => String(note.body)));
   const blocks = with_.content ? shown(with_.content).blocks : null;
   // A text that cannot be read is in the item's JSON as it is, and holds up no other item.
-  if (Array.isArray(blocks)) parts.push("## Text", blocksToMarkdown(blocks as Block[]).trim());
+  if (Array.isArray(blocks))
+    parts.push("## Text", blocksToMarkdown(blocks as Block[], { links: true, media: true }).trim());
 
   return `${frontMatter({
     title: item.title,

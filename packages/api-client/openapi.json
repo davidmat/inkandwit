@@ -206,6 +206,9 @@
           },
           "createdAt": {
             "type": "number"
+          },
+          "there": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -382,9 +385,7 @@
               ]
             },
             "additionalProperties": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
+              "$ref": "#/components/schemas/AiScore"
             }
           },
           "note": {
@@ -412,6 +413,16 @@
           },
           "minSimilarity": {
             "type": "number"
+          },
+          "queryInstruction": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "queryMinSimilarity": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
           },
           "chunkBytes": {
             "type": "integer",
@@ -510,6 +521,60 @@
         ],
         "additionalProperties": false
       },
+      "AiScore": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "cases": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "run": {
+            "type": "string",
+            "minLength": 6
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "effort": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "older": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "score",
+          "cases",
+          "run",
+          "date",
+          "version"
+        ],
+        "additionalProperties": false
+      },
       "AiSetting": {
         "oneOf": [
           {
@@ -528,6 +593,26 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
+              },
+              "effort": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              "chatEffort": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
               },
               "price": {
                 "$ref": "#/components/schemas/AiPrice"
@@ -596,6 +681,16 @@
                 "maximum": 9007199254740991
               },
               "minSimilarity": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              },
+              "queryInstruction": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "queryMinSimilarity": {
                 "type": "number",
                 "minimum": -1,
                 "maximum": 1
@@ -953,6 +1048,1394 @@
         ],
         "additionalProperties": false
       },
+      "AssistantAccepted": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemId"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantAcquisition": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AcquisitionState"
+          },
+          "itemId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "title",
+          "reason",
+          "origin",
+          "state",
+          "itemId"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantAcquisitions": {
+        "type": "object",
+        "properties": {
+          "acquisitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantAcquisition"
+            }
+          },
+          "next": {
+            "description": "Pass it as `cursor` for the next part; null at the end",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "acquisitions",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantAnnotated": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "noteId"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantAnswer": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "description": "Still being written: ask again with `questionId` alone. `answer` is empty until then",
+            "type": "boolean"
+          },
+          "questionId": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "outside": {
+            "description": "What the Librarian added from outside the library, kept apart",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "itemId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "The address of the item it cites",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "itemId",
+                "title",
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "answer",
+          "outside",
+          "citations"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantCard": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "acquisitionId": {
+            "description": "On an Acquisition card: the suggestion, for accept_acquisition",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "body",
+          "refs",
+          "acquisitionId",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantCards": {
+        "type": "object",
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantCard"
+            }
+          },
+          "next": {
+            "description": "Pass it as `cursor` for the next part; null at the end",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "cards",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantCollected": {
+        "type": "object",
+        "properties": {
+          "collectionId": {
+            "type": "string"
+          },
+          "createdCollection": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "collectionId",
+          "createdCollection"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantCollections": {
+        "type": "object",
+        "properties": {
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "description": "Pass it as `cursor` for the next part; null at the end",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "collections",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantCommented": {
+        "type": "object",
+        "properties": {
+          "commentId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "commentId"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantConnections": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectedAssistant"
+            }
+          }
+        },
+        "required": [
+          "connections"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantConnector": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "type",
+                "required"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "description",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantEncyclopediaIndex": {
+        "type": "object",
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "pages": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "key",
+                "name",
+                "pages"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pageId": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "items": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "pages": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "pageId",
+                "title",
+                "items",
+                "pages"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pageId": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "cause": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "description": "ISO 8601"
+                }
+              },
+              "required": [
+                "pageId",
+                "kind",
+                "title",
+                "cause",
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "kinds",
+          "topics",
+          "recent",
+          "total"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantEntries": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantEntry"
+            }
+          },
+          "next": {
+            "description": "Pass it as `cursor` for the next part; null at the end",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "ISO 8601"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "sourceId",
+          "url",
+          "title",
+          "author",
+          "summary",
+          "state",
+          "itemId",
+          "publishedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantEntrySaved": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "alreadySaved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "itemId",
+          "alreadySaved"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantHighlighted": {
+        "type": "object",
+        "properties": {
+          "highlightId": {
+            "type": "string"
+          },
+          "noteId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "highlightId",
+          "noteId"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantHighlights": {
+        "type": "object",
+        "properties": {
+          "highlights": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "itemId": {
+                  "type": "string"
+                },
+                "itemTitle": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "quote": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "description": "ISO 8601"
+                }
+              },
+              "required": [
+                "id",
+                "itemId",
+                "itemTitle",
+                "url",
+                "quote",
+                "note",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "description": "ISO 8601"
+                }
+              },
+              "required": [
+                "id",
+                "body",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The notes on the item itself; none when no item was named"
+          },
+          "next": {
+            "description": "Pass it as `cursor` for the next part; null at the end",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withheld": {
+            "description": "The user keeps this item from assistants",
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "highlights",
+          "notes",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "site": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "string"
+          },
+          "savedAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keyPoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "text": {
+            "description": "The part of the text asked for; null while the item has no text",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "textLength": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "nextOffset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the next part of the text starts"
+          },
+          "withheld": {
+            "description": "The user keeps this item from assistants",
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "url",
+          "author",
+          "site",
+          "status",
+          "progress",
+          "savedAt",
+          "summary",
+          "keyPoints",
+          "tags",
+          "topics",
+          "collections",
+          "text",
+          "textLength",
+          "nextOffset"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantItems": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantItemSummary"
+            }
+          },
+          "next": {
+            "description": "Pass it as `cursor` for the next part; null at the end",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantItemSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ItemType"
+          },
+          "shelf": {
+            "$ref": "#/components/schemas/AssistantShelf"
+          },
+          "progress": {
+            "type": "string"
+          },
+          "savedAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withheld": {
+            "description": "The user keeps this item from assistants",
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "url",
+          "type",
+          "shelf",
+          "progress",
+          "savedAt",
+          "summary"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantPage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "itemId": {
+            "description": "The item a source page stands for",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          },
+          "status": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantPageSource"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantItemSummary"
+            },
+            "description": "On a Topic page: the newest items on the Topic"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "relation": {
+                  "type": "string"
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "out",
+                    "in"
+                  ]
+                },
+                "pageId": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "relation",
+                "direction",
+                "pageId",
+                "kind",
+                "title"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "quote": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "messages": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "author": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "author",
+                      "body"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "state",
+                "quote",
+                "messages"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "summary",
+          "itemId",
+          "updatedAt",
+          "status",
+          "body",
+          "revision",
+          "sources",
+          "items",
+          "links",
+          "comments"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantPages": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantPageSummary"
+            }
+          },
+          "next": {
+            "description": "Pass it as `cursor` for the next part; null at the end",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "pages",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantPageSource": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "item",
+              "highlight",
+              "note"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quote": {
+            "description": "The highlighted passage or the note's words; null for an item",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withheld": {
+            "description": "The user keeps this item from assistants",
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "itemId",
+          "title",
+          "url",
+          "quote"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantPageSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "itemId": {
+            "description": "The item a source page stands for",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO 8601"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "summary",
+          "itemId",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantSaved": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "alreadySaved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "itemId",
+          "status",
+          "alreadySaved"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantSearchResult": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SearchKind"
+          },
+          "id": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "The address of the item it is in",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "snippet": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "itemId",
+          "title",
+          "url",
+          "snippet"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantSearchResults": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantSearchResult"
+            }
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantShelf": {
+        "type": "string",
+        "enum": [
+          "reading",
+          "reference",
+          "read",
+          "archive"
+        ]
+      },
+      "AssistantSource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "unreadCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "address",
+          "title",
+          "status",
+          "unreadCount"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantSources": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantSource"
+            }
+          },
+          "connectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantConnector"
+            },
+            "description": "The kinds of source there are"
+          },
+          "next": {
+            "description": "Pass it as `cursor` for the next part; null at the end",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sources",
+          "connectors",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantSubscribed": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string"
+          },
+          "alreadySubscribed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sourceId",
+          "alreadySubscribed"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantTagged": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "additionalProperties": false
+      },
+      "AssistantTags": {
+        "type": "object",
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "items": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "name",
+                "items"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "description": "Pass it as `cursor` for the next part; null at the end",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "tags",
+          "next"
+        ],
+        "additionalProperties": false
+      },
       "Block": {
         "oneOf": [
           {
@@ -1122,6 +2605,14 @@
                   "$ref": "#/components/schemas/Inline"
                 }
               },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
               "description": {
                 "type": "string"
               }
@@ -1158,6 +2649,16 @@
                             "items": {
                               "$ref": "#/components/schemas/Inline"
                             }
+                          },
+                          "colspan": {
+                            "type": "integer",
+                            "minimum": 2,
+                            "maximum": 9007199254740991
+                          },
+                          "rowspan": {
+                            "type": "integer",
+                            "minimum": 2,
+                            "maximum": 9007199254740991
                           }
                         },
                         "required": [
@@ -1217,9 +2718,21 @@
                   "$ref": "#/components/schemas/Inline"
                 }
               },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
               "duration": {
                 "type": "number",
                 "minimum": 0
+              },
+              "start": {
+                "type": "number",
+                "exclusiveMinimum": 0
               },
               "loop": {
                 "type": "boolean"
@@ -1328,6 +2841,19 @@
               "url"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "rule"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -1367,7 +2893,8 @@
           "math",
           "video",
           "audio",
-          "embed"
+          "embed",
+          "rule"
         ]
       },
       "Boldness": {
@@ -1706,6 +3233,28 @@
               "string",
               "null"
             ]
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "itemId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "itemId",
+              "title"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -1948,6 +3497,27 @@
               "null"
             ]
           },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cut": {
+            "type": "boolean"
+          },
+          "outsideSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutsideSource"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            }
+          },
           "createdAt": {
             "type": "number"
           }
@@ -2027,6 +3597,22 @@
           "failed"
         ]
       },
+      "CheckSources": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "additionalProperties": false
+      },
       "Citation": {
         "type": "object",
         "properties": {
@@ -2097,6 +3683,22 @@
           "highlight",
           "note"
         ]
+      },
+      "CitedPassage": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "type": "string"
+          },
+          "verbatim": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "quote",
+          "verbatim"
+        ],
+        "additionalProperties": false
       },
       "ClaimVerdict": {
         "type": "object",
@@ -2188,6 +3790,30 @@
         "required": [
           "collection",
           "items"
+        ],
+        "additionalProperties": false
+      },
+      "CollectionItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "collectionId": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "collectionId",
+          "itemId",
+          "createdAt"
         ],
         "additionalProperties": false
       },
@@ -2364,6 +3990,14 @@
           "reopened"
         ]
       },
+      "CommentWaits": {
+        "type": "string",
+        "enum": [
+          "answering",
+          "resting",
+          "again"
+        ]
+      },
       "ConfirmEmail": {
         "type": "object",
         "properties": {
@@ -2375,6 +4009,41 @@
         },
         "required": [
           "token"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectedAssistant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "connectedAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "connectedAt",
+          "lastUsedAt"
         ],
         "additionalProperties": false
       },
@@ -3083,6 +4752,34 @@
         ],
         "additionalProperties": false
       },
+      "EmptiedDeleted": {
+        "type": "object",
+        "properties": {
+          "left": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "left"
+        ],
+        "additionalProperties": false
+      },
+      "EmptyDeleted": {
+        "type": "object",
+        "properties": {
+          "upTo": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "upTo"
+        ],
+        "additionalProperties": false
+      },
       "Enclosure": {
         "type": "object",
         "properties": {
@@ -3100,6 +4797,12 @@
               "number",
               "null"
             ]
+          },
+          "duration": {
+            "type": "number"
+          },
+          "transcript": {
+            "type": "string"
           }
         },
         "required": [
@@ -3309,6 +5012,9 @@
           },
           "updatedAt": {
             "type": "number"
+          },
+          "sortAt": {
+            "type": "number"
           }
         },
         "required": [
@@ -3442,6 +5148,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 200
           },
           "view": {
             "default": "all",
@@ -3702,6 +5412,46 @@
           "dailySaves",
           "dailyXPosts",
           "storageGb"
+        ],
+        "additionalProperties": false
+      },
+      "FolderUpdate": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "folder",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "FolderUpdated": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "sources"
         ],
         "additionalProperties": false
       },
@@ -3982,6 +5732,12 @@
               },
               "href": {
                 "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
               }
             },
             "required": [
@@ -4133,6 +5889,12 @@
               "null"
             ]
           },
+          "invitedById": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "type": "number"
           },
@@ -4151,6 +5913,12 @@
               "null"
             ]
           },
+          "usedById": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "revoked": {
             "type": "boolean"
           }
@@ -4161,10 +5929,12 @@
           "email",
           "sent",
           "invitedBy",
+          "invitedById",
           "createdAt",
           "expiresAt",
           "usedAt",
           "usedBy",
+          "usedById",
           "revoked"
         ],
         "additionalProperties": false
@@ -4375,6 +6145,9 @@
           },
           "updatedAt": {
             "type": "number"
+          },
+          "deletedAt": {
+            "type": "number"
           }
         },
         "required": [
@@ -4441,6 +6214,9 @@
           },
           "quality": {
             "type": "number"
+          },
+          "missing": {
+            "type": "string"
           }
         },
         "required": [
@@ -4789,6 +6565,7 @@
           "summaries",
           "push",
           "x-compliance",
+          "made-feeds",
           "storage",
           "statistics",
           "retention",
@@ -4904,12 +6681,19 @@
                 "type": "null"
               }
             ]
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunMark"
+            }
           }
         },
         "required": [
           "job",
           "last",
-          "active"
+          "active",
+          "recent"
         ],
         "additionalProperties": false
       },
@@ -4956,6 +6740,12 @@
               "string",
               "null"
             ]
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "questionId": {
+            "type": "string"
           }
         },
         "required": [
@@ -5230,6 +7020,29 @@
                 "type": "null"
               }
             ]
+          },
+          "kept": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shelf": {
+                "$ref": "#/components/schemas/Shelf"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "shelf"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -5415,6 +7228,12 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -6059,6 +7878,25 @@
           "page"
         ]
       },
+      "OutsideSource": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ],
+        "additionalProperties": false
+      },
       "OwnerMemory": {
         "type": "object",
         "properties": {
@@ -6233,6 +8071,19 @@
               "$ref": "#/components/schemas/PageCitation"
             }
           },
+          "doubts": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PageDoubt"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "links": {
             "type": "array",
             "items": {
@@ -6274,6 +8125,12 @@
             }
           },
           "mergedInto": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mergedIntoTitle": {
             "type": [
               "string",
               "null"
@@ -6402,6 +8259,19 @@
                 "type": "null"
               }
             ]
+          },
+          "passages": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CitedPassage"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
           }
         },
         "required": [
@@ -6491,6 +8361,16 @@
           "state": {
             "$ref": "#/components/schemas/CommentState"
           },
+          "waits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentWaits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "messages": {
             "type": "array",
             "items": {
@@ -6528,6 +8408,30 @@
           "updatedAt"
         ],
         "additionalProperties": false
+      },
+      "PageDoubt": {
+        "type": "object",
+        "properties": {
+          "sentence": {
+            "type": "string"
+          },
+          "why": {
+            "$ref": "#/components/schemas/PageDoubtWhy"
+          }
+        },
+        "required": [
+          "sentence",
+          "why"
+        ],
+        "additionalProperties": false
+      },
+      "PageDoubtWhy": {
+        "type": "string",
+        "enum": [
+          "figure",
+          "name",
+          "wording"
+        ]
       },
       "PageKind": {
         "type": "object",
@@ -6677,6 +8581,17 @@
           "topic": {
             "type": "string"
           },
+          "doubted": {
+            "type": "string",
+            "const": "1"
+          },
+          "topicId": {
+            "type": "string"
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 200
+          },
           "limit": {
             "default": 50,
             "type": "integer",
@@ -6756,6 +8671,9 @@
               "string",
               "null"
             ]
+          },
+          "undone": {
+            "type": "boolean"
           },
           "createdAt": {
             "type": "number"
@@ -6848,6 +8766,91 @@
         ],
         "additionalProperties": false
       },
+      "PageVersion": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "cause": {
+            "$ref": "#/components/schemas/PageRevisionCause"
+          },
+          "activityId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "undone": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "pageId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "withheld": {
+            "type": "boolean"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageCitation"
+            }
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "current": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "cause",
+          "activityId",
+          "reason",
+          "createdAt",
+          "pageId",
+          "title",
+          "summary",
+          "body",
+          "withheld",
+          "citations",
+          "added",
+          "removed",
+          "current"
+        ],
+        "additionalProperties": false
+      },
       "Passkey": {
         "type": "object",
         "properties": {
@@ -6865,13 +8868,18 @@
           },
           "synced": {
             "type": "boolean"
+          },
+          "current": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "createdAt",
           "lastUsedAt",
-          "synced"
+          "synced",
+          "current"
         ],
         "additionalProperties": false
       },
@@ -6941,6 +8949,12 @@
                   "items": {
                     "$ref": "#/components/schemas/PdfSpan"
                   }
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PdfLink"
+                  }
                 }
               },
               "required": [
@@ -6954,6 +8968,34 @@
         },
         "required": [
           "pages"
+        ],
+        "additionalProperties": false
+      },
+      "PdfLink": {
+        "type": "object",
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "href",
+          "x",
+          "y",
+          "w",
+          "h"
         ],
         "additionalProperties": false
       },
@@ -7627,6 +9669,33 @@
         ],
         "additionalProperties": false
       },
+      "RunMark": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "failed"
+            ]
+          },
+          "ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at",
+          "status",
+          "ms"
+        ],
+        "additionalProperties": false
+      },
       "SaveRequest": {
         "type": "object",
         "properties": {
@@ -7660,6 +9729,10 @@
           },
           "shelf": {
             "$ref": "#/components/schemas/Shelf"
+          },
+          "keptBefore": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -7759,6 +9832,9 @@
               "string",
               "null"
             ]
+          },
+          "pageId": {
+            "type": "string"
           },
           "matchedBy": {
             "type": "array",
@@ -8264,6 +10340,21 @@
           "item"
         ]
       },
+      "SourcesChecked": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "additionalProperties": false
+      },
       "SourceStatus": {
         "type": "string",
         "enum": [
@@ -8373,6 +10464,8 @@
               "item",
               "highlight",
               "note",
+              "collection",
+              "collection_item",
               "source",
               "entry"
             ]
@@ -8414,6 +10507,20 @@
               "$ref": "#/components/schemas/Note"
             }
           },
+          "collections": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Collection"
+            }
+          },
+          "collectionItems": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionItem"
+            }
+          },
           "sources": {
             "type": "array",
             "items": {
@@ -8450,6 +10557,8 @@
           "texts",
           "highlights",
           "notes",
+          "collections",
+          "collectionItems",
           "sources",
           "entries",
           "gone",
@@ -8630,6 +10739,12 @@
           },
           "description": {
             "type": "string"
+          },
+          "pageId": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -8655,6 +10770,12 @@
                 },
                 "description": {
                   "type": "string"
+                },
+                "pageId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "items": {
                   "type": "integer",
@@ -8771,11 +10892,23 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2000
+          },
+          "questionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
           }
         },
-        "required": [
-          "question"
-        ],
+        "additionalProperties": false
+      },
+      "WebMcpCards": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
         "additionalProperties": false
       },
       "WebMcpComment": {
@@ -8815,10 +10948,18 @@
         "properties": {
           "commentId": {
             "type": "string"
+          },
+          "activityId": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "commentId"
+          "commentId",
+          "activityId"
         ],
         "additionalProperties": false
       },
@@ -8860,11 +11001,19 @@
                 "type": "null"
               }
             ]
+          },
+          "activityId": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "highlight",
-          "note"
+          "note",
+          "activityId"
         ],
         "additionalProperties": false
       },
@@ -8891,10 +11040,18 @@
         "properties": {
           "note": {
             "$ref": "#/components/schemas/Note"
+          },
+          "activityId": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "note"
+          "note",
+          "activityId"
         ],
         "additionalProperties": false
       },
@@ -8937,11 +11094,19 @@
           },
           "existing": {
             "type": "boolean"
+          },
+          "activityId": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "item",
-          "existing"
+          "existing",
+          "activityId"
         ],
         "additionalProperties": false
       },
@@ -10542,6 +12707,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/deleted/empty": {
+      "post": {
+        "operationId": "emptyDeleted",
+        "summary": "Deletes for good what waits in Deleted, a part at a time, and says how many are left",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "upTo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "upTo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptiedDeleted"
                 }
               }
             }
@@ -12292,6 +14510,49 @@
         }
       }
     },
+    "/collections/{id}/restore": {
+      "post": {
+        "operationId": "restoreCollection",
+        "summary": "Brings back a Collection that was removed, with the items it held",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/collections/{id}/items": {
       "post": {
         "operationId": "addToCollection",
@@ -12839,6 +15100,32 @@
             }
           },
           {
+            "name": "doubted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
+            "name": "topicId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -12894,6 +15181,108 @@
         "parameters": [
           {
             "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pages/{id}/revisions/{revision}": {
+      "get": {
+        "operationId": "pageVersion",
+        "summary": "One kept version of a page: what it said, and what it changed",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pages/{id}/revisions/{revision}/restore": {
+      "post": {
+        "operationId": "restorePageVersion",
+        "summary": "Makes a page say again what one of its versions said, as a version of its own",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
             "in": "path",
             "required": true,
             "schema": {
@@ -13589,6 +15978,126 @@
         }
       }
     },
+    "/sources/folder": {
+      "post": {
+        "operationId": "updateFolder",
+        "summary": "Renames a folder of sources, or takes it apart",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folder": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "folder",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderUpdated"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/check": {
+      "post": {
+        "operationId": "checkSources",
+        "summary": "Checks a source, a folder's sources or all of them now",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "folder": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcesChecked"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sources/import": {
       "post": {
         "operationId": "importSources",
@@ -13931,6 +16440,15 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 100
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
             }
           },
           {
@@ -15597,6 +18115,82 @@
         }
       }
     },
+    "/membership/assistants": {
+      "get": {
+        "operationId": "assistantConnections",
+        "summary": "The assistants connected to the account, newest first",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConnections"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/assistants/{id}": {
+      "delete": {
+        "operationId": "disconnectAssistant",
+        "summary": "Disconnects one of the account's assistants: its next call is refused",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConnections"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/invites": {
       "get": {
         "operationId": "myInvites",
@@ -17042,6 +19636,93 @@
         }
       }
     },
+    "/webmcp/pages/{id}": {
+      "get": {
+        "operationId": "webmcpPage",
+        "summary": "An Encyclopedia page and what its marks point at, for the browser's agent",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webmcp/bulletin": {
+      "get": {
+        "operationId": "webmcpBulletin",
+        "summary": "The Bulletin's cards the browser's agent may read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantCards"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/webmcp/ask": {
       "post": {
         "operationId": "webmcpAsk",
@@ -17062,11 +19743,13 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "questionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
                   }
-                },
-                "required": [
-                  "question"
-                ]
+                }
               }
             }
           }

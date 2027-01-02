@@ -48,7 +48,7 @@ struct ReportSheet: View {
                     Button("Close", systemImage: "xmark", role: .close) {
                         if note.trimmed.isEmpty { dismiss() } else { asksToDiscard = true }
                     }
-                    .barSign()
+                    .barSign().keyboardShortcut(.cancelAction)
                     .confirmationDialog(
                         "What you wrote is not kept.", isPresented: $asksToDiscard,
                         titleVisibility: .visible

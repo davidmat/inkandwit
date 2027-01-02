@@ -2,16 +2,29 @@
  * A run's plan: the workloads it tries, the candidates on each, the app's configuration when it
  * started and the dataset versions it scores against (decision 333).
  */
-import { WORKLOAD_KIND, type WorkloadConfig, WorkloadSetting } from "@library/ai";
+import {
+  EFFORTS,
+  type Effort,
+  QUERY_INSTRUCTION,
+  takesEffort,
+  WORKLOAD_KIND,
+  type WorkloadConfig,
+  WorkloadSetting,
+} from "@library/ai";
 import { z } from "zod";
 import type { BenchWorkload } from "./cases";
 
 export const Candidate = z.object({
-  /** Unique within the workload: the model name, with `#2` and on when one is tried twice. */
+  /**
+   * Unique within the workload: the model's name with its level (`provider/model (low)`), and with
+   * `#2` and on when the same one is tried twice.
+   */
   key: z.string().min(1),
   setting: WorkloadSetting,
   /** The model the workload uses in the app now. */
   baseline: z.boolean(),
+  /** `relate` only: tried through the app's cascade, its decision model in front (#1054). */
+  cascade: z.boolean().optional(),
 });
 export type Candidate = z.infer<typeof Candidate>;
 
@@ -19,7 +32,7 @@ export interface Plan {
   workloads: Partial<Record<BenchWorkload, Candidate[]>>;
   /** The app's effective configuration when the run started (BenchService.configuration). */
   base: WorkloadConfig;
-  datasets: Partial<Record<BenchWorkload, { version: string; cases: number }>>;
+  datasets: Partial<Record<BenchWorkload, Measure & { cases: number }>>;
   judged: boolean;
   /** The judge's model when the run is judged: scores are compared only with the same judge. */
   judgeModel: string | null;
@@ -28,50 +41,42 @@ export interface Plan {
    * (#579): the run holds and books the judge's calls at this price.
    */
   judge?: { model: string; price: { input: number; output: number } };
-  /**
-   * The run asked for each summary in two calls, the item's own part and the owner's, as the app
-   * does since decision 1003 and as every run does now. A plan without it is of a run from
-   * before, which asked in the one call the app then made: its scores are a version of their own.
-   */
-  summaryInTwo?: boolean;
+  /** The version of the planted pairs, rubrics and judge's prompt the judge is held to (#1050). */
+  judgeVersion?: string;
 }
 
-/** What a workload's scores in this run are comparable by: its dataset version, and its judge. */
-export function scoringVersion(
+/**
+ * What a workload's scores in this run are comparable by: the dataset's version and the prompt's
+ * fingerprint, and the judge where the scores hold its marks.
+ */
+export function scoringVersion(plan: Plan, workload: BenchWorkload, judged: boolean): string {
+  const { version = "unknown", prompt } = plan.datasets[workload] ?? {};
+  const asked = prompt ? `${version}+${prompt}` : version;
+  return judged && plan.judgeModel ? `${asked}/${plan.judgeModel}` : asked;
+}
+
+/** What a workload is measured with today. */
+export interface Measure {
+  version: string;
+  prompt?: string;
+}
+
+/**
+ * Whether a run asked this workload as the app does today. Only then does a score say how a model
+ * does in the app, so only then may it be made the default (#1052). A run from before prompts
+ * had a fingerprint did not say.
+ */
+export const asksAsTheApp = (
   plan: Plan,
   workload: BenchWorkload,
-  judgedWorkloads: readonly string[],
-): string {
-  const dataset = plan.datasets[workload]?.version ?? "unknown";
-  // Another prompt is another thing measured: never a score of the model as the app uses it.
-  const version = plan.summaryInTwo && workload === "summarise" ? `${dataset}/${IN_TWO}` : dataset;
-  return plan.judged && plan.judgeModel && judgedWorkloads.includes(workload)
-    ? `${version}/${plan.judgeModel}`
-    : version;
-}
+  today: Measure | undefined,
+): boolean => !!today?.prompt && plan.datasets[workload]?.prompt === today.prompt;
 
-/**
- * The mark in a scoring version of a run that asked for summaries in two calls. Every run does
- * since decision 1003, so a summarise score without it is of the one call the app made before.
- */
-const IN_TWO = "in-two";
-
-/**
- * Whether a run asked this workload as the app does. Only then does a score say how a model does
- * in the app, so only then may it be made the default (decisions 1000 and 1003): a summarise
- * run from before the app asked in two calls did not.
- */
-export const asksAsTheApp = (plan: Plan, workload: BenchWorkload): boolean =>
-  workload !== "summarise" || plan.summaryInTwo === true;
-
-/** What the Workloads page says beside a score's version, given the dataset's version of today. */
-export function versionNote(version: string, current: string, workload: string): string {
-  const [dataset, ...rest] = version.split("/");
+/** What the Workloads page says beside a score's version. */
+export function versionNote(plan: Plan, workload: BenchWorkload, today: Measure): string {
   const notes = [
-    ...(workload === "summarise" && !rest.includes(IN_TWO)
-      ? ["asked in one call, as the app no longer asks"]
-      : []),
-    ...(dataset === current ? [] : ["older"]),
+    ...(asksAsTheApp(plan, workload, today) ? [] : ["older prompt"]),
+    ...(plan.datasets[workload]?.version === today.version ? [] : ["older dataset"]),
   ];
   return notes.length ? ` (${notes.join("; ")})` : "";
 }
@@ -101,23 +106,88 @@ export function typedSetting(
   price: { input: number; output: number },
 ): WorkloadSetting {
   if (current.kind === "chat") return { kind: "chat", model, price };
-  return WorkloadSetting.parse({ ...current, model, price });
+  // A cut-off and an instruction are measured with one model and say nothing of another.
+  const {
+    minSimilarity: _m,
+    queryInstruction: _q,
+    queryMinSimilarity: _s,
+    ...shape
+  } = current as Record<string, unknown>;
+  return WorkloadSetting.parse({ ...shape, model, price });
 }
 
-/** Reads `name input output` lines: one typed-in model per line, prices in dollars per million. */
+/** How a model is tried, written after its name: `effort=low`, or `as-query` for an embedding. */
+export interface Options {
+  effort?: Effort;
+  asQuery?: boolean;
+}
+
+/** Reads the words after a model's name; null when one of them is not an option. */
+function parseOptions(words: string[]): Options | null {
+  const options: Options = {};
+  for (const word of words) {
+    const effort = EFFORTS.find((e) => word === `effort=${e}`);
+    if (effort) options.effort = effort;
+    else if (word === "as-query") options.asQuery = true;
+    else return null;
+  }
+  return options;
+}
+
+/** A pick of the catalogue: the model's name, and how to try it. */
+export function parsePick(pick: string): { model: string; options: Options | null } {
+  const [model = "", ...words] = pick.trim().split(/\s+/);
+  return { model, options: parseOptions(words) };
+}
+
+/**
+ * A setting tried as its options say; a string when the model cannot be. The model in use, picked
+ * without a level, is the one in use: it is not paid for twice.
+ */
+export function withOptions(
+  setting: WorkloadSetting,
+  options: Options,
+  current: WorkloadSetting,
+): WorkloadSetting | string {
+  if (options.effort && !(setting.kind === "chat" && takesEffort(setting.model)))
+    return `${setting.model} takes no level of thinking.`;
+  if (options.asQuery && !(setting.kind === "embedding" && setting.protocol === "workers-ai"))
+    return `${setting.model} cannot be told that a text is a search.`;
+  if (options.asQuery)
+    return { ...setting, queryInstruction: QUERY_INSTRUCTION } as WorkloadSetting;
+  if (setting.kind !== "chat") return setting;
+  const effort =
+    options.effort ??
+    (current.kind === "chat" && current.model === setting.model ? current.effort : undefined);
+  return effort ? { ...setting, effort } : setting;
+}
+
+export interface TypedModel extends Options {
+  model: string;
+  price: { input: number; output: number };
+}
+
+/**
+ * Reads `name input output` lines: one typed-in model per line, prices in dollars per million, with
+ * how to try it after them (`effort=low`, `as-query`).
+ */
 export function parseTyped(text: string | undefined): {
-  models: { model: string; price: { input: number; output: number } }[];
+  models: TypedModel[];
   errors: string[];
 } {
-  const models: { model: string; price: { input: number; output: number } }[] = [];
+  const models: TypedModel[] = [];
   const errors: string[] = [];
   for (const raw of (text ?? "").split("\n")) {
     const line = raw.trim();
     if (!line) continue;
-    const [model, input, output, ...rest] = line.split(/\s+/);
+    const words = line.split(/\s+/);
+    const first = words.findIndex((w) => w === "as-query" || w.startsWith("effort="));
+    const [model, input, output, ...rest] = first < 0 ? words : words.slice(0, first);
+    const options = first < 0 ? {} : parseOptions(words.slice(first));
     const price = { input: Number(input), output: Number(output ?? 0) };
     if (
       !model ||
+      !options ||
       rest.length ||
       input === undefined ||
       !Number.isFinite(price.input) ||
@@ -128,7 +198,7 @@ export function parseTyped(text: string | undefined): {
       errors.push(`"${line}": write the model's name, then its price in and out per million`);
       continue;
     }
-    models.push({ model, price });
+    models.push({ model, price, ...options });
   }
   return { models, errors };
 }
@@ -138,7 +208,7 @@ export function parseTyped(text: string | undefined): {
  * fallback is left out: a candidate is tried without one, so the model in use would run twice.
  */
 function sameness(setting: WorkloadSetting): string {
-  const alone = { ...setting, fallback: undefined };
+  const alone = { ...setting, fallback: undefined, chatEffort: undefined };
   return JSON.stringify(alone, (_key, v: unknown) =>
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
@@ -146,21 +216,76 @@ function sameness(setting: WorkloadSetting): string {
   );
 }
 
+/** A candidate's name on the pages: its model, and how it is tried where that is a choice. */
+export function nameOf(setting: WorkloadSetting): string {
+  if (setting.kind === "chat" && setting.effort) return `${setting.model} (${setting.effort})`;
+  if (setting.kind === "embedding" && setting.queryInstruction)
+    return `${setting.model} (as query)`;
+  return setting.model;
+}
+
+/** Each candidate once more through the app's cascade, for `relate` (#1054). */
+export const withCascade = (candidates: Candidate[]): Candidate[] => [
+  ...candidates,
+  ...candidates.map((c) => ({
+    key: `${c.key} · cascade`,
+    setting: c.setting,
+    baseline: false,
+    cascade: true,
+  })),
+];
+
+/**
+ * The setting "Make default" writes for a candidate (#1053). A candidate is tried alone, so what
+ * the app adds around a model comes from the setting in use: its fallback, unless the owner
+ * drops it, and the level for a Chat answer. An embedding model gets the cut-off its own results
+ * gave. They are of searches, so for a model that embeds a search apart it is the searches' own,
+ * and the one between two kept texts stays (decision 1980).
+ */
+export function defaultSetting(
+  candidate: WorkloadSetting,
+  current: WorkloadSetting,
+  choice: { keepFallback: boolean; minSimilarity: number | null },
+): WorkloadSetting {
+  if (candidate.kind === "embedding")
+    return choice.minSimilarity === null
+      ? candidate
+      : candidate.queryInstruction
+        ? { ...candidate, queryMinSimilarity: choice.minSimilarity }
+        : { ...candidate, minSimilarity: choice.minSimilarity };
+  if (candidate.kind !== "chat" || current.kind !== "chat") return candidate;
+  const fallback = choice.keepFallback ? fallbackFor(candidate, current) : null;
+  return {
+    ...candidate,
+    ...(fallback ? { fallback } : {}),
+    ...(current.chatEffort && takesEffort(candidate.model)
+      ? { chatEffort: current.chatEffort }
+      : {}),
+  };
+}
+
+/** The fallback in use, where it can stand behind this candidate: never the candidate itself. */
+export const fallbackFor = (candidate: WorkloadSetting, current: WorkloadSetting): string | null =>
+  current.kind === "chat" && current.fallback && current.fallback !== candidate.model
+    ? current.fallback
+    : null;
+
 /** The candidates for one workload: the current model first, then the picks, without repeats. */
 export function candidatesFor(
   workload: BenchWorkload,
   current: WorkloadSetting,
   picks: WorkloadSetting[],
 ): Candidate[] {
-  const out: Candidate[] = [{ key: current.model, setting: current, baseline: true }];
+  const out: Candidate[] = [{ key: nameOf(current), setting: current, baseline: true }];
   const seen = new Set([sameness(current)]);
   for (const pick of picks) {
     if (pick.kind !== WORKLOAD_KIND[workload]) continue;
     const id = sameness(pick);
     if (seen.has(id)) continue;
     seen.add(id);
-    let key = pick.model;
-    for (let n = 2; out.some((c) => c.key === key); n++) key = `${pick.model}#${n}`;
+    const name = nameOf(pick);
+    let key = name;
+    for (let n = 2; out.some((c) => c.key === key); n++) key = `${name}#${n}`;
     out.push({ key, setting: pick, baseline: false });
   }
   return out;

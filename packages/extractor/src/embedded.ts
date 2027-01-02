@@ -7,8 +7,13 @@
  * Plain DOM code, so it runs in the browser and on linkedom.
  */
 import type { Block, Captions } from "@library/schema";
-import { platformVideo, platformVideoPage } from "@library/schema/urls";
-import { htmlToBlocks } from "./blocks";
+import {
+  platformVideo,
+  platformVideoPage,
+  platformVideoStart,
+  youtubePlaylistPage,
+} from "@library/schema/urls";
+import { htmlToBlocks, pictureSize } from "./blocks";
 import {
   cleanDrawing,
   drawingBlock,
@@ -17,22 +22,55 @@ import {
   markupDrawing,
   parseMarkup,
 } from "./drawing";
-import { framedPost } from "./embeds";
+import { framedPage, framedPost } from "./embeds";
 import { bestFile } from "./files";
 
 /**
- * Sites whose frames are kept as a card with a name and a link: Spotify, SoundCloud, Apple
- * Podcasts, Bandcamp and CodePen, with their subdomains. Every other frame but YouTube's and
- * Vimeo's is dropped: most are adverts, comment boxes and trackers. A site is added when a page
- * in the corpus embeds it.
+ * Sites whose frames are kept as a card with a name and a link, with their subdomains; one with a
+ * path, only what is under it. Every other frame but YouTube's and Vimeo's is dropped, whatever
+ * its title says: most are adverts, comment boxes and trackers (decisions 1043 and 1633).
  */
 export const EMBED_HOSTS: readonly string[] = [
   "spotify.com",
   "soundcloud.com",
   "podcasts.apple.com",
   "bandcamp.com",
+  "simplecast.com",
+  "libsyn.com",
+  // Charts, maps and slides.
+  "dwcdn.net",
+  "flo.uri.sh",
+  "flourish.studio",
+  "google.com/maps",
+  "docs.google.com/presentation",
+  "speakerdeck.com",
+  "slideshare.net",
+  // Code to run.
   "codepen.io",
+  "codesandbox.io",
+  "stackblitz.com",
+  // Videos of other platforms, and posts.
+  "dailymotion.com",
+  "ted.com",
+  "twitch.tv",
+  "loom.com",
+  "wistia.com",
+  "wistia.net",
+  "instagram.com",
+  "tiktok.com",
+  "facebook.com/plugins/post.php",
+  "facebook.com/plugins/video.php",
 ];
+
+/** Whether an address is on `EMBED_HOSTS`. */
+function isEmbedHost({ hostname, pathname }: URL): boolean {
+  return EMBED_HOSTS.some((known) => {
+    const [host = "", ...path] = known.split("/");
+    if (hostname !== host && !hostname.endsWith(`.${host}`)) return false;
+    const under = path.length ? `/${path.join("/")}` : "";
+    return pathname === under || pathname.startsWith(`${under}/`);
+  });
+}
 
 /** The elements a block of this kind can come from. */
 export const EMBEDDED = "video, audio, iframe, lite-youtube";
@@ -49,6 +87,8 @@ interface Embedded {
   duration?: number;
   loop?: boolean;
   captions?: Captions[];
+  width?: number;
+  height?: number;
 }
 
 /**
@@ -140,8 +180,12 @@ function readElement(el: Element): Embedded | null {
   if (tag !== "audio" && isUnseen(el)) return null;
   if (tag === "lite-youtube") {
     const id = attribute(el, "videoid");
+    const start = /(?:^|&)start=(\d+)/.exec(attribute(el, "params"))?.[1];
     return id
-      ? { kind: "frame", src: `https://www.youtube.com/embed/${encodeURIComponent(id)}` }
+      ? {
+          kind: "frame",
+          src: `https://www.youtube.com/embed/${encodeURIComponent(id)}${start ? `?start=${start}` : ""}`,
+        }
       : null;
   }
   if (tag === "iframe") {
@@ -168,6 +212,7 @@ function readElement(el: Element): Embedded | null {
   if (tag === "video") {
     const poster = attribute(el, "poster", "data-poster");
     if (poster) read.poster = poster;
+    Object.assign(read, pictureSize(el));
     // A browser starts a clip by itself only when it is silent, and a page drawn by a script may
     // set `muted` without leaving the attribute.
     if (el.hasAttribute("loop") && (el.hasAttribute("muted") || el.hasAttribute("autoplay")))
@@ -191,11 +236,18 @@ function toBlock(read: Embedded, base: string | undefined): Block | null {
     if (!src) return null;
     const post = framedPost(src);
     if (post) return { type: "embed", ...post };
-    const video = platformVideo(src);
-    if (video) return { type: "video", src: platformVideoPage(video) };
-    const host = new URL(src).hostname.toLowerCase();
-    if (!EMBED_HOSTS.some((known) => host === known || host.endsWith(`.${known}`))) return null;
-    return { type: "embed", url: src, ...(read.title ? { title: read.title } : {}) };
+    const title = read.title ? { title: read.title } : {};
+    const shown = framedPage(src);
+    const video = platformVideo(shown);
+    if (video) {
+      const start = platformVideoStart(shown);
+      return { type: "video", src: platformVideoPage(video), ...(start ? { start } : {}) };
+    }
+    const playlist = youtubePlaylistPage(shown);
+    if (playlist) return { type: "embed", url: playlist, ...title };
+    return isEmbedHost(new URL(src)) || isEmbedHost(new URL(shown))
+      ? { type: "embed", url: shown, ...title }
+      : null;
   }
   const duration = read.duration ? { duration: read.duration } : {};
   const files = (read.captions ?? []).flatMap((track) => {
@@ -215,11 +267,14 @@ function toBlock(read: Embedded, base: string | undefined): Block | null {
       : null;
   const poster = webAddress(read.poster, base);
   // A player that feeds itself from script (`blob:`) plays nowhere else: its poster stays.
-  if (!src) return poster ? { type: "image", src: poster, alt: read.title ?? "Video" } : null;
+  const size = read.width && read.height ? { width: read.width, height: read.height } : {};
+  if (!src)
+    return poster ? { type: "image", src: poster, alt: read.title ?? "Video", ...size } : null;
   return {
     type: "video",
     src,
     ...(poster ? { poster } : {}),
+    ...size,
     ...duration,
     ...(read.loop ? { loop: true } : {}),
     ...captions,
@@ -240,6 +295,7 @@ function readStandIn(el: Element): Embedded | null {
       const language = text(track?.language);
       return src ? [{ src, ...(language ? { language } : {}) }] : [];
     });
+    const side = (value: unknown) => (Number.isInteger(value) && Number(value) > 1 ? value : 0);
     return {
       kind:
         (["video", "audio", "card", "quote", "drawing"] as const).find((k) => k === data.kind) ??
@@ -251,6 +307,9 @@ function readStandIn(el: Element): Embedded | null {
         ? { duration: data.duration }
         : {}),
       ...(data.loop === true ? { loop: true } : {}),
+      ...(side(data.width) && side(data.height)
+        ? { width: Number(data.width), height: Number(data.height) }
+        : {}),
       ...(captions.length ? { captions } : {}),
     };
   } catch {

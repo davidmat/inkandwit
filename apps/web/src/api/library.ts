@@ -5,6 +5,7 @@ import {
   CollectionDetail,
   CollectionList,
   type CollectionUpdate,
+  EmptiedDeleted,
   Item,
   ItemCollections,
   ItemList,
@@ -17,6 +18,7 @@ import {
   UpNext,
 } from "@library/schema";
 import { type Core, json } from "./core";
+import { readRows } from "./readable";
 
 export interface LibraryApi {
   /** One shelf, every shelf (All, without `shelf`) or Deleted; newest save first. */
@@ -40,6 +42,8 @@ export interface LibraryApi {
   restoreItem(id: string): Promise<Item>;
   /** Deletes an item in Deleted for good. */
   deleteItemPermanently(id: string): Promise<void>;
+  /** Deletes for good what was deleted up to `upTo`, as much as fits one request; answers what is left. */
+  emptyDeleted(upTo: number): Promise<number>;
   updateItem(id: string, update: ItemUpdate): Promise<Item>;
   /** Collections, most recently used first; for an item, with up to three that fit it. */
   listCollections(
@@ -49,6 +53,8 @@ export interface LibraryApi {
   getCollection(id: string): Promise<CollectionDetail>;
   updateCollection(id: string, update: CollectionUpdate): Promise<Collection>;
   deleteCollection(id: string): Promise<void>;
+  /** Brings a removed Collection back with what was in it. */
+  restoreCollection(id: string): Promise<Collection>;
   itemCollections(itemId: string): Promise<string[]>;
   setItemCollections(itemId: string, collectionIds: string[]): Promise<string[]>;
   removeFromCollection(collectionId: string, itemId: string): Promise<void>;
@@ -58,7 +64,12 @@ export interface LibraryApi {
 
 export const libraryApi = ({ client, id }: Core): LibraryApi => ({
   async listItems(page = {}) {
-    return ItemList.parse(await unwrap(client.GET("/items", { params: { query: page } })));
+    return readRows(
+      ItemList,
+      "items",
+      "listItems",
+      await unwrap(client.GET("/items", { params: { query: page } })),
+    );
   },
   async shelves() {
     return ShelfCounts.parse(await unwrap(client.GET("/shelves")));
@@ -83,6 +94,10 @@ export const libraryApi = ({ client, id }: Core): LibraryApi => ({
         params: { path: { id: itemId }, query: { permanently: "true" } },
       }),
     );
+  },
+  async emptyDeleted(upTo) {
+    return EmptiedDeleted.parse(await unwrap(client.POST("/deleted/empty", { body: { upTo } })))
+      .left;
   },
   async updateItem(itemId, update) {
     return Item.parse(
@@ -109,6 +124,11 @@ export const libraryApi = ({ client, id }: Core): LibraryApi => ({
   },
   async deleteCollection(collectionId) {
     await unwrap(client.DELETE("/collections/{id}", id(collectionId)));
+  },
+  async restoreCollection(collectionId) {
+    return Collection.parse(
+      await unwrap(client.POST("/collections/{id}/restore", id(collectionId))),
+    );
   },
   async itemCollections(itemId) {
     return ItemCollections.parse(await unwrap(client.GET("/items/{id}/collections", id(itemId))))

@@ -116,7 +116,7 @@ struct RescueTests {
         await library.refresh()
         await library.refresh()
         #expect(said.count == 1)
-        #expect(said.first?.hasPrefix("The library on this iPhone was damaged") == true)
+        #expect(said.first?.hasPrefix("The library on this \(ThisDevice.name) was damaged") == true)
     }
 
     @Test func aLibraryThatCannotBeOpenedIsSaidOnceAndComesBack() async throws {
@@ -135,7 +135,7 @@ struct RescueTests {
         await library.refresh()
         await library.refresh()
         #expect(said.count == 1)
-        #expect(said.first?.hasPrefix("This iPhone could not open the library") == true)
+        #expect(said.first?.hasPrefix("This \(ThisDevice.name) could not open the library") == true)
         // The app works meanwhile, and what is done now waits in memory.
         server.isAway = false
         await library.sync()

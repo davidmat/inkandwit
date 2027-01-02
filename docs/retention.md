@@ -7,7 +7,7 @@ The lists below are the code's own: `KEPT` and `STORES` in `apps/api/src/retenti
 ## How a thing is deleted
 
 1. **Deleting something in the app** marks it. For 30 days Undo can bring it back, and nothing shows it any more.
-2. **An item** goes to Deleted with its highlights, notes and links. It waits there for its member, however long: Restore brings all of it back, and deleting it permanently, or emptying Deleted, removes all of it at once.
+2. **An item** goes to Deleted with its highlights, notes and links. It waits there for its member, however long: Restore brings all of it back, and deleting it permanently, or emptying Deleted, removes all of it at once. From that moment it cannot be restored. Its vectors and files go first and its rows last; when a part of that fails, the **Retention** step finishes it, at the earliest five minutes later, and a library in a store of its own does so itself (decision 1516). A file that a stage still at work put there afterwards goes with the next daily measurement of files, once it is a day old.
 3. **After the 30 days** the job **Retention** (`retention`, a step of the 15-minute schedule; for a library in its member's own store, the store's own alarm, which is set for the day the thirty days are over, decision 1150) deletes the thing itself, with its rows in the change log, its search entry, its vector, its file, the lines of the activity log about it and the Bulletin's cards that show it. In the change log one row stays, with the thing's number and that it is gone, so that a device that was offline hears of it.
 4. **An account** goes 30 days after it was closed, with everything it has, by the job **Account removals** ([Accounts](accounts.md#what-deletion-removes)).
 
@@ -50,8 +50,9 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `auth_challenges` | A sign-in under way (5 minutes) | Until it expires or is used, then a day at most |
 | `sign_in_flows` | A round trip to Google under way (10 minutes) | Until it expires or is used, then a day at most |
 | `assistant_sign_ins` | Connecting an assistant, under way (10 minutes) | Until it expires or is used, then a day at most |
+| `assistant_connections` | An assistant connected to the account: the name it gave, and when it connected and was last used | Until 45 days after its last use, or after it was disconnected; at most as long as the account |
 | `extension_sign_ins` | Connecting the extension or the iPhone app, under way (2 minutes) | Until it expires or is used, then a day at most |
-| `bench_sign_ins` | The admin's way into the test bench (2 minutes) | Until it expires or is used, then a day at most |
+| `bench_sign_ins` | The admin's way into the test bench (2 minutes), then the 12 hours it is open | Until it expires or is used, then a day at most |
 | `admin_sign_ins` | The admin's way into the portal (2 minutes) | Until it expires or is used, then a day at most |
 | `admin_sessions` | The admin's session in the portal | 12 hours |
 | `email_confirmations` | A link that confirms an e-mail address | A day |
@@ -74,6 +75,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `links` | Links between highlights, items and pages | Until its member deletes it, then 30 days; at most as long as the account |
 | `relation_types` | The kinds of link | As long as the account |
 | `search_index` | Search by keyword | As long as what it finds |
+| `search_entries` | Where each entry of that search is | As long as what it finds |
 | `data_requests` | What a member asked about the data kept about them, and the answer | Until a year after its answer; at most as long as the account |
 | `reports` | A page shared with the admin with Report a problem | 30 days, or until its member stops sharing |
 | `store_moves` | How the move of a library into its member's own store went: how far, and how it ended | As long as the account |
@@ -87,7 +89,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `page_comment_messages` | The answers to it | As long as the comment |
 | `encyclopedia_pending` | What waits to go into a page | Until it is written up |
 | `sources` | Subscriptions | Until its member deletes it, then 30 days; at most as long as the account |
-| `entries` | What a subscription brought. The title and address stay so that the feed does not bring it again | Content 30 days unless saved; title and address as long as the subscription, then 30 days |
+| `entries` | What a subscription brought. Its title, address and short description stay while the feed may bring it again | Content 30 days unless saved; title, address and short description until the feed has not listed it for a month or the subscription ends, then 30 days |
 | `entry_contents` | The text of an entry | 30 days |
 | `owner_memories` | What the Librarian remembers about its member | The words until its member deletes it, and not a day longer; at most as long as the account |
 | `interests` | The interest profile: Topics, authors and sites by weight | As long as the account |
@@ -111,6 +113,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `x_capture_claims` | A read of X under way | A minute |
 | `x_edits` | Posts X reported as edited | As long as the kept post |
 | `x_compliance_jobs` | Checks with X for deleted posts | 30 days |
+| `x_read_posts` | Which posts X returned today, everyone together, so that each is counted once | Until X is read on a later day |
 | `x_reads` | How many posts were read in a day, everyone together | As long as the service runs |
 | `admin_audit` | What an admin did. It holds a member's number and no name or words, and cannot be changed: it is the evidence that the rules were kept | As long as the service runs |
 | `ai_settings` | Which model does what | As long as the service runs |
@@ -130,7 +133,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | Place | What it is | How long it is kept |
 |---|---|---|
 | Files (R2) | Saved copies, uploads, recordings, captures and a book's pictures | As long as the item or the highlight; at most as long as the account |
-| Search by meaning (Vectorize) | Numbers made from the text of items, highlights, notes and pages | As long as what it finds |
+| Search by meaning (Vectorize) | Numbers made from the text of items and their passages, highlights, notes and pages | As long as what it finds |
 | The Librarian's own memory (Durable Object) | What the Librarian needs to go on where it stopped | Notes on a run 90 days; its conversations as long as the account |
 | A member's own store (Durable Object, in the European Union) | The library of a member whose library has moved there. Nobody's has yet: it holds no row of a library | As long as the account |
 | The connector's grants (Workers KV) | Which assistant may read the library | Until the assistant is disconnected, or 30 days without use |
@@ -142,8 +145,8 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | The AI Gateway's log | Its logs are off since 25/12/2026. A call paid from the gateway's credits, as a web search is, still leaves its provider, time and cost, and never its text. Of calls before that day: which model, when, how much text and what it cost | Until the owner deletes it, or its room is full |
 | The mail service's log | For each message the address it went to, its subject, which is the app's own words, and what became of it. Never its text, which holds a link | 31 days; an address that mail could not reach, or whose holder reported a message as unwanted, a day, seven days or until the owner removes it, by the reason |
 | The model test bench's database | Runs on the project's own test pages. Nothing of a library | As long as the service runs |
-| The database of the feeds made from pages | Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it | Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries |
+| The database of the feeds made from pages | Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it | Until the owner deletes the feed, two days when nobody ever read it, or a year after it was last read; each feed's newest 100 entries |
 | The shared work Worker's database and bucket | Work on public pages, done once for everybody, under a hash of the address or of the text. Never the address, who asked for it or who holds a copy | A page as our servers read it one day; what was made from it 30 days after it was last asked for |
-| The member's own devices | Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read | Until signing out, or removing the offline copies; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does |
+| The member's own devices | Copies for reading offline and changes that wait to be sent: in the browser of the web app, and in the iPhone app, with the PDFs that were opened, the titles its widgets show, and the Librarian's places, the Collections, drafts, Deleted and Membership's settings as they were last read | Until signing out, or removing the offline copies; in the browser the oldest also go at the ceilings in [Web standards](web-standards.md), and what was deleted goes once the app finds it gone; when a session ends by itself, the iPhone keeps only the unsent changes, until the same member signs in or another does |
 
 <!-- the lists end -->

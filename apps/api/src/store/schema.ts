@@ -25,9 +25,32 @@ export interface SchemaState {
   ahead: string[];
 }
 
+type Migrations = readonly { name: string; sql: string }[];
+let ours: Migrations = STORE_MIGRATIONS;
+/** For a test: what every store brings itself up to date with from now on. */
+export function useStoreMigrations(migrations: Migrations = STORE_MIGRATIONS): void {
+  ours = migrations;
+}
+
+/**
+ * A store that refused a migration: it holds rows the migration does not fit, and is as it was
+ * before. The words begin as the database's errors do, so that a stage's failure is told to its
+ * member as a fault of ours (`plainReason` in `reasons.ts`).
+ */
+export class StoreBehind extends Error {
+  constructor(
+    /** The migration's file, for the log. */
+    readonly migration: string,
+    cause: unknown,
+  ) {
+    super(`D1_ERROR: the store refused the migration ${migration}`, { cause });
+    this.name = "StoreBehind";
+  }
+}
+
 export function upToDate(
   storage: DurableObjectStorage,
-  migrations: readonly { name: string; sql: string }[] = STORE_MIGRATIONS,
+  migrations: Migrations = ours,
 ): SchemaState {
   const sql = storage.sql;
   sql.exec(
@@ -64,6 +87,8 @@ export function upToDate(
           Date.now(),
         );
       });
+    } catch (error) {
+      throw new StoreBehind(migration.name, error);
     } finally {
       // And the check is on again for what the request does next, whether the migration held or
       // was undone: left off, a statement that should fail at once would instead undo the

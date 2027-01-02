@@ -2,6 +2,7 @@ import {
   captureOrigin,
   type ItemType,
   itemTypeForUrl,
+  MAX_PDF_BYTES,
   MAX_UPLOAD_BYTES,
   youtubeVideoId,
 } from "@library/schema";
@@ -99,18 +100,13 @@ async function snapshotFile(
       const response = new Response(whole.body, whole);
       response.headers.set("content-type", came.mediaType);
       // A PDF or EPUB is read whole into memory to extract it, so it gets the upload limit.
-      const document = came.type === "pdf" || came.type === "epub";
+      const limit = { pdf: MAX_PDF_BYTES, epub: MAX_UPLOAD_BYTES }[came.type as string];
+      const what = { pdf: "PDF", epub: "book" }[came.type as string];
       // A file behind a link is a file the library keeps, so it needs room (decision 870). With
       // none the stage fails at once, with the line that says so: the link stays saved, and the
       // reader's Retry fetches the file once there is room.
       await keepWithRoom(env.DB, library.userId, response, () =>
-        storeMedia(
-          env.SNAPSHOTS,
-          key,
-          response,
-          document ? MAX_UPLOAD_BYTES : undefined,
-          fileName(answer),
-        ),
+        storeMedia(env.SNAPSHOTS, key, response, limit, fileName(answer), what),
       );
     }
     captureMethod = "server";
@@ -168,7 +164,13 @@ async function snapshotPage(
       episode ??
       (incoming
         ? await incoming.text()
-        : ((await xPostCapture(env, deps.xApi ?? null, item.url, library.userId)) ??
+        : ((await xPostCapture(
+            env,
+            deps.xApi ?? null,
+            item.url,
+            library.userId,
+            last && (await library.getSnapshot(item.id)) !== null,
+          )) ??
           // A public page is read once a day for everybody (decision 999).
           (await fetchedOnce(
             env,

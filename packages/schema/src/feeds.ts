@@ -31,7 +31,8 @@ export interface FeedPageEntry {
 /**
  * Why a page could not be read, or gave nothing, as a kind: `robots` is the site's own wish,
  * `unreachable`, `refused` and `gone` are its answer, `no-page` is something other than a web
- * page, `empty` a recipe that finds nothing on it, and `failed` a fault of the app's own.
+ * page, `empty` a recipe that finds nothing on it, `failed` a fault of the app's own, and `paused` a
+ * feed the admin stopped.
  */
 export const FEED_PROBLEMS = [
   "address",
@@ -45,6 +46,7 @@ export const FEED_PROBLEMS = [
   "recipe",
   "full",
   "failed",
+  "paused",
 ] as const;
 export type FeedProblem = (typeof FEED_PROBLEMS)[number];
 
@@ -59,10 +61,14 @@ export interface MadeFeed {
   latest: { title: string; publishedAt: number }[];
 }
 
-/** What a page came to: a feed already made for it, the page to make one from, or a problem. */
+/**
+ * What a page came to: a feed already made for it, the page to make one from, or a problem.
+ * `repairs` names the page's own feed when its recipe has found nothing for days: the recipe
+ * written now is for that one.
+ */
 export type OpenedPage =
   | { feed: MadeFeed }
-  | { page: { url: string; title: string | null; html: string } }
+  | { page: { url: string; title: string | null; html: string }; repairs?: string }
   | { problem: FeedProblem };
 
 export const FEED_STATES = ["active", "paused", "resting"] as const;
@@ -101,7 +107,9 @@ export interface ManagedFeedDetail extends ManagedFeed {
 export type FeedPreview = { entries: FeedPageEntry[] } | { problem: FeedProblem };
 
 export interface FeedsApi {
-  /** Looks a page up, and reads it when no feed was made for it yet. */
+  /** Looks a page up without reading it: its feed or a problem, null when it is to be opened. */
+  known(address: string): Promise<{ feed: MadeFeed } | { problem: FeedProblem } | null>;
+  /** Looks a page up, and reads it when no feed was made for it yet or its feed is broken. */
   open(address: string): Promise<OpenedPage>;
   /** Makes the feed of a page `open` read, with what the recipe found on it. */
   make(input: {
@@ -109,7 +117,14 @@ export interface FeedsApi {
     title: string;
     recipe: FeedRecipe;
     entries: FeedPageEntry[];
+    /** The broken feed `open` named: it gets the recipe, and keeps its address and entries. */
+    repairs?: string;
   }): Promise<MadeFeed | { problem: FeedProblem }>;
+  /**
+   * For the API's step `made-feeds`: how many feeds that somebody reads have failed for a week,
+   * and a broken one to write a new recipe for, answered once in a week each.
+   */
+  ailing(): Promise<{ failing: number; repair: string | null }>;
 
   list(): Promise<ManagedFeed[]>;
   feed(id: string): Promise<ManagedFeedDetail | null>;
@@ -125,4 +140,6 @@ export interface FeedsApi {
   /** Reads the page now, whatever its schedule says. */
   run(id: string): Promise<ManagedFeed | null>;
   remove(id: string): Promise<boolean>;
+  /** The bytes of this Worker's database, for the portal's Capacity. */
+  size(): Promise<number>;
 }

@@ -1,7 +1,13 @@
 /** The demo library's part for its shelves, its Collections and what was deleted. */
 import type { Collection, Item, ListedCollection } from "@library/schema";
 import { DAY, HOUR, item, NOW } from "../make.ts";
-import { DRAWN_ITEM, MIXED_ITEM, SILENT_ITEM } from "../reader/fixtures.ts";
+import {
+  AUDIO_ITEM,
+  DRAWN_ITEM,
+  MIXED_ITEM,
+  SILENT_ITEM,
+  UNSUMMARISED_ITEM,
+} from "../reader/fixtures.ts";
 
 export const ITEMS: Item[] = [
   item({
@@ -157,8 +163,22 @@ export const DELETED: Item[] = [
   }),
 ];
 
+/** A shelf that takes several pages, for what only a long list shows (#870). */
+export const LONG: Item[] = Array.from({ length: 180 }, (_, i) =>
+  item({ id: `long-${i + 1}`, title: `Saved page ${i + 1}`, createdAt: NOW - i * HOUR }),
+);
+
 export const itemById = (id: string) =>
-  [...ITEMS, ...DELETED, MIXED_ITEM, DRAWN_ITEM, SILENT_ITEM].find((i) => i.id === id);
+  [
+    ...ITEMS,
+    ...DELETED,
+    ...LONG,
+    MIXED_ITEM,
+    DRAWN_ITEM,
+    AUDIO_ITEM,
+    SILENT_ITEM,
+    UNSUMMARISED_ITEM,
+  ].find((i) => i.id === id);
 
 /** Each with how many of the demo items it holds: its page lists that many (`demo-api.ts`). */
 export const COLLECTIONS: ListedCollection[] = [

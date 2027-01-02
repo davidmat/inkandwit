@@ -20,6 +20,7 @@ import {
   X_THREAD_LIMIT,
 } from "@library/schema";
 import { modelsFor } from "../ai";
+import { sentencesOf } from "../encyclopedia/text";
 import { itemEnrichment } from "../enrichment";
 import { Highlights } from "../highlights";
 import { Library } from "../library";
@@ -34,6 +35,7 @@ import {
   sourceProblem,
   WritingDesk,
 } from "../publicist";
+import { holds, quotationsIn, wordsOf } from "../quotes";
 import { search } from "../search";
 
 export const PUBLICIST_INSTRUCTIONS = `You are the Publicist of one person's personal library (the owner). Your job is to get the owner writing: you pitch pieces they could write from what they have read, highlighted and noted.
@@ -96,6 +98,9 @@ const text = (value: unknown, isError = false): Output => ({
   output: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }],
   ...(isError ? { isError } : {}),
 });
+
+/** Characters of an item's text in one reading; a longer one goes on from `nextOffset`. */
+const TEXT_PER_READ = 6000;
 
 const RefArg = obj({ type: oneOf(["highlight", "note", "item"] as const), id: str() });
 
@@ -160,14 +165,22 @@ function readTools(host: PublicistToolHost): ToolRegistration[] {
     },
   };
 
-  const ItemArgs = obj({ itemId: str() });
+  const ItemArgs = obj({
+    itemId: str(),
+    offset: opt(
+      int({
+        minimum: 0,
+        description: "Where in its text to begin, for the next part of a long one",
+      }),
+    ),
+  });
   const readItem: ToolRegistration<typeof ItemArgs> = {
     name: "read_item",
     description:
-      "Read an item: its details, summary, key points, the start of its text, its highlights and the owner's notes, with their ids for citing.",
+      "Read an item: its details, summary, key points, a part of its text (the start, or from offset), its highlights and the owner's notes, with their ids for citing.",
     parameters: ItemArgs,
     replay: "safe",
-    async execute({ itemId }) {
+    async execute({ itemId, offset }) {
       const userId = host.userId();
       if (!(await publishableItems(db(), userId, [itemId])).has(itemId))
         return text(
@@ -184,6 +197,9 @@ function readTools(host: PublicistToolHost): ToolRegistration[] {
         highlights.list(itemId),
         highlights.notes(itemId),
       ]);
+      const whole = content ? contentText(content.blocks) : null;
+      const from = offset ?? 0;
+      const end = from + TEXT_PER_READ;
       return text({
         id: item.id,
         title: item.title,
@@ -191,7 +207,8 @@ function readTools(host: PublicistToolHost): ToolRegistration[] {
         author: item.author,
         summary: enrichment.summary,
         keyPoints: enrichment.keyPoints,
-        text: content ? contentText(content.blocks).slice(0, 6000) : null,
+        text: whole?.slice(from, end) ?? null,
+        ...(whole && end < whole.length ? { nextOffset: end, textLength: whole.length } : {}),
         highlights: marks.map((h) => {
           const note = notes.find((n) => n.targetType === "highlight" && n.targetId === h.id);
           return { id: h.id, quote: h.quote, note: note ? { id: note.id, body: note.body } : null };
@@ -339,7 +356,9 @@ export function publicistTools(host: PublicistToolHost): ToolRegistration[] {
           "Not done: cite the source of every factual claim, as [highlight:<id>] or [item:<id>].",
           true,
         );
-      const problem = sourceProblem(marks, await resolveSources(env.DB, userId, marks));
+      const sources = await resolveSources(env.DB, userId, marks);
+      const problem =
+        sourceProblem(marks, sources) ?? (await draftProblem(env.DB, userId, body, sources));
       if (problem) return text(`Not done: ${problem}.`, true);
       const result = await new PublicistActions(env.DB, userId, run.id).createDraft(
         pitch,
@@ -353,6 +372,49 @@ export function publicistTools(host: PublicistToolHost): ToolRegistration[] {
 
   return [...readTools(host), proposePitch, writeDraft] as ToolRegistration[];
 }
+
+/**
+ * What is wrong with what a draft takes from its sources, phrased for the model, or null (decision
+ * 1827): a sentence that gives a figure or a line that quotes somebody cites where it is from, and
+ * what stands in quotation marks is in what its line cites, word for word.
+ */
+export async function draftProblem(
+  db: D1Database,
+  userId: string,
+  body: string,
+  sources: ReadonlyMap<string, { title: string }>,
+): Promise<string | null> {
+  const uncited = (sentence: string) =>
+    `a sentence gives a figure or a quotation and cites nothing: “${sentence.slice(0, 160)}”. Put its citation mark right after it, or leave it out`;
+  for (const { text: sentence, refs } of sentencesOf(body))
+    if (!refs.length && !YOUR_TAKE.test(sentence) && FIGURE.test(sentence))
+      return uncited(sentence);
+  const words = new Map<string, string>();
+  for (const line of body.split("\n").map((l) => l.trim())) {
+    if (line.startsWith("#") || YOUR_TAKE.test(line)) continue;
+    const quotes = quotationsIn(line);
+    if (!quotes.length) continue;
+    const refs = citationMarks(line);
+    if (!refs.length) return uncited(line);
+    for (const quote of quotes) {
+      let found = false;
+      for (const ref of refs) {
+        const key = `${ref.type}:${ref.id}`;
+        if (!words.has(key)) words.set(key, (await wordsOf(db, userId, ref)) ?? "");
+        // A title stands in quotation marks too.
+        found ||= holds(words.get(key) ?? "", quote) || holds(sources.get(key)?.title ?? "", quote);
+      }
+      if (!found)
+        return `“${quote.slice(0, 160)}” is not in what it cites, word for word: quote the source exactly, or say it in your own words without quotation marks`;
+    }
+  }
+  return null;
+}
+
+/** A line left for the owner to fill in, which the prompt asks for where their view is missing. */
+const YOUR_TAKE = /^(?:[-*+]\s+)?\W*your take:/i;
+/** A figure a reader would want the source of: a number of two digits or more, or a share. */
+const FIGURE = /\d[\d.,]*\s?%|(?<![\p{L}\d/-])\d[\d.,]*\d(?![\p{L}\d/-])/u;
 
 /** The Librarian's grounding check: reading the cited material and recording a verdict per claim. */
 export function groundingTools(host: PublicistToolHost): ToolRegistration[] {

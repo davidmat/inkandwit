@@ -15,42 +15,71 @@
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { describedText } from "@library/reader/text";
-import type {
-  AssistantAcquisition,
-  AssistantAnswer,
-  AssistantApi,
-  AssistantCaller,
-  AssistantCard,
-  AssistantConnector,
-  AssistantEncyclopediaIndex,
-  AssistantEntry,
-  AssistantItem,
-  AssistantItemHighlights,
-  AssistantPage,
-  AssistantPageSummary,
-  AssistantRecentHighlights,
-  AssistantRefusal,
-  AssistantSearchResult,
-  AssistantSignIn,
-  AssistantSource,
-  ItemType,
-  PageSummary,
+import {
+  type AcquisitionState,
+  ASSISTANT_PAGE,
+  type AssistantAccepted,
+  type AssistantAcquisitions,
+  type AssistantAnnotated,
+  type AssistantAnswer,
+  type AssistantApi,
+  type AssistantCaller,
+  type AssistantCards,
+  type AssistantCollected,
+  type AssistantCollections,
+  type AssistantCommented,
+  type AssistantConnection,
+  type AssistantEncyclopediaIndex,
+  type AssistantEntries,
+  type AssistantEntrySaved,
+  type AssistantHighlighted,
+  type AssistantHighlights,
+  type AssistantItem,
+  type AssistantItems,
+  type AssistantItemsQuery,
+  type AssistantPage,
+  type AssistantPages,
+  type AssistantPaging,
+  type AssistantRefusal,
+  type AssistantSaved,
+  type AssistantSearchQuery,
+  type AssistantSearchResult,
+  type AssistantSignIn,
+  type AssistantSources,
+  type AssistantSubscribed,
+  type AssistantTagged,
+  type AssistantTags,
 } from "@library/schema";
 import { connectorList } from "@library/sources";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
+import { contactOf } from "./account-email";
 import { noteSeen } from "./agent/idle";
-import { AgentBudgetRefused, agentRuntime, storeFlag } from "./agent/runtime";
+import { AgentBudgetRefused, agentRuntime, NotAnswered, storeFlag } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { AssistantActions } from "./assistant";
+import { connectionEnded, connectionOpen, shownName } from "./assistant-connections";
+import {
+  groupId,
+  iso,
+  itemFacts,
+  listCards,
+  listItems,
+  listTags,
+  NO_GROUP,
+  pageSummary,
+  partOf,
+  readPage,
+} from "./assistant-reads";
 import { type AppEnv, SESSION_COOKIE, sessionUser } from "./auth";
 import { Acquisitions } from "./bulletin";
-import { Cards } from "./cards";
+import { cursorParts } from "./cards";
 import { Collections } from "./collections";
 import { Encyclopedia } from "./encyclopedia/pages";
 import { itemEnrichment } from "./enrichment";
 import { Highlights } from "./highlights";
 import { Library } from "./library";
+import { assistantConnectedMail, sendMail } from "./mail";
 import { Periodicals } from "./periodicals";
 import { dayFull, savingRefused } from "./rate-limits";
 import { search } from "./search";
@@ -114,7 +143,19 @@ export async function assistantSignIn(c: Context<AppEnv>): Promise<Response> {
   return c.redirect(request.href, 302);
 }
 
-const iso = (at: number) => new Date(at).toISOString();
+/** How much of a list is given, whatever its caller let through. */
+const sized = (limit: number | undefined, usual: number = ASSISTANT_PAGE.usual) =>
+  Math.min(Math.max(limit ?? usual, 1), ASSISTANT_PAGE.most);
+
+/** A list, or what is wrong with what was asked: a cursor that is none, a kind there is not. */
+async function listed<T>(read: () => Promise<T>): Promise<T | AssistantRefusal> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof RangeError) return { error: `${error.message}.` };
+    throw error;
+  }
+}
 
 /**
  * The actions of an assistant that change the library: every one of them, today. While a library
@@ -138,6 +179,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     ticket: string,
     authorizeUrl: string,
     consume: boolean,
+    connection?: AssistantConnection,
   ): Promise<AssistantSignIn | null> {
     const request = authorizeRequest(this.env, authorizeUrl);
     if (!ticket || !request) return null;
@@ -154,29 +196,61 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       .first<{ id: string; name: string }>();
     if (!user) return null;
     if (consume) {
-      const spent = await this.env.DB.prepare(
+      const spend = this.env.DB.prepare(
         "UPDATE assistant_sign_ins SET used_at = ? WHERE ticket_hash = ? AND used_at IS NULL",
-      )
-        .bind(at, ticketHash)
-        .run();
-      if (spent.meta.changes !== 1) return null;
+      ).bind(at, ticketHash);
+      // Recorded with the spending and by its own ticket, so that what ends the account's other
+      // sessions (`endWhatWasOpened`) comes wholly before it or wholly after.
+      const record = connection
+        ? [
+            this.env.DB.prepare(
+              `INSERT INTO assistant_connections (id, user_id, client_name, connected_at, last_used_at)
+               SELECT ?1, user_id, ?2, ?3, ?3 FROM assistant_sign_ins
+               WHERE ticket_hash = ?4 AND user_id = ?5 AND used_at IS NULL`,
+            ).bind(connection.id, shownName(connection.clientName), at, ticketHash, user.id),
+          ]
+        : [];
+      const spent = (await this.env.DB.batch([...record, spend])).at(-1);
+      if (spent?.meta.changes !== 1) return null;
+      if (connection) this.ctx.waitUntil(this.#tellConnected(user.id));
     }
     return { userId: user.id, name: user.name };
+  }
+
+  /** The account's address hears of a new assistant, as it does of a new way to sign in. */
+  async #tellConnected(userId: string): Promise<void> {
+    const to = await contactOf(this.env.DB, userId);
+    if (to) await sendMail(this.env, assistantConnectedMail(to, this.env.SITE_ORIGIN));
   }
 
   /**
    * Whether the account is open, asked by the connector as it takes a member's token. A member
    * who uses the library through an assistant alone is here too (decision 990), so the call
-   * notes them as seen, at most once an hour and never at the cost of the answer.
+   * notes them as seen, at most once an hour and never at the cost of the answer. Given the
+   * connection the token belongs to, whether that one is open too (decision 1493).
    */
-  async userActive(userId: string): Promise<boolean> {
+  async userActive(userId: string, connection?: AssistantConnection): Promise<boolean> {
     const user = await this.env.DB.prepare(
       "SELECT id, seen_at FROM users WHERE id = ? AND paused_at IS NULL",
     )
       .bind(userId)
       .first<{ id: string; seen_at: number | null }>();
     if (user) await noteSeen(this.env.DB, user.id, user.seen_at).catch(() => {});
-    return user !== null;
+    if (!user) return false;
+    return connection ? connectionOpen(this.env.DB, userId, connection, now()) : true;
+  }
+
+  /**
+   * Never true of a paused account: a grant from before that had not called yet has no connection
+   * here, and waits like the others until the account is resumed.
+   */
+  async connectionEnded(userId: string, id: string): Promise<boolean> {
+    const paused = await this.env.DB.prepare(
+      "SELECT 1 AS paused FROM users WHERE id = ? AND paused_at IS NOT NULL",
+    )
+      .bind(userId)
+      .first();
+    return paused === null && (await connectionEnded(this.env.DB, userId, id));
   }
 
   async userGone(userId: string): Promise<boolean> {
@@ -188,9 +262,17 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
 
   async search(
     userId: string,
-    query: { query: string; type?: ItemType; limit?: number },
-  ): Promise<{ results: AssistantSearchResult[] }> {
+    query: AssistantSearchQuery,
+  ): Promise<{ results: AssistantSearchResult[] } | AssistantRefusal> {
     const db = await this.library(userId);
+    const groups: { topic?: string; collection?: string } = {};
+    for (const kind of ["topic", "collection"] as const) {
+      const named = query[kind];
+      if (!named) continue;
+      const id = await groupId(db, userId, kind, named);
+      if (!id) return { error: NO_GROUP[kind] };
+      groups[kind] = id;
+    }
     const response = await search(
       db,
       this.env.VECTORS,
@@ -200,8 +282,13 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       // An item marked "do not process" is left out entirely, as WebMCP does: even a result
       // without its words would tell what they contain. It is left out before the limit is
       // counted, from the candidates search ranks (decision 734).
-      { ...(query.type ? { type: query.type } : {}), skipWithheld: true },
+      { type: query.type, kind: query.kind, ...groups, skipWithheld: true },
       query.limit ?? 10,
+    );
+    const facts = await itemFacts(
+      db,
+      userId,
+      response.results.map((r) => r.itemId),
     );
     return {
       results: response.results.map((r) => ({
@@ -209,9 +296,28 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
         id: r.id,
         itemId: r.itemId,
         title: r.title,
+        url: (r.itemId && facts.get(r.itemId)?.url) || null,
         snippet: r.snippet,
       })),
     };
+  }
+
+  async listItems(
+    userId: string,
+    query: AssistantItemsQuery,
+  ): Promise<AssistantItems | AssistantRefusal> {
+    const db = await this.library(userId);
+    return listed(() => listItems(db, userId, query, sized(query.limit)));
+  }
+
+  async listTags(
+    userId: string,
+    query: AssistantPaging,
+  ): Promise<AssistantTags | AssistantRefusal> {
+    const db = await this.library(userId);
+    return listed(() =>
+      listTags(db, userId, query.cursor, sized(query.limit, ASSISTANT_PAGE.most)),
+    );
   }
 
   async readItem(
@@ -263,64 +369,100 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
 
   async readHighlights(
     userId: string,
-    query: { itemId?: string; limit?: number },
-  ): Promise<AssistantItemHighlights | AssistantRecentHighlights | AssistantRefusal> {
+    query: AssistantPaging & { itemId?: string | undefined },
+  ): Promise<AssistantHighlights | AssistantRefusal> {
     const db = await this.library(userId);
     const { itemId } = query;
+    const limit = sized(query.limit);
     if (itemId) {
       const item = await new Library(db, userId).getItem(itemId);
       if (!item) return { error: "No such item." };
-      if (item.doNotProcess) return { itemId, highlights: [], notes: [], withheld: true };
-      const highlights = new Highlights(db, userId);
-      const [list, notes] = await Promise.all([highlights.list(itemId), highlights.notes(itemId)]);
-      return {
-        itemId,
-        highlights: list.map((h) => ({
-          id: h.id,
-          quote: h.quote,
-          note:
-            notes.find((n) => n.targetType === "highlight" && n.targetId === h.id)?.body ?? null,
-          createdAt: iso(h.createdAt),
-        })),
-        notes: notes
-          .filter((n) => n.targetType === "item")
-          .map((n) => ({ id: n.id, body: n.body, createdAt: iso(n.createdAt) })),
-      };
+      if (item.doNotProcess) return { highlights: [], notes: [], next: null, withheld: true };
+      const all = new Highlights(db, userId);
+      const [highlights, notes] = await Promise.all([all.list(itemId), all.notes(itemId)]);
+      const onHighlight = new Map(
+        notes.filter((n) => n.targetType === "highlight").map((n) => [n.targetId, n.body]),
+      );
+      const onItem = notes.filter((n) => n.targetType === "item");
+      // One list to read on in: the highlights as they stand in the text, then the item's notes.
+      return listed(async () => {
+        const { part, next } = partOf(
+          [...highlights.map((highlight) => ({ highlight })), ...onItem.map((note) => ({ note }))],
+          query.cursor,
+          limit,
+        );
+        return {
+          highlights: part.flatMap((p) =>
+            "highlight" in p
+              ? {
+                  id: p.highlight.id,
+                  itemId,
+                  itemTitle: item.title ?? item.url,
+                  url: item.url,
+                  quote: p.highlight.quote,
+                  note: onHighlight.get(p.highlight.id) ?? null,
+                  createdAt: iso(p.highlight.createdAt),
+                }
+              : [],
+          ),
+          notes: part.flatMap((p) =>
+            "note" in p
+              ? { id: p.note.id, body: p.note.body, createdAt: iso(p.note.createdAt) }
+              : [],
+          ),
+          next,
+        };
+      });
     }
-    const { results } = await db
-      .prepare(
-        `SELECT h.id, h.item_id, h.quote, h.created_at, i.title, i.url, n.body AS note
+    return listed(async () => {
+      const [at, id] = query.cursor ? cursorParts(query.cursor) : [Number.MAX_SAFE_INTEGER, ""];
+      const { results } = await db
+        .prepare(
+          `SELECT h.id, h.item_id, h.quote, h.created_at, i.title, i.url, n.body AS note
        FROM highlights h JOIN items i ON i.id = h.item_id AND i.user_id = h.user_id AND i.deleted_at IS NULL
        LEFT JOIN notes n ON n.user_id = h.user_id AND n.target_type = 'highlight' AND n.target_id = h.id AND n.deleted_at IS NULL
        WHERE h.user_id = ? AND h.deleted_at IS NULL AND i.do_not_process = 0
-       ORDER BY h.created_at DESC LIMIT ?`,
-      )
-      .bind(userId, query.limit ?? 50)
-      .all<{
-        id: string;
-        item_id: string;
-        quote: string;
-        created_at: number;
-        title: string | null;
-        url: string;
-        note: string | null;
-      }>();
-    return {
-      highlights: results.map((h) => ({
-        id: h.id,
-        itemId: h.item_id,
-        itemTitle: h.title ?? h.url,
-        quote: h.quote,
-        note: h.note,
-        createdAt: iso(h.created_at),
-      })),
-    };
+         AND (h.created_at < ? OR (h.created_at = ? AND h.id > ?))
+       ORDER BY h.created_at DESC, h.id LIMIT ?`,
+        )
+        .bind(userId, at, at, id, limit + 1)
+        .all<{
+          id: string;
+          item_id: string;
+          quote: string;
+          created_at: number;
+          title: string | null;
+          url: string;
+          note: string | null;
+        }>();
+      const page = results.slice(0, limit);
+      const last = page.at(-1);
+      return {
+        highlights: page.map((h) => ({
+          id: h.id,
+          itemId: h.item_id,
+          itemTitle: h.title ?? h.url,
+          url: h.url,
+          quote: h.quote,
+          note: h.note,
+          createdAt: iso(h.created_at),
+        })),
+        notes: [],
+        next: results.length > limit && last ? `${last.created_at}.${last.id}` : null,
+      };
+    });
   }
 
-  async listCollections(userId: string): Promise<{ collections: { id: string; name: string }[] }> {
+  async listCollections(
+    userId: string,
+    query: AssistantPaging,
+  ): Promise<AssistantCollections | AssistantRefusal> {
     const db = await this.library(userId);
-    const collections = await new Collections(db, userId).list();
-    return { collections: collections.map((c) => ({ id: c.id, name: c.name })) };
+    const all = await new Collections(db, userId).list();
+    return listed(async () => {
+      const { part, next } = partOf(all, query.cursor, sized(query.limit, ASSISTANT_PAGE.most));
+      return { collections: part.map((c) => ({ id: c.id, name: c.name })), next };
+    });
   }
 
   /**
@@ -357,7 +499,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   async save(
     caller: AssistantCaller,
     input: { url: string; reason?: string },
-  ): Promise<{ itemId: string; status: string; alreadySaved: boolean } | AssistantRefusal> {
+  ): Promise<AssistantSaved | AssistantRefusal> {
     const refusal = await savingRefused(this.env, caller.userId);
     if (refusal) return { error: refusal.error };
     const saved = await (await this.actions(caller)).save(input.url, input.reason).catch(dayFull);
@@ -368,7 +510,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   async tag(
     caller: AssistantCaller,
     input: { itemId: string; tags: string[]; reason?: string },
-  ): Promise<{ summary: string } | AssistantRefusal> {
+  ): Promise<AssistantTagged | AssistantRefusal> {
     const result = await (await this.actions(caller)).tag(input.itemId, input.tags, input.reason);
     return "ok" in result ? { summary: result.summary } : { error: result.error };
   }
@@ -383,20 +525,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       note?: string;
       reason?: string;
     },
-  ): Promise<{ highlightId: string; noteId: string | null } | AssistantRefusal> {
+  ): Promise<AssistantHighlighted | AssistantRefusal> {
     const { itemId, quote, prefix, suffix, note, reason } = input;
-    // An item marked "do not process" is not matched against the assistant's text: whether a
-    // quote is found would tell, guess by guess, what it says (decision 734).
-    const marked = await (await this.library(caller.userId))
-      .prepare(
-        "SELECT 1 FROM items WHERE user_id = ? AND id = ? AND do_not_process = 1 AND deleted_at IS NULL",
-      )
-      .bind(caller.userId, itemId)
-      .first();
-    if (marked)
-      return {
-        error: "the owner marked this item “do not process”; it cannot be highlighted here",
-      };
     const result = await (await this.actions(caller)).highlight(
       itemId,
       { quote, prefix, suffix, note },
@@ -409,7 +539,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   async annotate(
     caller: AssistantCaller,
     input: { target: "item" | "highlight"; id: string; note: string; reason?: string },
-  ): Promise<{ noteId: string } | AssistantRefusal> {
+  ): Promise<AssistantAnnotated | AssistantRefusal> {
     const result = await (await this.actions(caller)).annotate(
       { type: input.target, id: input.id },
       input.note,
@@ -422,7 +552,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   async addToCollection(
     caller: AssistantCaller,
     input: { itemId: string; collection: string; reason?: string },
-  ): Promise<{ collectionId: string; createdCollection: boolean } | AssistantRefusal> {
+  ): Promise<AssistantCollected | AssistantRefusal> {
     const result = await (await this.actions(caller)).addToCollection(
       input.itemId,
       input.collection,
@@ -437,47 +567,23 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     query: { pageId: string },
   ): Promise<AssistantPage | AssistantRefusal> {
     const db = await this.library(userId);
-    const page = await new Encyclopedia(db, userId).get(query.pageId);
-    if (!page) return { error: "No such page." };
-    // The owner's notes on a page are theirs alone: never shown to a model (decision 216).
-    return {
-      ...pageSummary(page),
-      status: page.status,
-      body: page.body,
-      revision: page.revision,
-      links: page.links.map((l) => ({
-        relation: l.relation.key,
-        direction: l.direction,
-        pageId: l.page.id,
-        kind: l.page.kind,
-        title: l.page.title,
-      })),
-      comments: page.comments.map((c) => ({
-        id: c.id,
-        kind: c.kind,
-        state: c.state,
-        quote: c.quote,
-        messages: c.messages.map((m) => ({ author: m.author, body: m.body })),
-      })),
-    };
+    return (await readPage(db, userId, query.pageId)) ?? { error: "No such page." };
   }
 
   async listPages(
     userId: string,
-    query: { kind?: string; topic?: string; limit?: number },
-  ): Promise<{ pages: AssistantPageSummary[] } | AssistantRefusal> {
+    query: AssistantPaging & { kind?: string; topic?: string },
+  ): Promise<AssistantPages | AssistantRefusal> {
     const db = await this.library(userId);
-    try {
-      const { pages } = await new Encyclopedia(db, userId).list({
-        ...(query.kind ? { kind: query.kind } : {}),
-        ...(query.topic ? { topic: query.topic } : {}),
-        limit: query.limit ?? 50,
+    return listed(async () => {
+      const { pages, next } = await new Encyclopedia(db, userId).list({
+        kind: query.kind,
+        topic: query.topic,
+        before: query.cursor,
+        limit: sized(query.limit),
       });
-      return { pages: pages.map(pageSummary) };
-    } catch (error) {
-      if (error instanceof RangeError) return { error: error.message };
-      throw error;
-    }
+      return { pages: pages.map(pageSummary), next };
+    });
   }
 
   async readIndex(userId: string): Promise<AssistantEncyclopediaIndex> {
@@ -511,32 +617,42 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       quote?: string;
       reason?: string;
     },
-  ): Promise<{ commentId: string } | AssistantRefusal> {
+  ): Promise<AssistantCommented | AssistantRefusal> {
     const { reason, ...comment } = input;
     const result = await (await this.actions(caller)).commentOnPage(comment, reason);
     return "error" in result ? { error: result.error } : { commentId: result.commentId };
   }
 
-  async listAcquisitions(userId: string): Promise<{ acquisitions: AssistantAcquisition[] }> {
+  async listAcquisitions(
+    userId: string,
+    query: AssistantPaging & { state?: AcquisitionState },
+  ): Promise<AssistantAcquisitions | AssistantRefusal> {
     const db = await this.library(userId);
-    const list = await new Acquisitions(db, userId).list();
-    return {
-      acquisitions: list.map((a) => ({
-        id: a.id,
-        url: a.url,
-        title: a.title,
-        reason: a.reason,
-        origin: a.origin,
-        state: a.state,
-        itemId: a.itemId,
-      })),
-    };
+    return listed(async () => {
+      const { acquisitions, next } = await new Acquisitions(db, userId).page(
+        query.state ?? "pending",
+        sized(query.limit),
+        query.cursor,
+      );
+      return {
+        acquisitions: acquisitions.map((a) => ({
+          id: a.id,
+          url: a.url,
+          title: a.title,
+          reason: a.reason,
+          origin: a.origin,
+          state: a.state,
+          itemId: a.itemId,
+        })),
+        next,
+      };
+    });
   }
 
   async acceptAcquisition(
     caller: AssistantCaller,
     input: { acquisitionId: string; reason?: string },
-  ): Promise<{ itemId: string } | AssistantRefusal> {
+  ): Promise<AssistantAccepted | AssistantRefusal> {
     const refusal = await savingRefused(this.env, caller.userId);
     if (refusal) return { error: refusal.error };
     const result = await (await this.actions(caller))
@@ -548,19 +664,29 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   /**
    * An outside assistant asks the Librarian (decision 221). The exchange is shown in the owner's
    * Chat under the assistant's name; it is a question only and changes nothing in the library.
+   * An answer that takes longer than the wait comes back `pending`, with the `questionId` to ask
+   * for it with.
    */
   async ask(
     caller: AssistantCaller,
-    input: { question: string },
+    input: { question?: string | undefined; questionId?: string | undefined },
   ): Promise<AssistantAnswer | AssistantRefusal> {
     // The member's Librarian works where the library is, so a question waits for nothing.
-    const question = input.question.trim().slice(0, 4000);
-    if (!question) return { error: "ask a question" };
+    const question = input.question?.trim().slice(0, 4000);
+    if (!question && !input.questionId) return { error: "ask a question" };
     try {
-      const answer = await agentRuntime(this.env).ask(caller.userId, question, {
-        name: caller.clientName,
-      });
+      const answer = await agentRuntime(this.env).ask(
+        caller.userId,
+        input.questionId ? { questionId: input.questionId } : { question: question as string },
+        { name: caller.clientName, client: caller.clientId },
+      );
+      const facts = await itemFacts(
+        await this.library(caller.userId),
+        caller.userId,
+        answer.citations.map((c) => c.itemId),
+      );
       return {
+        ...(answer.pending ? { pending: true, questionId: answer.questionId } : {}),
         answer: answer.answer,
         outside: answer.outside,
         citations: answer.citations.map((c) => ({
@@ -568,10 +694,12 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
           id: c.id,
           itemId: c.itemId,
           title: c.title,
+          url: (c.itemId && facts.get(c.itemId)?.url) || null,
         })),
       };
     } catch (error) {
-      if (error instanceof AgentBudgetRefused) return { error: error.message };
+      if (error instanceof AgentBudgetRefused || error instanceof NotAnswered)
+        return { error: error.message === MOVING ? MOVING : error.message.replace(/\.$/, "") };
       throw error;
     }
   }
@@ -579,80 +707,65 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   /** The Bulletin's cards: the board, or the card history. */
   async listCards(
     userId: string,
-    query: { history?: boolean; limit?: number },
-  ): Promise<{ cards: AssistantCard[] }> {
+    query: AssistantPaging & { history?: boolean },
+  ): Promise<AssistantCards | AssistantRefusal> {
     const db = await this.library(userId);
-    const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
-    // A card about an item marked "do not process" is left out, as its body can quote the item
-    // or name it (decision 734). Pages are read until enough cards are left (at most 10 pages).
-    const board = new Cards(db, userId);
-    const cards: Awaited<ReturnType<Cards["list"]>>["cards"] = [];
-    let before: string | undefined;
-    for (let page = 0; page < 10 && cards.length < limit; page++) {
-      const read = await board.list({
-        history: query.history ?? false,
-        limit: 50,
-        ...(before ? { before } : {}),
-      });
-      const marked = await markedRefs(db, userId, read.cards);
-      cards.push(
-        ...read.cards.filter((card) => !card.refs.some((r) => marked.has(`${r.type}:${r.id}`))),
-      );
-      if (!read.next) break;
-      before = read.next;
-    }
-    return {
-      cards: cards.slice(0, limit).map((card) => ({
-        id: card.id,
-        kind: card.kind,
-        state: card.state,
-        body: card.body,
-        refs: card.refs.map((r) => ({ type: r.type, id: r.id, label: r.label ?? null })),
-        acquisitionId: card.acquisition?.state === "pending" ? card.acquisition.id : null,
-        createdAt: iso(card.createdAt),
-      })),
-    };
+    return listed(() =>
+      listCards(
+        db,
+        userId,
+        query.history ?? false,
+        query.cursor,
+        Math.min(sized(query.limit, 20), 50),
+      ),
+    );
   }
 
   async listSources(
     userId: string,
-  ): Promise<{ sources: AssistantSource[]; connectors: AssistantConnector[] }> {
+    query: AssistantPaging,
+  ): Promise<AssistantSources | AssistantRefusal> {
     const db = await this.library(userId);
-    const sources = await new Periodicals(db, userId).listSources();
-    return {
-      sources: sources.map((s) => ({
-        id: s.id,
-        kind: s.kind,
-        address: s.address,
-        title: s.title,
-        status: s.status,
-        unreadCount: s.unreadCount,
-      })),
-      connectors: connectorList().map((c) => ({
-        kind: c.kind,
-        label: c.label,
-        description: c.description,
-        fields: c.fields.map((f) => ({
-          name: f.name,
-          label: f.label,
-          type: f.type,
-          required: f.required,
+    const all = await new Periodicals(db, userId).listSources();
+    return listed(async () => {
+      const { part, next } = partOf(all, query.cursor, sized(query.limit, ASSISTANT_PAGE.most));
+      return {
+        sources: part.map((s) => ({
+          id: s.id,
+          kind: s.kind,
+          address: s.address,
+          title: s.title,
+          status: s.status,
+          unreadCount: s.unreadCount,
         })),
-      })),
-    };
+        connectors: connectorList().map((c) => ({
+          kind: c.kind,
+          label: c.label,
+          description: c.description,
+          fields: c.fields.map((f) => ({
+            name: f.name,
+            label: f.label,
+            type: f.type,
+            required: f.required,
+          })),
+        })),
+        next,
+      };
+    });
   }
 
   async listEntries(
     userId: string,
-    query: { sourceId?: string; unreadOnly?: boolean; limit?: number },
-  ): Promise<{ entries: AssistantEntry[] } | AssistantRefusal> {
+    query: AssistantPaging & { sourceId?: string; unreadOnly?: boolean },
+  ): Promise<AssistantEntries | AssistantRefusal> {
     const db = await this.library(userId);
-    try {
-      const { entries } = await new Periodicals(db, userId).listEntries({
+    return listed(async () => {
+      const { entries, next } = await new Periodicals(db, userId).listEntries({
         view: "all",
-        ...(query.sourceId ? { source: query.sourceId } : {}),
+        source: query.sourceId,
         ...(query.unreadOnly ? { state: "unread" as const } : {}),
-        limit: query.limit ?? 50,
+        before: query.cursor,
+        limit: sized(query.limit),
       });
       return {
         entries: entries.map((e) => ({
@@ -666,17 +779,15 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
           itemId: e.itemId,
           publishedAt: e.publishedAt === null ? null : iso(e.publishedAt),
         })),
+        next,
       };
-    } catch (error) {
-      if (error instanceof RangeError) return { error: error.message };
-      throw error;
-    }
+    });
   }
 
   async subscribe(
     caller: AssistantCaller,
     input: { kind: string; settings: Record<string, string>; reason?: string },
-  ): Promise<{ sourceId: string; alreadySubscribed: boolean } | AssistantRefusal> {
+  ): Promise<AssistantSubscribed | AssistantRefusal> {
     const result = await (await this.actions(caller)).subscribe(
       input.kind,
       input.settings,
@@ -690,7 +801,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   async saveEntry(
     caller: AssistantCaller,
     input: { entryId: string; reason?: string },
-  ): Promise<{ itemId: string; alreadySaved: boolean } | AssistantRefusal> {
+  ): Promise<AssistantEntrySaved | AssistantRefusal> {
     const refusal = await savingRefused(this.env, caller.userId);
     if (refusal) return { error: refusal.error };
     const result = await (await this.actions(caller))
@@ -700,53 +811,4 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       ? { error: result.error }
       : { itemId: result.itemId, alreadySaved: result.existing };
   }
-}
-
-function pageSummary(page: PageSummary): AssistantPageSummary {
-  return {
-    id: page.id,
-    kind: page.kind,
-    title: page.title,
-    summary: page.summary,
-    itemId: page.itemId,
-    updatedAt: iso(page.updatedAt),
-  };
-}
-
-/** The refs (`type:id`) of these cards that point at a marked item, or a highlight or note on one. */
-async function markedRefs(
-  db: D1Database,
-  userId: string,
-  cards: { refs: { type: string; id: string }[] }[],
-): Promise<Set<string>> {
-  const refsOf = (type: string) => [
-    ...new Set(cards.flatMap((c) => c.refs.filter((r) => r.type === type).map((r) => r.id))),
-  ];
-  const marked = new Set<string>();
-  const lookups = [
-    {
-      type: "item",
-      sql: "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN",
-    },
-    {
-      type: "highlight",
-      sql: "SELECT h.id FROM highlights h JOIN items i ON i.id = h.item_id WHERE h.user_id = ? AND i.do_not_process = 1 AND h.id IN",
-    },
-    {
-      type: "note",
-      sql: "SELECT n.id FROM notes n JOIN items i ON i.id = n.item_id WHERE n.user_id = ? AND i.do_not_process = 1 AND n.id IN",
-    },
-  ];
-  for (const { type, sql } of lookups) {
-    const ids = refsOf(type);
-    for (let i = 0; i < ids.length; i += 90) {
-      const chunk = ids.slice(i, i + 90);
-      const { results } = await db
-        .prepare(`${sql} (${chunk.map(() => "?").join(", ")})`)
-        .bind(userId, ...chunk)
-        .all<{ id: string }>();
-      for (const row of results) marked.add(`${type}:${row.id}`);
-    }
-  }
-  return marked;
 }

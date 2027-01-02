@@ -5,7 +5,7 @@ import UIKit
 /// The ways into the app that are not its tabs: a notification, the icon's menu, and what the system
 /// offers in Spotlight, Siri, Shortcuts and on the Action button. `Info.plist` names the icon's.
 nonisolated enum WayIn: String, Sendable {
-    case bulletin, add, search, ask, next
+    case bulletin, add, search, ask, next, copied
 }
 
 /// What was asked for from outside; the tabs go there.

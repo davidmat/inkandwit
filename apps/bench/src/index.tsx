@@ -10,9 +10,23 @@ import { Hono } from "hono";
 import type { JSX } from "hono/jsx/jsx-runtime";
 import { type BenchEnv, finishSignIn, library, requireAdmin, signOut, startSignIn } from "./auth";
 import type { BenchWorkload } from "./cases";
-import { benchConfig, eurToMicro, monthOf } from "./config";
-import { datasetIndex, loadDataset } from "./datasets";
 import {
+  against,
+  type Basis,
+  type Cutoff,
+  caseValue,
+  compared,
+  cutoffOf,
+  difference,
+  judgeNote,
+  kindShares,
+  type Scored,
+  trusted,
+} from "./compare";
+import { benchConfig, eurToMicro, monthOf } from "./config";
+import { datasetIndex, loadDataset, loadPlanted } from "./datasets";
+import {
+  type BeforeAfter,
   CasePage,
   type Chrome,
   ComparePage,
@@ -22,10 +36,12 @@ import {
   NewRunPage,
   RunPage,
   RunsPage,
+  TwoRunsPage,
   type WorkloadChoice,
   WorkloadsPage,
+  type WorkloadView,
 } from "./pages";
-import { asksAsTheApp, scoringVersion } from "./plan";
+import { asksAsTheApp, type Candidate, defaultSetting, scoringVersion, versionNote } from "./plan";
 import { hasScorer, JUDGED } from "./scoring";
 import {
   ACTIVE,
@@ -34,10 +50,12 @@ import {
   finishRun,
   getRun,
   history,
+  JudgeChecks,
   listRuns,
   monthSpend,
+  type Run,
   requestStop,
-  summaries,
+  scoredRows,
   workloadResults,
 } from "./store";
 
@@ -192,6 +210,7 @@ app.get("/runs/new", async (c) => {
     typed: {},
     budgetEur: bench.budget.runEur,
     judged: true,
+    cascade: [],
   };
   return page(
     c,
@@ -226,12 +245,20 @@ app.post("/runs", async (c) => {
     ),
     budgetEur: Number(list("budget")[0] ?? bench.budget.runEur),
     judged: list("judge").includes("on"),
+    cascade: list("cascade"),
   };
   const { spent, held } = await monthSpend(c.env.DB, monthOf(Date.now()));
   const monthLeft = Math.max(0, eurToMicro(bench.budget.monthEur) - spent - held);
   const request: RunRequest = {
     workloads: Object.fromEntries(
-      form.workloads.map((w) => [w, { models: form.models[w] ?? [], typed: form.typed[w] ?? "" }]),
+      form.workloads.map((w) => [
+        w,
+        {
+          models: form.models[w] ?? [],
+          typed: form.typed[w] ?? "",
+          cascade: form.cascade.includes(w),
+        },
+      ]),
     ),
     budgetEur: form.budgetEur,
     judged: form.judged,
@@ -242,6 +269,7 @@ app.post("/runs", async (c) => {
     catalogue,
     bench,
     dataset: (w) => loadDataset(c.env, w),
+    planted: () => loadPlanted(c.env),
     monthLeft,
   });
   if (errors.length || list("action")[0] !== "start")
@@ -282,6 +310,44 @@ app.post("/runs", async (c) => {
   return c.redirect(`/runs/${id}`, 303);
 });
 
+/** Every workload of a run, compared (`compare.ts`). */
+async function workloadViews(env: Env, run: Run): Promise<Map<BenchWorkload, WorkloadView>> {
+  const [rows, checks, index] = await Promise.all([
+    scoredRows(env.DB, run.id),
+    JudgeChecks.read(env.DB),
+    datasetIndex(env),
+  ]);
+  const views = new Map<BenchWorkload, WorkloadView>();
+  for (const [workload, candidates] of Object.entries(run.plan.workloads) as [
+    BenchWorkload,
+    Candidate[],
+  ][])
+    views.set(workload, {
+      compared: compared(
+        rows.get(workload) ?? [],
+        candidates.map((x) => x.key),
+        {
+          asked: run.plan.judged && JUDGED.includes(workload),
+          check: checks.of(run.plan, workload),
+        },
+      ),
+      asApp: asksAsTheApp(run.plan, workload, index[workload]),
+      extras: await extrasOf(env, run.id, workload, candidates),
+    });
+  return views;
+}
+
+/** What only an embedding or a decision model's results say, from the parts of their scores. */
+async function extrasOf(env: Env, runId: string, workload: BenchWorkload, candidates: Candidate[]) {
+  if (workload !== "embed" && workload !== "decide") return undefined;
+  const results = await workloadResults(env.DB, runId, workload);
+  const parts = (key: string) =>
+    results.filter((r) => r.modelKey === key && r.status === "ok").map((r) => r.parts);
+  return workload === "embed"
+    ? { cutoffs: new Map(candidates.map((x) => [x.key, cutoffOf(parts(x.key))])) }
+    : { kinds: new Map(candidates.map((x) => [x.key, kindShares(parts(x.key))])) };
+}
+
 app.get("/runs/:id", async (c) => {
   const id = c.req.param("id");
   let run = await getRun(c.env.DB, id);
@@ -290,12 +356,12 @@ app.get("/runs/:id", async (c) => {
     await settleAbandoned(c.env, id);
     run = (await getRun(c.env.DB, id)) ?? run;
   }
-  const rows = await summaries(c.env.DB, id);
+  const views = await workloadViews(c.env, run);
   return page(
     c,
     "Run",
     "runs",
-    <RunPage run={run} summaries={rows} judgeModel={run.plan.judgeModel} />,
+    <RunPage run={run} views={views} judgeModel={run.plan.judgeModel} />,
     {
       refresh: ACTIVE.includes(run.status),
     },
@@ -319,10 +385,13 @@ app.get("/runs/:id/w/:workload", async (c) => {
   const found = await runWorkload(c);
   if (!found) return c.notFound();
   const { run, workload, candidates } = found;
-  const [results, rows] = await Promise.all([
+  const [results, views, runs] = await Promise.all([
     workloadResults(c.env.DB, run.id, workload),
-    summaries(c.env.DB, run.id),
+    workloadViews(c.env, run),
+    listRuns(c.env.DB, 200),
   ]);
+  const view = views.get(workload);
+  if (!view) return c.notFound();
   return page(
     c,
     workload,
@@ -332,7 +401,15 @@ app.get("/runs/:id/w/:workload", async (c) => {
       workload={workload}
       candidates={candidates}
       results={results}
-      summaries={rows}
+      view={view}
+      others={runs
+        .filter(
+          (r) =>
+            r.id !== run.id &&
+            r.created_at <= run.created_at &&
+            r.plan.workloads[workload] !== undefined,
+        )
+        .slice(0, 30)}
     />,
   );
 });
@@ -363,111 +440,181 @@ app.get("/runs/:id/w/:workload/c/:caseId", async (c) => {
   );
 });
 
-async function defaultChoice(c: Context<BenchEnv>, key: string) {
-  const found = await runWorkload(c);
-  if (!found) return null;
-  const candidate = found.candidates.find((x) => x.key === key && !x.baseline);
-  if (!candidate) return null;
-  const finished =
-    found.run.status === "done" || found.run.status === "budget" || found.run.status === "stopped";
-  const rows = (await summaries(c.env.DB, found.run.id)).filter(
-    (s) => s.workload === found.workload,
+/** Two runs of one workload set side by side, for what a changed prompt did (#1051). */
+app.get("/compare", async (c) => {
+  const workload = c.req.query("w") as BenchWorkload;
+  const [before, after] = await Promise.all(
+    [c.req.query("a"), c.req.query("b")].map((id) => getRun(c.env.DB, id ?? "")),
   );
-  const summary = rows.find((s) => s.modelKey === key);
-  // Only on the same cases as the model in use: both finished the whole dataset.
-  const total = found.run.plan.datasets[found.workload]?.cases ?? -1;
-  const baseline = found.candidates.find((x) => x.baseline);
-  const complete = (k: string | undefined) => rows.find((s) => s.modelKey === k)?.cases === total;
-  return {
-    ...found,
-    candidate,
-    // And only a run that asked as the app does: another prompt's score is not the model's.
-    finished:
-      finished &&
-      asksAsTheApp(found.run.plan, found.workload) &&
-      complete(key) &&
-      complete(baseline?.key),
-    summary,
+  if (!before?.plan.workloads[workload] || !after?.plan.workloads[workload]) return c.notFound();
+  const [a, b] = await Promise.all([
+    workloadViews(c.env, before).then((v) => v.get(workload)?.compared),
+    workloadViews(c.env, after).then((v) => v.get(workload)?.compared),
+  ]);
+  if (!a || !b) return c.notFound();
+  const sameJudge =
+    before.plan.judgeModel === after.plan.judgeModel &&
+    before.plan.judgeVersion === after.plan.judgeVersion;
+  const basis: Basis =
+    a.basis === "plain" && b.basis === "plain"
+      ? "plain"
+      : a.basis === "judged" && b.basis === "judged" && sameJudge
+        ? "judged"
+        : "checks";
+  const value = (row: Scored | undefined) =>
+    !row || row.status === "unavailable" ? null : caseValue(row, basis);
+  const mean = (rows: Scored[]) => {
+    const values = rows.flatMap((r) => value(r) ?? []);
+    return values.length ? values.reduce((x, y) => x + y, 0) / values.length : null;
   };
-}
-
-app.get("/runs/:id/w/:workload/default", async (c) => {
-  const choice = await defaultChoice(c, c.req.query("key") ?? "");
-  if (!choice?.finished || !choice.summary) return c.notFound();
-  const { base } = await configuration(c.env);
+  const models: BeforeAfter[] = b.standings.flatMap(({ modelKey }) => {
+    const was = a.rows.filter((r) => r.modelKey === modelKey);
+    const is = b.rows.filter((r) => r.modelKey === modelKey);
+    if (!was.length || !is.length) return [];
+    const ids = is.map((r) => r.caseId).filter((id) => was.some((r) => r.caseId === id));
+    const change = (x: { before: number | null; after: number | null }) =>
+      (x.after ?? 0) - (x.before ?? 0);
+    return [
+      {
+        key: modelKey,
+        before: mean(was),
+        after: mean(is),
+        difference: difference(is, was, basis),
+        cases: ids
+          .map((id) => ({
+            id,
+            before: value(was.find((r) => r.caseId === id)),
+            after: value(is.find((r) => r.caseId === id)),
+          }))
+          .sort((x, y) => change(x) - change(y)),
+      },
+    ];
+  });
   return page(
     c,
-    "Make default",
+    "Two runs",
     "runs",
-    <MakeDefaultPage
-      run={choice.run}
-      workload={choice.workload}
-      candidate={choice.candidate}
-      current={settingOf(base, choice.workload)}
-      summary={choice.summary}
+    <TwoRunsPage
+      workload={workload}
+      a={{ run: before, version: scoringVersion(before.plan, workload, basis === "judged") }}
+      b={{ run: after, version: scoringVersion(after.plan, workload, basis === "judged") }}
+      sameCases={before.plan.datasets[workload]?.version === after.plan.datasets[workload]?.version}
+      onChecks={basis === "checks"}
+      models={models}
     />,
   );
 });
 
+/**
+ * A candidate that may be made the default, with what would be written and what it is based on.
+ * Only from a run that asked as the app asks today, where it and the model in use both finished the
+ * whole dataset.
+ */
+async function defaultChoice(c: Context<BenchEnv>, key: string, keepFallback: boolean) {
+  const found = await runWorkload(c);
+  if (!found) return null;
+  const { run, workload } = found;
+  const candidate = found.candidates.find((x) => x.key === key && !x.baseline && !x.cascade);
+  const baseline = found.candidates.find((x) => x.baseline);
+  if (!candidate || !baseline || !["done", "budget", "stopped"].includes(run.status)) return null;
+  const [views, { base }] = await Promise.all([workloadViews(c.env, run), configuration(c.env)]);
+  const view = views.get(workload);
+  const total = run.plan.datasets[workload]?.cases ?? -1;
+  const standing = (k: string) => view?.compared.standings.find((s) => s.modelKey === k);
+  const own = standing(key);
+  if (!view?.asApp || own?.score == null) return null;
+  if (own.cases !== total || standing(baseline.key)?.cases !== total) return null;
+  const current = settingOf(base, workload);
+  const cutoff: Cutoff | null = view.extras?.cutoffs?.get(key) ?? null;
+  return {
+    run,
+    workload,
+    candidate,
+    current,
+    cutoff,
+    setting: defaultSetting(candidate.setting, current, {
+      keepFallback,
+      minSimilarity: cutoff?.minSimilarity ?? null,
+    }),
+    score: own.score,
+    cases: own.cases,
+    comparison: against(view.compared, key, baseline.key),
+    note: judgeNote(view.compared),
+    version: scoringVersion(run.plan, workload, view.compared.basis === "judged"),
+  };
+}
+
+app.get("/runs/:id/w/:workload/default", async (c) => {
+  const choice = await defaultChoice(c, c.req.query("key") ?? "", true);
+  if (!choice) return c.notFound();
+  return page(c, "Make default", "runs", <MakeDefaultPage {...choice} />);
+});
+
 app.post("/runs/:id/w/:workload/default", async (c) => {
   const body = await c.req.parseBody();
-  const choice = await defaultChoice(c, typeof body.key === "string" ? body.key : "");
-  if (!choice?.finished || !choice.summary) return c.notFound();
+  const choice = await defaultChoice(
+    c,
+    typeof body.key === "string" ? body.key : "",
+    body["drop-fallback"] !== "on",
+  );
+  if (!choice) return c.notFound();
   const result = await library(c.env).makeDefault(
     c.var.user.userId,
     choice.workload,
-    choice.candidate.setting,
+    choice.setting,
     {
       runId: choice.run.id,
-      score: choice.summary.score ?? 0,
-      cases: choice.summary.cases,
-      datasetVersion: scoringVersion(choice.run.plan, choice.workload, JUDGED),
+      score: choice.score,
+      cases: choice.cases,
+      datasetVersion: choice.version,
+      ...(choice.comparison ? { comparison: choice.comparison } : {}),
     },
   );
-  if ("error" in result) {
-    const { base } = await configuration(c.env);
-    return page(
-      c,
-      "Make default",
-      "runs",
-      <MakeDefaultPage
-        run={choice.run}
-        workload={choice.workload}
-        candidate={choice.candidate}
-        current={settingOf(base, choice.workload)}
-        summary={choice.summary}
-        error={result.error}
-      />,
-      { status: 409 },
-    );
-  }
+  if ("error" in result)
+    return page(c, "Make default", "runs", <MakeDefaultPage {...choice} error={result.error} />, {
+      status: 409,
+    });
   return c.redirect("/workloads", 303);
 });
 
 app.get("/workloads", async (c) => {
-  const [{ base }, index, rows, runs] = await Promise.all([
+  const [{ base }, index, rows, runs, checks] = await Promise.all([
     configuration(c.env),
     datasetIndex(c.env),
     history(c.env.DB),
     listRuns(c.env.DB, 200),
+    JudgeChecks.read(c.env.DB),
   ]);
-  const versions = new Map(runs.map((r) => [r.id, r]));
+  const byId = new Map(runs.map((r) => [r.id, r]));
   const workloads = benchWorkloads(index).map((w) => ({
     workload: w,
     version: index[w]?.version ?? "",
+    prompt: index[w]?.prompt ?? "",
     cases: index[w]?.cases ?? 0,
     current: settingOf(base, w).model,
   }));
-  const withVersions = rows.map((r) => {
-    const run = versions.get(r.runId);
-    return { ...r, version: run ? scoringVersion(run.plan, r.workload, JUDGED) : "unknown" };
+  const past = rows.flatMap((r) => {
+    const run = byId.get(r.runId);
+    const today = index[r.workload];
+    if (!run || !today) return [];
+    const asked = run.plan.judged && JUDGED.includes(r.workload);
+    // A workload counts as judged only when the judge is relied on and marked every answer.
+    const all = rows.filter((x) => x.runId === r.runId && x.workload === r.workload);
+    const judged =
+      asked &&
+      trusted(checks.of(run.plan, r.workload)) &&
+      all.some((x) => x.marked > 0) &&
+      all.every((x) => x.unmarked === 0);
+    return [
+      {
+        ...r,
+        score: asked && !judged ? r.checks : r.score,
+        version: scoringVersion(run.plan, r.workload, judged),
+        note: `${versionNote(run.plan, r.workload, today)}${asked && !judged ? " (checks alone)" : ""}`,
+      },
+    ];
   });
-  return page(
-    c,
-    "Workloads",
-    "workloads",
-    <WorkloadsPage rows={withVersions} workloads={workloads} />,
-  );
+  return page(c, "Workloads", "workloads", <WorkloadsPage rows={past} workloads={workloads} />);
 });
 
 export { app };

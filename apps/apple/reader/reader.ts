@@ -4,8 +4,10 @@
  * nothing but the pictures and players of the text: Swift reads the content and hands it over.
  */
 import {
+  attachedFiles,
   contentText,
   enclosureKind,
+  entryText,
   fileName,
   hideVideoPoster,
   isLong,
@@ -23,10 +25,10 @@ import {
   sourceOf,
   timeLeft,
   WORDS_A_MINUTE,
-  withoutShown,
   wordsToRead,
   youtubeId,
 } from "@library/reader";
+import "@library/reader/painted";
 import type { Block, Enclosure, Item, MediaPlace, PageRect, PdfLayout } from "@library/schema";
 import { drawPage, type PageBody, selectedPassage } from "./page";
 import { type Passage, passages } from "./spoken";
@@ -80,6 +82,8 @@ export type Said =
   | { type: "highlight"; id: string }
   | { type: "link"; url: string }
   | { type: "cite"; source: string }
+  /** A link led to another place in the text: whether the way back is offered now. */
+  | { type: "moved"; canGoBack: boolean }
   /** A line of the item's own transcript was pressed. */
   | { type: "time"; seconds: number }
   /** A video of YouTube in the text is to be played. */
@@ -113,6 +117,8 @@ let view: ReaderView | PdfView | null = null;
 /** What is drawn now, to draw a PDF again at another width. */
 let shown: Drawn | null = null;
 let page: PageBody | null = null;
+/** Goes back to the link that was followed inside the text. */
+let wayBack: (() => void) | null = null;
 
 /**
  * Brings the place the text was opened at back into sight. Pictures above it that load later push it
@@ -161,29 +167,22 @@ function poster({ title, item }: Drawn): string | null {
   return item?.type === "tweet" ? (title?.match(/^(.+?) on X(: ".*")?$/s)?.[1] ?? null) : null;
 }
 
-const isPicture = ({ url, type }: Enclosure) =>
-  type ? type.startsWith("image/") : /\.(jpe?g|png|webp|gif|avif)(\?|$)/i.test(url);
-
 /**
  * An entry's text, with the players of what its feed attaches above it and the other files under it.
  * A picture that is attached leads a text that shows none, and is no file to open.
  */
 function entryBlocks(url: string, blocks: Block[], attached: Enclosure[]): Block[] {
   const enclosures = shownEnclosures(attached, url);
-  const files = enclosures.filter((file) => enclosureKind(file) === "file" && !isPicture(file));
   const video = youtubeId(url);
-  const shows = video || playable(enclosures).length || blocks.some(({ type }) => type === "image");
-  const lead = shows ? undefined : enclosures.find(isPicture);
   return [
-    ...(lead ? [{ type: "image" as const, src: lead.url, alt: "" }] : []),
     ...(video ? [{ type: "video" as const, src: `https://www.youtube.com/watch?v=${video}` }] : []),
     ...playable(enclosures).map((file) =>
       enclosureKind(file) === "audio"
         ? { type: "audio" as const, src: file.url }
         : { type: "video" as const, src: file.url },
     ),
-    ...withoutShown(blocks, enclosures, url),
-    ...files.map((file) => ({
+    ...entryText(blocks, enclosures, url),
+    ...attachedFiles(enclosures).map((file) => ({
       type: "paragraph" as const,
       content: [{ text: fileName(file.url), href: file.url }],
     })),
@@ -240,6 +239,13 @@ function drawText(drawn: Drawn, blocks: Block[]): ReaderView | PdfView {
     pictureFrom: (src) => `/picture?src=${encodeURIComponent(src)}`,
     copy: async (code) => say({ type: "copy", text: code }),
     onHighlightClick,
+    onMoved: (back) => {
+      // The member went there: the place the text was opened at is not gone to again.
+      letGo();
+      if (!back && !wayBack) return;
+      wayBack = back;
+      say({ type: "moved", canGoBack: back !== null });
+    },
     onTimeClick: (seconds) => say({ type: "time", seconds }),
     // YouTube plays only for a page that says who it is, which one of an app's own scheme cannot:
     // Swift plays it in a page of its own. Vimeo asks for nothing and plays here.
@@ -441,6 +447,13 @@ const bridge = {
         : null);
     if (mark) openAt(() => mark.scrollIntoView({ block: "center" }));
     return Boolean(mark);
+  },
+
+  /** Back to the link inside the text that was followed last. */
+  goBack(): void {
+    const back = wayBack;
+    wayBack = null;
+    back?.();
   },
 
   /** Brings a heading of an Encyclopedia page to the top, by its place among them. */

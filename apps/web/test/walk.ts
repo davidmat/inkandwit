@@ -64,13 +64,17 @@ export async function violations(page: Page): Promise<string[]> {
   }, TAGS);
 }
 
-/** Walks Tab from the top of the page and describes each stop. */
-export async function tabStops(page: Page, count: number) {
+/**
+ * Walks Tab (or Shift+Tab) from where the focus is not, and describes each stop. A stop is covered
+ * when nothing of it can be seen: every point asked of it belongs to something else, as a link
+ * that came to rest behind a bar that stays in place (#962).
+ */
+export async function tabStops(page: Page, count: number, key: "Tab" | "Shift+Tab" = "Tab") {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  const stops: { label: string; visible: boolean; ring: boolean }[] = [];
+  const stops: { label: string; visible: boolean; ring: boolean; covered: string | null }[] = [];
   for (let i = 0; i < count; i++) {
-    await page.keyboard.press("Tab");
-    const stop = await page.evaluate(() => {
+    await page.keyboard.press(key);
+    const stop = await page.evaluate((overlays) => {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body) return null;
       const box = el.getBoundingClientRect();
@@ -78,12 +82,35 @@ export async function tabStops(page: Page, count: number) {
       const ring =
         (style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0) ||
         style.boxShadow !== "none";
+      // A control that is drawn by its label (a choice's radio) is not itself there to be seen.
+      const drawn = box.width > 2 && box.height > 2 && style.opacity !== "0";
+      let covered: string | null = null;
+      if (drawn) {
+        const seen = [...el.getClientRects()].some((line) =>
+          [0.1, 0.5, 0.9].some((x) =>
+            [0.1, 0.5, 0.9].some((y) => {
+              const at = document.elementFromPoint(
+                line.left + line.width * x,
+                line.top + line.height * y,
+              );
+              if (at && (el.contains(at) || at.contains(el))) return true;
+              // A layer over the page on purpose: a menu a screen was opened with stays open here,
+              // because this walk does not begin in it.
+              if (at?.closest(overlays)) return true;
+              covered = at ? `${at.tagName.toLowerCase()}.${at.className}` : "the window's edge";
+              return false;
+            }),
+          ),
+        );
+        if (seen) covered = null;
+      }
       return {
+        covered,
         label: `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}"`,
         visible: box.width > 0 && box.height > 0 && style.visibility !== "hidden",
         ring,
       };
-    });
+    }, OVERLAYS);
     if (!stop) break;
     stops.push(stop);
   }
@@ -105,8 +132,12 @@ const OVERLAYS = [
   '.app[data-drawer="open"] .sidebar',
   // The reader's details, a sheet over the text below 1280 pixels (decision 753).
   '[data-details="open"] .reader-rail',
+  // What a picture in a text offers, beside it or, on a phone, over a part of it (decision 1675).
+  '.popover[aria-label="Image"]',
   // A notice, at the foot of the page for a few seconds (decision 827).
   ".notice-card",
+  // The panel beside what is selected in a text: pressing anywhere else puts it away (#928).
+  ".floating.popover",
 ].join(", ");
 
 /** The controls on the page a 44 pixel finger cannot hit, each with what stopped it. */
@@ -483,6 +514,8 @@ export function walk(index: number, parts: number, port: number) {
                   for (const stop of stops) {
                     if (!stop.visible) keyboard.push(`${theme}: ${stop.label} is not visible`);
                     if (!stop.ring) keyboard.push(`${theme}: ${stop.label} shows no focus ring`);
+                    if (stop.covered)
+                      keyboard.push(`${theme}: ${stop.label} is behind ${stop.covered}`);
                   }
                 }
               } finally {

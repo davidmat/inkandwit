@@ -242,3 +242,67 @@ describe("suggested Collections (decision 200)", () => {
     expect((await ask(`for=${item}&title=${title}`)).suggested).toEqual([memory.id, rustBook.id]);
   });
 });
+
+describe("a removed Collection comes back (#876)", () => {
+  const restore = (cookie: string, id: string) =>
+    call(`/collections/${id}/restore`, { method: "POST", cookie });
+  const itemsOf = async (cookie: string, id: string) =>
+    CollectionDetail.parse(await (await call(`/collections/${id}`, { cookie })).json()).items.map(
+      (item) => item.id,
+    );
+
+  it("with the items it held when it was removed, and none taken out before", async () => {
+    const { id: userId, cookie } = await createUser();
+    const talk = await create(cookie, "Talk: calm software");
+    const [a, b, c] = [
+      await save(cookie, "https://example.com/one"),
+      await save(cookie, "https://example.com/two"),
+      await save(cookie, "https://example.com/three"),
+    ];
+    for (const itemId of [a, b, c])
+      await call(`/collections/${talk.id}/items`, { method: "POST", cookie, ...json({ itemId }) });
+    await call(`/collections/${talk.id}/items/${b}`, { method: "DELETE", cookie });
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    const held = await itemsOf(cookie, talk.id);
+    await call(`/collections/${talk.id}`, { method: "DELETE", cookie });
+
+    const response = await restore(cookie, talk.id);
+    expect(response.status).toBe(200);
+    expect(Collection.parse(await response.json()).name).toBe("Talk: calm software");
+    expect(await itemsOf(cookie, talk.id)).toEqual(held);
+    expect(held).toHaveLength(2);
+    // A device that follows the change log has them again too: the last change of each is no
+    // delete.
+    const { results } = await env.DB.prepare(
+      `SELECT entity, op, fields FROM changes WHERE user_id = ? AND entity IN ('collection', 'collection_item')
+       ORDER BY cursor DESC LIMIT 3`,
+    )
+      .bind(userId)
+      .all<{ entity: string; op: string; fields: string }>();
+    expect(results.map((row) => `${row.entity} ${row.op}`).sort()).toEqual([
+      "collection upsert",
+      "collection_item upsert",
+      "collection_item upsert",
+    ]);
+    expect(
+      results
+        .filter((row) => row.entity === "collection_item")
+        .map((row) => JSON.parse(row.fields).itemId)
+        .sort(),
+    ).toEqual([a, c].sort());
+    // Pressed twice: there is nothing removed any more.
+    expect((await restore(cookie, talk.id)).status).toBe(404);
+  });
+
+  it("not under a name another Collection took since, and not for another member", async () => {
+    const alice = await createUser("Alice");
+    const bob = await createUser("Bob");
+    const first = await create(alice.cookie, "Later");
+    await call(`/collections/${first.id}`, { method: "DELETE", cookie: alice.cookie });
+    expect((await restore(bob.cookie, first.id)).status).toBe(404);
+    await create(alice.cookie, "later");
+    const taken = await restore(alice.cookie, first.id);
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toEqual({ error: "another Collection has that name" });
+  });
+});

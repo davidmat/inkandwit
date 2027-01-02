@@ -1,4 +1,5 @@
 export {
+  type Heading,
   HIGHLIGHT_CLASS,
   leafAt,
   leaves,
@@ -10,8 +11,11 @@ export {
   unpaint,
 } from "./dom";
 export {
+  attachedFiles,
   enclosureKind,
+  entryText,
   fileName,
+  leadPicture,
   playable,
   shownEnclosures,
   withoutShown,
@@ -39,12 +43,6 @@ export {
   safeMediaSrc,
   vimeoFrame,
 } from "./players";
-export { type ReaderOptions, ReaderView, type ShownHighlight } from "./reader";
-export {
-  formatTime,
-  highlightCode,
-  knownLanguage,
-  type RenderOptions,
-  renderBlocks,
-} from "./render";
+export { PAINTED, type ReaderOptions, ReaderView, type ShownHighlight } from "./reader";
+export { type RenderOptions, renderBlocks } from "./render";
 export * from "./text";

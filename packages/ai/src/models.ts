@@ -8,10 +8,14 @@ import {
   type ChatWorkload,
   chatModel,
   costMicroEur,
+  type Effort,
   estimateTokens,
   pinnedProvider,
+  takesEffort,
   type WorkloadConfig,
 } from "./config.ts";
+import { CallTimedOut } from "./deadline.ts";
+import { passing } from "./fault.ts";
 import { parseLooseJson } from "./json.ts";
 import type { Priority, Workload } from "./workloads.ts";
 
@@ -36,13 +40,39 @@ export interface Usage {
   output: number;
 }
 
+/** What is known of a call beside its units (decision 1803): figures only. */
+export interface Call {
+  /** The model that answered: the fallback's name when it did. */
+  model: string;
+  /** How long it took, from the request to its answer. */
+  ms: number;
+  /** Whether it is the workload's fallback. */
+  fallback: boolean;
+}
+
+/** How an answer in words is asked for. */
+interface AnswerOptions {
+  /** A reply that was cut off is worth nothing, and the fallback is asked. */
+  whole?: boolean | undefined;
+  /** Hears which model the answer is from. */
+  told?: ((call: Call) => void) | undefined;
+  /** Ask the first model alone: for work the fallback has already done. */
+  firstOnly?: boolean | undefined;
+}
+
 /**
  * The budget gate. `admit` decides before a call; a refused call throws `BudgetRefused` and costs
- * nothing. `record` is told what each call used.
+ * nothing. `record` is told what each call used, which model it was and how long it took.
  */
 export interface Gate {
   admit(workload: Workload, priority: Priority): Promise<boolean>;
-  record(workload: Workload, priority: Priority, usage: Usage, costMicroEur: number): Promise<void>;
+  record(
+    workload: Workload,
+    priority: Priority,
+    usage: Usage,
+    costMicroEur: number,
+    call: Call,
+  ): Promise<void>;
 }
 
 export class BudgetRefused extends Error {
@@ -133,39 +163,140 @@ export class Models {
     return this.config.embed.dimensions;
   }
 
-  /** The least similarity a meaning-based match needs with the configured embedding model. */
+  /** The least similarity two kept texts need to be called near, with the configured model. */
   get minSimilarity(): number {
     return this.config.embed.minSimilarity;
+  }
+
+  /** The least similarity a text needs to a search's words (decision 1980). */
+  get queryMinSimilarity(): number {
+    const { queryInstruction, queryMinSimilarity, minSimilarity } = this.config.embed;
+    return queryInstruction ? (queryMinSimilarity ?? minSimilarity) : minSimilarity;
   }
 
   private async call<T>(
     workload: Workload,
     priority: Priority,
-    send: () => Promise<{ result: T; usage: Usage }>,
+    send: () => Promise<{ result: T; usage: Usage; call: Call }>,
   ): Promise<T> {
     if (!(await this.gate.admit(workload, priority))) throw new BudgetRefused(workload, priority);
-    const { result, usage } = await send();
-    await this.gate.record(workload, priority, usage, costMicroEur(this.config, workload, usage));
+    const { result, usage, call } = await send();
+    await this.book(workload, priority, usage, call);
     return result;
+  }
+
+  private book(workload: Workload, priority: Priority, usage: Usage, call: Call): Promise<void> {
+    const cost = costMicroEur(this.config, workload, usage);
+    return this.gate.record(workload, priority, usage, cost, call);
+  }
+
+  /**
+   * One call to a model. A fault that passes (`passing`: too many requests, a provider's 5xx) is
+   * tried once more with the same model, which costs nothing, since it gave no answer (decision
+   * 1802). One that outlasted its deadline is not: it may still be on the bill, and nobody will
+   * say for how much, so it is booked at `most`, as if it had answered in full (decision 1515).
+   */
+  private async ask(
+    model: string,
+    body: unknown,
+    workload: Workload,
+    priority: Priority,
+    most: Usage,
+    fallback = false,
+  ): Promise<{ reply: unknown; call: Call }> {
+    for (let attempt = 1; ; attempt++) {
+      const started = Date.now();
+      const call = () => ({ model, ms: Date.now() - started, fallback });
+      try {
+        const reply = await this.run(model, body, workload);
+        return { reply, call: call() };
+      } catch (error) {
+        if (error instanceof CallTimedOut) {
+          try {
+            await this.book(workload, priority, most, call());
+          } catch (unbooked) {
+            // What the caller is told is still that the call timed out.
+            console.warn("a call that timed out was not booked", {
+              workload,
+              error: (unbooked as Error).name,
+            });
+          }
+        }
+        if (attempt > 1 || !passing(error)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, AGAIN_AFTER_MS));
+      }
+    }
+  }
+
+  /**
+   * An answer in words, from the workload's first model or its fallback. Each answer is booked as
+   * it comes, also one with no text or one `read` cannot use: it was paid for all the same (#265).
+   *
+   * What `read` throws on is asked of the same model once more, and then of the fallback: a model
+   * that got it wrong twice is not asked a third time (decision 1802). A reply that was cut off
+   * or is empty goes to the fallback at once, since the same question ends at the same limit.
+   */
+  private async answer<T>(
+    workload: ChatWorkload,
+    priority: Priority,
+    body: (model: string, effort: Effort | undefined) => unknown,
+    most: Usage,
+    read: (text: string) => T,
+    options: AnswerOptions,
+  ): Promise<T> {
+    if (!(await this.gate.admit(workload, priority))) throw new BudgetRefused(workload, priority);
+    const configured = chatModel(this.config, workload);
+    const override = this.chatModels[workload];
+    const ask = async (model: string, fallback: boolean, tries: number): Promise<T> => {
+      const effort = takesEffort(model) ? configured.effort : undefined;
+      for (let attempt = 1; ; attempt++) {
+        const { reply, call } = await this.ask(
+          model,
+          body(model, effort),
+          workload,
+          priority,
+          most,
+          fallback,
+        );
+        const text = await this.textOrCount(reply, workload, priority, most, call, options.whole);
+        const usage = replyUsage(reply) ?? { input: most.input, output: estimateTokens(text) };
+        await this.book(workload, priority, usage, call);
+        try {
+          const result = read(text);
+          options.told?.(call);
+          return result;
+        } catch (error) {
+          if (attempt >= tries) throw error;
+        }
+      }
+    };
+    try {
+      return await ask(override ?? configured.model, false, 2);
+    } catch (error) {
+      // The fallback model set in the admin portal answers when the first one fails.
+      if (override || options.firstOnly || !configured.fallback) throw error;
+      return ask(configured.fallback, true, 1);
+    }
   }
 
   /**
    * The reply's text. A reply with none (filtered, or empty) was still paid for: its tokens are
-   * counted before it fails, so a fallback's answer is not the only one on the bill (#265).
+   * counted before it fails, so a fallback's answer is not the only one on the bill (#265), and
+   * one that does not say its tokens is counted at `most` (#987).
    */
-  private async textOrCount(reply: unknown, workload: Workload, priority: Priority, whole = false) {
+  private async textOrCount(
+    reply: unknown,
+    workload: Workload,
+    priority: Priority,
+    most: Usage,
+    call: Call,
+    whole = false,
+  ) {
     try {
       if (whole && cutOff(reply)) throw new Error(CUT_OFF);
       return replyText(reply);
     } catch (error) {
-      const usage = replyUsage(reply);
-      if (usage)
-        await this.gate.record(
-          workload,
-          priority,
-          usage,
-          costMicroEur(this.config, workload, usage),
-        );
+      await this.book(workload, priority, replyUsage(reply) ?? most, call);
       throw error;
     }
   }
@@ -185,48 +316,51 @@ export class Models {
     workload: Workload,
     messages: ChatMessage[],
     priority: Priority,
-    options: { maxTokens: number; whole?: boolean },
+    options: AnswerOptions & { maxTokens: number },
   ): Promise<string> {
-    return this.call(workload, priority, async () => {
-      const configured = chatModel(this.config, workload as ChatWorkload);
-      const override = this.chatModels[workload];
-      const body = { messages, max_tokens: options.maxTokens + THINKING_ROOM };
-      const ask = async (model: string) => {
-        const reply = await this.run(model, providerBody(model, body), workload);
-        return { reply, text: await this.textOrCount(reply, workload, priority, options.whole) };
-      };
-      let answer: { reply: unknown; text: string };
-      try {
-        answer = await ask(override ?? configured.model);
-      } catch (error) {
-        // The fallback model set in the admin portal answers when the first one fails.
-        if (override || !configured.fallback) throw error;
-        answer = await ask(configured.fallback);
-      }
-      const { reply, text } = answer;
-      const counted = replyUsage(reply);
-      return {
-        result: text,
-        usage: counted ?? {
-          input: estimateTokens(messages.map((m) => m.content).join("\n")),
-          output: estimateTokens(text),
-        },
-      };
-    });
+    return this.chatAs(workload, messages, priority, options, (text) => text);
   }
 
-  /** A chat workload whose reply is a JSON object. */
-  async chatJson(
+  private chatAs<T>(
     workload: Workload,
     messages: ChatMessage[],
     priority: Priority,
-    options: { maxTokens: number; lists?: readonly string[] },
-  ): Promise<unknown> {
-    const { lists, maxTokens } = options;
-    return parseJsonReply(
-      await this.chat(workload, messages, priority, { maxTokens, whole: true }),
-      { lists },
+    options: AnswerOptions & { maxTokens: number },
+    read: (text: string) => T,
+  ): Promise<T> {
+    const body = { messages, max_tokens: options.maxTokens + THINKING_ROOM };
+    return this.answer(
+      workload as ChatWorkload,
+      priority,
+      (model, effort) => providerBody(model, body, effort),
+      {
+        input: estimateTokens(messages.map((m) => m.content).join("\n")),
+        output: options.maxTokens,
+      },
+      read,
+      options,
     );
+  }
+
+  /**
+   * A chat workload whose reply is a JSON object. `check` turns it into what the caller needs and
+   * throws on one it cannot use, which is then asked for again (`answer`).
+   */
+  chatJson<T = unknown>(
+    workload: Workload,
+    messages: ChatMessage[],
+    priority: Priority,
+    options: {
+      maxTokens: number;
+      lists?: readonly string[];
+      check?: (value: unknown) => T;
+    } & Omit<AnswerOptions, "whole">,
+  ): Promise<T> {
+    const { lists, check, ...rest } = options;
+    return this.chatAs(workload, messages, priority, { ...rest, whole: true }, (text) => {
+      const value = parseJsonReply(text, { lists });
+      return check ? check(value) : (value as T);
+    });
   }
 
   /**
@@ -241,38 +375,19 @@ export class Models {
     priority: Priority,
     options: { maxTokens?: number } = {},
   ): Promise<string> {
-    return this.call("describe", priority, async () => {
-      const configured = chatModel(this.config, "describe");
-      const ask = async (model: string) => {
-        const reply = await this.run(
-          model,
-          imageChatBody(
-            model,
-            image,
-            instructions,
-            prompt,
-            (options.maxTokens ?? DESCRIBE_MAX_TOKENS) + THINKING_ROOM,
-          ),
-          "describe",
-        );
-        return { reply, text: await this.textOrCount(reply, "describe", priority) };
-      };
-      let answer: { reply: unknown; text: string };
-      try {
-        answer = await ask(this.chatModels.describe ?? configured.model);
-      } catch (error) {
-        if (this.chatModels.describe || !configured.fallback) throw error;
-        answer = await ask(configured.fallback);
-      }
-      return {
-        result: answer.text.trim(),
-        usage: replyUsage(answer.reply) ?? {
-          // About as many tokens as a mid-sized image costs, plus the text.
-          input: estimateTokens(instructions + prompt) + (image ? 1600 : 0),
-          output: estimateTokens(answer.text),
-        },
-      };
-    });
+    const maxTokens = options.maxTokens ?? DESCRIBE_MAX_TOKENS;
+    return this.answer(
+      "describe",
+      priority,
+      (model, effort) =>
+        imageChatBody(model, image, instructions, prompt, maxTokens + THINKING_ROOM, effort),
+      {
+        input: estimateTokens(instructions + prompt) + (image ? IMAGE_TOKENS : 0),
+        output: maxTokens,
+      },
+      (text) => text.trim(),
+      {},
+    );
   }
 
   /** The `decide` workload: answers bounded questions about a case, with a probability each. */
@@ -284,9 +399,11 @@ export class Models {
         answers?: Record<string, RawAnswer>;
         usage?: Record<string, unknown>;
       };
-      const raw = (await this.run(model, body, "decide")) as DecisionReply & {
-        result?: DecisionReply;
-      };
+      const asked = await this.ask(model, body, "decide", priority, {
+        input: estimateTokens(state),
+        output: 0,
+      });
+      const raw = asked.reply as DecisionReply & { result?: DecisionReply };
       // Google's Decisions API wraps the answers: `{ state: "Completed", result: { answers } }`.
       const reply: DecisionReply = raw?.answers ? raw : (raw?.result ?? raw);
       if (!reply?.answers)
@@ -299,6 +416,7 @@ export class Models {
       return {
         result: answers,
         usage: { input: decisionInputTokens(reply.usage) ?? estimateTokens(state), output: 0 },
+        call: asked.call,
       };
     });
   }
@@ -342,13 +460,78 @@ export class Models {
           ...(options.low ? { mediaResolution: "MEDIA_RESOLUTION_LOW" } : {}),
         },
       };
-      const reply = await this.run(this.chatModels.watch ?? model, body, "watch");
-      const text = replyText(reply);
-      return {
-        result: text,
-        usage: replyUsage(reply) ?? { input: estimateTokens(prompt), output: estimateTokens(text) },
+      const { clip } = options;
+      const seconds = clip
+        ? Math.ceil(clip.end) - Math.max(0, Math.floor(clip.start))
+        : VIDEO_SECONDS;
+      const most = {
+        input:
+          estimateTokens(prompt) + seconds * VIDEO_TOKENS_A_SECOND[options.low ? "low" : "usual"],
+        output: (options.maxTokens ?? 0) + THINKING_ROOM,
       };
+      const { reply, call } = await this.ask(
+        this.chatModels.watch ?? model,
+        body,
+        "watch",
+        priority,
+        most,
+      );
+      const text = await this.textOrCount(reply, "watch", priority, most, call);
+      return { result: text, usage: replyUsage(reply) ?? most, call };
     });
+  }
+
+  /**
+   * One small call to a workload's model, in the shape the workload sends (#989): it throws what
+   * the model, or the gateway in front of it, answers with when it cannot be called so. What a
+   * chat or video model writes back is not looked at, and a video model is given no video, since
+   * the smallest one costs more than everything else here together.
+   */
+  async trial(workload: Workload, priority: Priority = "essential"): Promise<void> {
+    if (workload === "decide") {
+      const instructions = "Is the sky blue on a clear day?";
+      await this.decide("The sky is blue.", { sky: { type: "noul", instructions } }, priority);
+      return;
+    }
+    if (workload === "embed") {
+      await this.embed(["A trial."], priority);
+      return;
+    }
+    if (workload === "websearch") {
+      await this.webSearch("public library", priority, { limit: 1 });
+      return;
+    }
+    const words = "Reply with the word yes.";
+    const limit = 16 + THINKING_ROOM;
+    const chat = chatModel(this.config, workload as ChatWorkload);
+    const requests: [model: string, body: unknown, fallback: boolean][] =
+      workload === "watch"
+        ? [
+            [
+              this.config.watch.model,
+              {
+                contents: [{ role: "user", parts: [{ text: words }] }],
+                generationConfig: { maxOutputTokens: limit },
+              },
+              false,
+            ],
+          ]
+        : workload === "transcribe"
+          ? [[this.config.transcribe.model, { audio: base64(silence()) }, false]]
+          : [chat.model, ...(chat.fallback ? [chat.fallback] : [])].map((model, i) => [
+              model,
+              providerBody(
+                model,
+                { messages: [{ role: "user", content: words }], max_tokens: limit },
+                takesEffort(model) ? chat.effort : undefined,
+              ),
+              i > 0,
+            ]);
+    for (const [model, body, fallback] of requests) {
+      const most = workload === "transcribe" ? { input: 1, output: 0 } : { input: 20, output: 16 };
+      const { reply, call } = await this.ask(model, body, workload, priority, most, fallback);
+      await this.book(workload, priority, replyUsage(reply) ?? most, call);
+    }
   }
 
   /** Bytes of audio the speech model takes in one request. */
@@ -373,7 +556,14 @@ export class Models {
         ...(options.language ? { language: options.language } : {}),
         ...(options.prompt ? { initial_prompt: options.prompt } : {}),
       };
-      const reply = (await this.run(this.chatModels.transcribe ?? model, body, "transcribe")) as {
+      const asked = await this.ask(
+        this.chatModels.transcribe ?? model,
+        body,
+        "transcribe",
+        priority,
+        { input: Math.ceil(audio.byteLength / AUDIO_BYTES_A_SECOND), output: 0 },
+      );
+      const reply = asked.reply as {
         text?: string;
         vtt?: string;
         segments?: { start?: number; end?: number; text?: string }[];
@@ -396,6 +586,7 @@ export class Models {
           language: reply.transcription_info?.language ?? null,
         },
         usage: { input: Math.ceil(duration), output: 0 },
+        call: asked.call,
       };
     });
   }
@@ -412,7 +603,8 @@ export class Models {
     const { model, limit } = this.config.websearch;
     return this.call("websearch", priority, async () => {
       const body = { query, limit: Math.min(options.limit ?? limit, limit) };
-      const reply = (await this.run(model, body, "websearch")) as {
+      const asked = await this.ask(model, body, "websearch", priority, { input: 1, output: 0 });
+      const reply = asked.reply as {
         items?: {
           url?: unknown;
           title?: unknown;
@@ -431,16 +623,32 @@ export class Models {
           modified: typeof item.lastModifiedDate === "string" ? item.lastModifiedDate : null,
         });
       }
-      return { result: results, usage: { input: 1, output: 0 } };
+      return { result: results, usage: { input: 1, output: 0 }, call: asked.call };
     });
   }
 
-  /** The `embed` workload: one vector per text, in order. */
-  embed(texts: string[], priority: Priority): Promise<number[][]> {
-    const { model, protocol, dimensions } = this.config.embed;
+  /**
+   * The `embed` workload: one vector per text, in order. `as` says what the texts are: what is
+   * kept is a document, and a search's words are a query, which some models embed apart (#988).
+   */
+  embed(
+    texts: string[],
+    priority: Priority,
+    as: "document" | "query" = "document",
+  ): Promise<number[][]> {
+    const { model, protocol, dimensions, queryInstruction } = this.config.embed;
     return this.call("embed", priority, async () => {
-      const body = protocol === "workers-ai" ? { text: texts } : { input: texts, dimensions };
-      const reply = (await this.run(model, body, "embed")) as {
+      const body =
+        protocol === "openai"
+          ? { input: texts, dimensions }
+          : as === "query" && queryInstruction
+            ? { queries: texts, instruction: queryInstruction }
+            : { text: texts };
+      const asked = await this.ask(model, body, "embed", priority, {
+        input: estimateTokens(texts.join("\n")),
+        output: 0,
+      });
+      const reply = asked.reply as {
         data?: (number[] | { embedding: number[] })[];
         usage?: { prompt_tokens?: number; total_tokens?: number };
       };
@@ -451,7 +659,7 @@ export class Models {
         );
       const input =
         reply.usage?.prompt_tokens ?? reply.usage?.total_tokens ?? estimateTokens(texts.join("\n"));
-      return { result: vectors, usage: { input, output: 0 } };
+      return { result: vectors, usage: { input, output: 0 }, call: asked.call };
     });
   }
 }
@@ -462,6 +670,16 @@ export class Models {
  * off, or never comes (decision 1018).
  */
 export const THINKING_ROOM = 4_000;
+/** How long a fault that passes is given before the same model is asked once more. */
+const AGAIN_AFTER_MS = 500;
+/** About what a mid-sized image costs. */
+const IMAGE_TOKENS = 1600;
+/** About what a second of video with its sound costs, by the resolution that was asked for. */
+const VIDEO_TOKENS_A_SECOND = { low: 100, usual: 300 };
+/** How long a whole video is taken to be: nobody knows when no model answered. */
+const VIDEO_SECONDS = 30 * 60;
+/** Sound at 128 kbit/s, for how long a piece was when no model said. */
+const AUDIO_BYTES_A_SECOND = 16_000;
 /** Tokens the description of a picture may take. */
 export const DESCRIBE_MAX_TOKENS = 400;
 /** Tokens a repaired article may take: about twelve thousand words. */
@@ -472,7 +690,7 @@ export const REPAIR_MAX_TOKENS = 16_000;
  * chat-completions shape; Anthropic models called by name take system prompts apart from the
  * messages, and need max_tokens.
  */
-export function providerBody(model: string, body: unknown): unknown {
+export function providerBody(model: string, body: unknown, effort?: Effort): unknown {
   const chat = body as { messages?: { role: string; content: string }[]; max_tokens?: number };
   if (!model.startsWith("anthropic/") || !Array.isArray(chat?.messages)) return body;
   const system = chat.messages.filter((m) => m.role === "system").map((m) => m.content);
@@ -481,6 +699,7 @@ export function providerBody(model: string, body: unknown): unknown {
     messages: chat.messages.filter((m) => m.role !== "system"),
     ...(system.length ? { system: system.join("\n\n") } : {}),
     max_tokens: chat.max_tokens ?? 1024,
+    ...(effort ? { output_config: { effort } } : {}),
   };
 }
 
@@ -494,11 +713,13 @@ export function imageChatBody(
   instructions: string,
   prompt: string,
   maxTokens: number,
+  effort?: Effort,
 ): unknown {
   if (model.startsWith("anthropic/"))
     return {
       system: instructions,
       max_tokens: maxTokens,
+      ...(effort ? { output_config: { effort } } : {}),
       messages: [
         {
           role: "user",
@@ -714,6 +935,29 @@ export function parseJsonReply(
     // Not JSON even read loosely: the parser's own error says where.
     return JSON.parse(json);
   }
+}
+
+/** A second of silence as a WAV file (8 kHz, 8 bits), for a speech model's trial. */
+function silence(): Uint8Array {
+  const samples = 8_000;
+  const wav = new Uint8Array(44 + samples).fill(128, 44);
+  const view = new DataView(wav.buffer);
+  const word = (at: number, text: string) => {
+    for (let i = 0; i < text.length; i++) wav[at + i] = text.charCodeAt(i);
+  };
+  word(0, "RIFF");
+  view.setUint32(4, 36 + samples, true);
+  word(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, samples, true);
+  view.setUint32(28, samples, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  word(36, "data");
+  view.setUint32(40, samples, true);
+  return wav;
 }
 
 /** Base64 of bytes, in pieces so large audio does not overflow the argument list. */

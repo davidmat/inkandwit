@@ -5,16 +5,29 @@
  * for reading offline (part 3, decision 525), with "Remove offline copies", and notifications for
  * the Bulletin with the devices that receive them (part 6, decision 528).
  */
+
 import type { PushDevice } from "@library/schema";
 import { useCallback, useEffect, useState } from "react";
+import { Status } from "./announce";
 import type { Api } from "./api";
+import { failureKind } from "./failures";
 import { isStandalone, useInstall } from "./install";
-import { formatBytes, inSafariTab, removeOfflineCopies, type Storage, storageUse } from "./offline";
-import { currentSubscription, pushSupport, turnOff, turnOn } from "./push";
+import {
+  askToKeep,
+  formatBytes,
+  inSafariTab,
+  removeOfflineCopies,
+  type Storage,
+  storageUse,
+} from "./offline";
+import { currentSubscription, pushBlocked, pushSupport, turnOff, turnOn } from "./push";
 import { ago } from "./when";
 
-/** `pushOn`: the account's "At most one push notification a day" (decision 39), the switch for all devices. */
-export function ThisDeviceSection({ api, pushOn }: { api: Api; pushOn: boolean }) {
+/**
+ * `pushOn`: the account's "At most one push notification a day" (decision 39), the switch for all
+ * devices; null while it is not known, as without a connection, when the rest here still works.
+ */
+export function ThisDeviceSection({ api, pushOn }: { api: Api; pushOn: boolean | null }) {
   const install = useInstall();
   return (
     <section aria-labelledby="this-device" id="this-device-section" className="settings-section">
@@ -40,6 +53,7 @@ export function ThisDeviceSection({ api, pushOn }: { api: Api; pushOn: boolean }
 function OfflineCopies() {
   const [storage, setStorage] = useState<Storage | null>(null);
   const [removed, setRemoved] = useState(false);
+  const [refused, setRefused] = useState(false);
   const read = useCallback(() => {
     storageUse().then(setStorage, () => setStorage({ used: null, persisted: false }));
   }, []);
@@ -60,6 +74,18 @@ function OfflineCopies() {
           Safari deletes them after seven days without a visit; the installed app keeps them.
         </p>
       ) : null}
+      {/* Kept storage also holds the changes that wait to be sent (decision 484). */}
+      {storage && !storage.persisted ? (
+        <button
+          type="button"
+          onClick={async () => {
+            setRefused(!(await askToKeep()));
+            read();
+          }}
+        >
+          Keep offline copies on this device
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={async () => {
@@ -70,18 +96,27 @@ function OfflineCopies() {
       >
         Remove offline copies
       </button>
-      {removed ? <p role="status">Offline copies removed. The app itself stays.</p> : null}
+      {refused ? (
+        <Status>
+          The browser did not agree. Most do once Ink & Wit is installed or opened often.
+        </Status>
+      ) : null}
+      {removed ? <Status>Offline copies removed. The app itself stays.</Status> : null}
     </div>
   );
 }
 
-function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
+function Notifications({ api, pushOn }: { api: Api; pushOn: boolean | null }) {
   const support = pushSupport(globalThis as never, isStandalone());
   const [devices, setDevices] = useState<PushDevice[] | null>(null);
   const [setUp, setSetUp] = useState(true);
   const [here, setHere] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Why the devices could not be read: with no answer there is nothing here to turn on or off.
+  const [unread, setUnread] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(pushBlocked);
   const load = useCallback(async () => {
     const [list, key, subscription] = await Promise.all([
       api.pushDevices(),
@@ -91,20 +126,26 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
     setDevices(list.devices);
     setSetUp(key.publicKey !== null);
     setHere(subscription?.endpoint ?? null);
+    setUnread(null);
   }, [api]);
   useEffect(() => {
-    load().catch(() => setDevices([]));
+    const read = () => void load().catch((e: Error) => setUnread(e.message));
+    read();
+    window.addEventListener("online", read);
+    return () => window.removeEventListener("online", read);
   }, [load]);
   const mine = devices?.find((device) => device.endpoint === here) ?? null;
 
   async function toggle(on: boolean) {
     setBusy(true);
     setStatus(null);
+    setError(null);
     try {
       if (on) {
         const result = await turnOn(api);
-        if (result.state === "denied")
-          setStatus("Notifications are blocked for Ink & Wit in this browser’s settings.");
+        if (result.state === "denied") setBlocked(true);
+        else if (result.state === "dismissed")
+          setStatus("Notifications were not turned on. Tick the box again and choose Allow.");
         else if (result.state === "not-set-up") setSetUp(false);
         else setStatus("Notifications are on for this device.");
       } else {
@@ -113,10 +154,26 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
       }
       await load();
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      setError(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function remove(device: PushDevice) {
+    setBusy(true);
+    setStatus(null);
+    setError(null);
+    try {
+      if (device.endpoint === here) await turnOff(api, devices ?? []);
+      else await api.removePushDevice(device.id);
+      setStatus(`${device.name} no longer gets notifications.`);
+    } catch (e) {
+      setError(`${device.name} could not be removed. ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+    await load().catch(() => {});
   }
 
   return (
@@ -126,7 +183,7 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
         One notification a day at most, when the Librarian has a new Bulletin card, and none between
         22:00 and 08:00 where the device is. The app’s icon shows how many cards are new.
       </p>
-      {pushOn ? null : (
+      {pushOn !== false ? null : (
         <p className="muted">
           Nothing is sent while “At most one push notification a day”, under{" "}
           <a href="/membership?section=librarian">The Librarian</a>, is off.
@@ -141,6 +198,14 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
         </p>
       ) : support === "unsupported" ? (
         <p className="muted">This browser cannot show notifications from Ink & Wit.</p>
+      ) : unread !== null ? (
+        <p className="muted">{failureKind(unread) === "away" ? "Needs a connection." : unread}</p>
+      ) : blocked ? (
+        <p>
+          This browser blocks notifications from Ink & Wit. Allow them in its settings for this
+          site, from the icon beside the address, or for the installed app in the settings of your
+          device. Then open this page again.
+        </p>
       ) : (
         <label className="check">
           <input
@@ -175,6 +240,7 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
                   className="small"
                   disabled={busy}
                   onClick={async () => {
+                    setError(null);
                     const sent = await api.testPushDevice(device.id).catch(() => null);
                     setStatus(
                       sent?.delivered
@@ -191,12 +257,7 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
                   className="small"
                   disabled={busy}
                   aria-label={`Remove ${device.name}`}
-                  onClick={async () => {
-                    if (device.endpoint === here) await turnOff(api, devices).catch(() => {});
-                    else await api.removePushDevice(device.id).catch(() => {});
-                    setStatus(`${device.name} no longer gets notifications.`);
-                    await load().catch(() => {});
-                  }}
+                  onClick={() => void remove(device)}
                 >
                   Remove
                 </button>
@@ -205,7 +266,8 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
           ))}
         </ul>
       ) : null}
-      {status ? <p role="status">{status}</p> : null}
+      {status ? <Status>{status}</Status> : null}
+      {error ? <p role="alert">{error}</p> : null}
     </div>
   );
 }

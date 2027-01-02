@@ -1,7 +1,10 @@
 /** The datasets, as the deploy built them into the static assets (scripts/datasets.ts). */
 import type { BenchWorkload, Dataset } from "./cases";
+import type { PlantedSet } from "./judge";
 
-export type DatasetIndex = Partial<Record<BenchWorkload, { version: string; cases: number }>>;
+export type DatasetIndex = Partial<
+  Record<BenchWorkload, { version: string; prompt: string; cases: number }>
+>;
 
 async function asset<T>(env: { ASSETS: Fetcher }, path: string): Promise<T> {
   const response = await env.ASSETS.fetch(new Request(`https://assets.invalid/${path}`));
@@ -14,3 +17,6 @@ export const datasetIndex = (env: { ASSETS: Fetcher }) =>
 
 export const loadDataset = <W extends BenchWorkload>(env: { ASSETS: Fetcher }, workload: W) =>
   asset<Dataset<W>>(env, `datasets/${workload}.json`);
+
+export const loadPlanted = (env: { ASSETS: Fetcher }) =>
+  asset<PlantedSet>(env, "datasets/judge.json");

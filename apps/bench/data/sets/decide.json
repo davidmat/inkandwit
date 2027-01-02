@@ -610,118 +610,181 @@
       }
     },
     {
-      "id": "concept-linkrot",
-      "kind": "concepts",
-      "passage": {
-        "quote": "Half of the links cited in Supreme Court opinions no longer work.",
-        "note": null,
-        "itemTitle": "Link rot in law"
+      "id": "topics-same-words",
+      "kind": "topics",
+      "proposed": {
+        "name": "Stencil Duplicators",
+        "description": "Machines that print through a stencil"
       },
-      "concepts": [
+      "topics": [
         {
-          "title": "Link Rot",
-          "description": "Web links that stop pointing to the content they once did"
+          "name": "Mimeography",
+          "description": "Printing copies through a cut stencil"
         },
         {
-          "title": "Error Handling",
-          "description": "Ways programs detect and recover from failures"
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
         }
       ],
       "expected": {
-        "concept_0": true,
-        "concept_1": false
+        "same": "topic_0"
       }
     },
     {
-      "id": "concept-errors",
-      "kind": "concepts",
-      "passage": {
-        "quote": "Values can be programmed, and since errors are values, errors can be programmed.",
-        "note": null,
-        "itemTitle": "Errors are values"
+      "id": "topics-short-form",
+      "kind": "topics",
+      "proposed": {
+        "name": "ML",
+        "description": "Models that learn from examples"
       },
-      "concepts": [
+      "topics": [
         {
-          "title": "Error Handling",
-          "description": "Ways programs detect and recover from failures"
+          "name": "Printing",
+          "description": "Presses, ink and paper"
         },
         {
-          "title": "Startup Growth",
-          "description": "How early companies find their first users"
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
         }
       ],
       "expected": {
-        "concept_0": true,
-        "concept_1": false
+        "same": "topic_2"
       }
     },
     {
-      "id": "concept-none",
-      "kind": "concepts",
-      "passage": {
-        "quote": "Tomatoes ripen faster when kept next to bananas.",
-        "note": null,
-        "itemTitle": "Kitchen notes"
+      "id": "topics-broader-is-not-same",
+      "kind": "topics",
+      "proposed": {
+        "name": "Letterpress Printing",
+        "description": "Printing from raised metal or wooden type"
       },
-      "concepts": [
+      "topics": [
         {
-          "title": "Caching",
-          "description": "Keeping copies of data close to where it is used"
+          "name": "Printing",
+          "description": "Presses, ink and paper"
         },
         {
-          "title": "Link Rot",
-          "description": "Web links that stop pointing to the content they once did"
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
         }
       ],
       "expected": {
-        "concept_0": false,
-        "concept_1": false
+        "same": "none"
       }
     },
     {
-      "id": "concept-cache",
-      "kind": "concepts",
-      "passage": {
-        "quote": "Every cache entry is a copy that can silently go stale while the source changes.",
-        "note": null,
-        "itemTitle": "Caching"
+      "id": "topics-narrower-is-not-same",
+      "kind": "topics",
+      "proposed": {
+        "name": "Science",
+        "description": "Findings and methods of research"
       },
-      "concepts": [
+      "topics": [
         {
-          "title": "Caching",
-          "description": "Keeping copies of data close to where it is used"
+          "name": "Astronomy",
+          "description": "Stars, planets and how they are observed"
         },
         {
-          "title": "Data Consistency",
-          "description": "Keeping copies of data in agreement"
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
         }
       ],
       "expected": {
-        "concept_0": true,
-        "concept_1": true
+        "same": "none"
       }
     },
     {
-      "id": "concept-nl",
-      "kind": "concepts",
-      "passage": {
-        "quote": "De sleutels waarmee de bestanden konden worden ontsleuteld, werden niet goed bewaard.",
-        "note": null,
-        "itemTitle": "Versleutelde bestanden"
+      "id": "topics-related-is-not-same",
+      "kind": "topics",
+      "proposed": {
+        "name": "Food History",
+        "description": "How dishes and eating habits came about"
       },
-      "concepts": [
+      "topics": [
         {
-          "title": "Key Management",
-          "description": "Generating, storing and rotating cryptographic keys"
+          "name": "Printing",
+          "description": "Presses, ink and paper"
         },
         {
-          "title": "Startup Growth",
-          "description": "How early companies find their first users"
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
         }
       ],
       "expected": {
-        "concept_0": true,
-        "concept_1": false
+        "same": "none"
+      }
+    },
+    {
+      "id": "topics-other-order",
+      "kind": "topics",
+      "proposed": {
+        "name": "Artificial Intelligence Safety",
+        "description": "Keeping AI systems under control"
+      },
+      "topics": [
+        {
+          "name": "AI Alignment",
+          "description": "Making AI systems do what people intend, safely"
+        },
+        {
+          "name": "Printing",
+          "description": "Presses, ink and paper"
+        },
+        {
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
+        }
+      ],
+      "expected": {
+        "same": "topic_0"
       }
     }
   ]

@@ -1,8 +1,11 @@
-import type { Me } from "@library/schema";
+import { type Me, notOpenWords, type SignInOffer } from "@library/schema";
 import { useContext, useEffect, useState } from "react";
 import { Account } from "./account";
+import { Status } from "./announce";
 import { type Api, ApiError } from "./api";
 import { config } from "./config";
+import { SIGNED_IN } from "./events";
+import { NO_PASSKEYS, NO_PASSKEYS_BUT_GOOGLE } from "./failures";
 import {
   dayInWords,
   forgetGoogleReturn,
@@ -10,8 +13,11 @@ import {
   type GoogleReturn,
   googleReturn,
 } from "./google";
-import { Loading } from "./Layout";
+import { Loading, Said } from "./Layout";
 import { type AllFilter, Library, type LibraryView } from "./Library";
+import { notify } from "./notify";
+import { WaitingHere } from "./OutboxNotice";
+import { TermsLinks } from "./Terms";
 
 /**
  * Where to go after signing in, from `?continue=`: only the API's sign-in hand-offs, which take the
@@ -101,7 +107,9 @@ export function Home({
   // Signed in, so the card that would say what a round trip to Google came to is not shown:
   // the word leaves the address all the same.
   useEffect(() => {
-    if (me) forgetGoogleReturn();
+    if (!me) return;
+    forgetGoogleReturn();
+    if (keeping.take()) notify({ text: KEPT });
   }, [me]);
 
   if (me === undefined) return <Loading rows={6} />;
@@ -111,7 +119,6 @@ export function Home({
       <Library
         api={api}
         me={me}
-        onSignOut={() => setMe(null)}
         {...(view ? { view } : {})}
         {...(filter ? { initialFilter: filter } : {})}
       />
@@ -120,6 +127,9 @@ export function Home({
     <SignIn api={api} next={next} onSignedIn={setMe} initialError={error} navigate={navigate} />
   );
 }
+
+/** This environment's support page, as the API names it in the same sentences. */
+const HELP = `${config.siteUrl.replace("https://", "")}/support`;
 
 /**
  * What the sign-in card says after a round trip to Google that signed nobody in (decision 816).
@@ -130,11 +140,10 @@ export function googleSaid({ outcome, until }: GoogleReturn): string | null {
     case "unknown":
       return "No account opens with that Google account. Sign in with your passkey, or choose the Google account you added in Membership. If you were invited, open the link in your invitation first.";
     case "paused":
-      return "This account is paused. Ask the person who invited you.";
     case "closed":
-      return `This account was closed${until ? ` and will be deleted on ${until}` : ""}. Ask the person who invited you if that is a mistake.`;
+      return notOpenWords(outcome, { until, help: HELP });
     case "invite":
-      return "That invitation no longer works: it was used or withdrawn, or it is too old. Ask the person who invited you for a new one.";
+      return "That invitation no longer works: it was used or withdrawn, or it is too old. If somebody invited you, ask them for a new one.";
     case "off":
       return "Signing in with Google is not available.";
     case "failed":
@@ -146,6 +155,40 @@ export function googleSaid({ outcome, until }: GoogleReturn): string | null {
   }
 }
 
+/** What the library says first to a member who kept the account they had deleted (#948). */
+export const KEPT = "Your account is open again.";
+
+/**
+ * That a member asked Google to keep their account, while the page is away there: it comes back
+ * signed in, with nothing in its address that says so.
+ */
+const KEEPING = "library.keeping-account";
+const keeping = {
+  begin: () => {
+    try {
+      sessionStorage.setItem(KEEPING, "1");
+    } catch {
+      // Without it the account is kept all the same, and nothing is said.
+    }
+  },
+  take: (): boolean => {
+    try {
+      const was = sessionStorage.getItem(KEEPING) !== null;
+      sessionStorage.removeItem(KEEPING);
+      return was;
+    } catch {
+      return false;
+    }
+  },
+};
+
+/**
+ * The landing page of this environment, which says what this is, at its request slip (decision
+ * 810): a try on staging asks staging.
+ */
+export const ASK_FOR_INVITATION = `${config.siteUrl}/#invitation`;
+const SITE = config.siteUrl.replace(/^https?:\/\//, "");
+
 /**
  * The welcome screen's form: one passkey button (decision 297), and "Continue with Google" under
  * it where the admin turned that on (decisions 816 and 818).
@@ -156,6 +199,7 @@ export function SignIn({
   onSignedIn = () => {},
   initialError = null,
   navigate = (url) => window.location.assign(url),
+  again = false,
 }: {
   api: Api;
   next?: string | null;
@@ -163,22 +207,26 @@ export function SignIn({
   initialError?: string | null;
   /** Leaves the app for another address: Google's, for a round trip. */
   navigate?: (url: string) => void;
+  /** Over a page whose session ended: the card says so, and offers no new account. */
+  again?: boolean;
 }) {
+  const passkeys = api.passkeysWork?.() !== false;
   // What a round trip to Google came to, read once from the address it came back to.
   const [returned] = useState(() => googleReturn(window.location.search));
   const [error, setError] = useState<string | null>(
     initialError ?? (returned ? googleSaid(returned) : null),
   );
   const [busy, setBusy] = useState(false);
-  const [google, setGoogle] = useState(false);
-  const [password, setPassword] = useState(false);
-  const [signUp, setSignUp] = useState(false);
+  // What else the card may offer; undefined until the API has said, null when it could not. The
+  // card keeps the room of it meanwhile, and its first line is the same either way, so nothing
+  // moves under a pointer (#948).
+  const [offer, setOffer] = useState<SignInOffer | null | undefined>(undefined);
   // A member who deleted their own account and can still keep it: the words for it, and the way
   // they signed in, which is the way they keep it.
   const [deleted, setDeleted] = useState<{ said: string; by: "passkey" | "google" } | null>(
     returned?.outcome === "deleted"
       ? {
-          said: `You deleted this account. ${returned.until ? `It will be gone for good on ${returned.until}. ` : ""}Until then you can keep it.`,
+          said: notOpenWords("deleted", { until: returned.until, help: HELP }),
           by: "google",
         }
       : null,
@@ -187,15 +235,9 @@ export function SignIn({
 
   useEffect(() => {
     forgetGoogleReturn();
+    keeping.take();
     // Without an answer the card offers the passkey alone.
-    api.signInOffer().then(
-      (offer) => {
-        setGoogle(offer.google);
-        setPassword(offer.password);
-        setSignUp(offer.signUp);
-      },
-      () => {},
-    );
+    api.signInOffer().then(setOffer, () => setOffer(null));
   }, [api]);
 
   async function signIn(keepAccount: boolean) {
@@ -203,8 +245,9 @@ export function SignIn({
     setBusy(true);
     try {
       const me = await api.signIn(keepAccount ? { keepAccount } : undefined);
+      if (keepAccount) notify({ text: KEPT });
       onSignedIn(me);
-      window.dispatchEvent(new Event("library:signed-in"));
+      window.dispatchEvent(new Event(SIGNED_IN));
     } catch (e) {
       // 409: the passkey was accepted, and the account is one its member deleted.
       if (e instanceof ApiError && e.status === 409 && !keepAccount)
@@ -220,13 +263,13 @@ export function SignIn({
     setError(null);
     setBusy(true);
     try {
-      navigate(
-        await api.googleStart({
-          purpose: "sign-in",
-          ...(next ? { continue: next } : {}),
-          ...(keepAccount ? { keepAccount } : {}),
-        }),
-      );
+      const url = await api.googleStart({
+        purpose: "sign-in",
+        ...(next ? { continue: next } : {}),
+        ...(keepAccount ? { keepAccount } : {}),
+      });
+      if (keepAccount) keeping.begin();
+      navigate(url);
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -254,56 +297,72 @@ export function SignIn({
               : "Your passkey is asked for once more. To leave it deleted, close this page."}
           </small>
         </p>
-        {error && <p role="alert">{error}</p>}
+        <Said message={error} />
+        <TermsLinks />
       </section>
     );
   return (
     <section className="sign-in" aria-label="Sign in">
       <p className="welcome-line">
-        {closedOn
-          ? `Your account is closed and will be deleted for good on ${closedOn}. To keep it, sign in before then.`
-          : (next && handOff(next)?.signIn) ||
-            (google || signUp
-              ? "Everything you want to come back to. Sign in the way you made your account."
-              : "Everything you want to come back to. Sign in with the passkey you created from your invite.")}
+        {again
+          ? "You were signed out. Sign in to carry on: this page stays as it is, with what you typed."
+          : closedOn
+            ? `Your account is closed and will be deleted for good on ${closedOn}. To keep it, sign in before then.`
+            : (next && handOff(next)?.signIn) ||
+              "Everything you want to come back to. Sign in the way you made your account."}
       </p>
-      <button
-        type="button"
-        className="primary large"
-        disabled={busy}
-        onClick={() => void signIn(false)}
-      >
-        Sign in with a passkey
-      </button>
-      {google ? (
+      <WaitingHere api={api} />
+      {passkeys ? (
         <button
           type="button"
-          className="large with-google"
+          className="primary large"
           disabled={busy}
+          onClick={() => void signIn(false)}
+        >
+          Sign in with a passkey
+        </button>
+      ) : (
+        <Status>{offer?.google ? NO_PASSKEYS_BUT_GOOGLE : NO_PASSKEYS}</Status>
+      )}
+      {offer?.google || offer === undefined ? (
+        <button
+          type="button"
+          className={offer ? "large with-google" : "large with-google not-yet"}
+          disabled={busy || !offer}
           onClick={() => void withGoogle(false)}
         >
           <GoogleMark />
           Continue with Google
         </button>
       ) : null}
-      {error && <p role="alert">{error}</p>}
-      {signUp ? (
-        <p className="sign-in-help">
-          New here? <a href={onTheWayTo("/sign-up", next)}>Create an account</a>
-        </p>
-      ) : null}
+      <Said message={error} />
       <p className="sign-in-help">
         <a href="/recover">Lost your passkey?</a>
       </p>
-      {password ? (
+      {offer && !again ? (
+        <p className="sign-in-help">
+          {offer.signUp ? (
+            <>
+              New here? <a href={onTheWayTo("/sign-up", next)}>Create an account</a>
+            </>
+          ) : (
+            <>
+              No account yet? Ink &amp; Wit is by invitation:{" "}
+              <a href={ASK_FOR_INVITATION}>ask for one at {SITE}</a>.
+            </>
+          )}
+        </p>
+      ) : null}
+      {offer?.password ? (
         <PasswordForm
           api={api}
           onSignedIn={(me) => {
             onSignedIn(me);
-            window.dispatchEvent(new Event("library:signed-in"));
+            window.dispatchEvent(new Event(SIGNED_IN));
           }}
         />
       ) : null}
+      <TermsLinks />
     </section>
   );
 }
@@ -365,7 +424,7 @@ function PasswordForm({ api, onSignedIn }: { api: Api; onSignedIn: (me: Me) => v
         <button type="submit" className="large" disabled={busy}>
           Sign in
         </button>
-        {error && <p role="alert">{error}</p>}
+        <Said message={error} />
       </form>
     </details>
   );

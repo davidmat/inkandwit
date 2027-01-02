@@ -2,6 +2,7 @@
  * The portal's names for workloads and background jobs, in the product's words.
  */
 import type {
+  AiEffort,
   AiWorkload,
   FailureKind,
   Integration,
@@ -12,6 +13,15 @@ import type {
   StatStage,
 } from "@library/schema";
 
+/** How hard a model thinks, in words (decision 1801). */
+export const EFFORT_WORDS: Record<AiEffort, string> = {
+  low: "A little",
+  medium: "Some",
+  high: "Hard",
+  xhigh: "Harder",
+  max: "As hard as it can",
+};
+
 /** What each workload is called on the page and what it does, in the product's words. */
 export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
   summarise: {
@@ -20,15 +30,15 @@ export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
   },
   decide: {
     name: "Quick decisions",
-    does: "Answers the small questions about every save: its type, whether it goes in the queue, its triage score, which tags and Topics fit, and whether two highlights are related. Unsure answers go on to the Links model.",
+    does: "Answers the small questions about every save: its type, its triage score for Up next, which tags and Topics fit; and whether two highlights are related. Answers it is unsure of go on to the model of Summaries or of Links.",
   },
   relate: {
-    name: "Links and concept pages",
-    does: "Explains how two highlights are linked, with quotes as evidence, and writes concept pages.",
+    name: "Links",
+    does: "Settles whether a highlight is linked to another one, to an item or to an Encyclopedia page when the quick answer is unsure, and explains the link with quotes as evidence.",
   },
   embed: {
     name: "Search by meaning",
-    does: "Turns items, highlights, notes and concept pages into vectors, for search by meaning and for finding related highlights.",
+    does: "Turns items, highlights, notes and Encyclopedia pages into vectors, for search by meaning and for finding related highlights.",
   },
   agent: {
     name: "Librarian and Publicist",
@@ -48,7 +58,7 @@ export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
   },
   websearch: {
     name: "Web search",
-    does: "Searches the web on your Topics for the Librarian, which suggests what it finds as Acquisitions.",
+    does: "Searches the web for the Librarian, from ideas in a member’s items, highlights and pages, never from the name of a Topic alone. It suggests what it finds as Acquisitions, and answers from it in Chat.",
   },
   describe: {
     name: "Describing pictures",
@@ -144,13 +154,15 @@ export const JOBS: Record<
   },
   summaries: {
     name: "Summaries",
-    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Stops for an account at its allowance.",
+    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist, key points and what reading it gives, and takes away those of items with too little text. Tags, Topics and triage stay as they are. Also indexes the passages of long texts that have none yet, so search finds them by meaning. Stops for an account at its allowance.",
     counts: {
       stores: STORES_ASKED,
       storesLeft: STORES_LEFT,
       rewritten: ["summary rewritten", "summaries rewritten"],
       left: ["still to rewrite", "still to rewrite"],
       failed: ["rewrite failed", "rewrites failed"],
+      passages: ["text indexed by passage", "texts indexed by passage"],
+      passagesFailed: ["text not indexed", "texts not indexed"],
       refused: ["account at its allowance", "accounts at their allowance"],
     },
   },
@@ -166,16 +178,29 @@ export const JOBS: Record<
   },
   "x-compliance": {
     name: "X compliance",
-    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private, or its account deactivated or suspended, and removes those copies, as X's terms ask. A post X reports as edited is read again, once, and the items made from it are captured again. Off when no X API token is set.",
+    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private, or its account deactivated or suspended, and removes those copies, as X's terms ask. What is left of a thread that lost a post is read again into the same items. A post X reports as edited is read again, once, and the items made from it are captured again. Off when no X API token is set.",
     counts: {
       started: ["check started", "checks started"],
       posts: ["post sent to X", "posts sent to X"],
       captures: ["capture removed", "captures removed"],
       items: ["item emptied", "items emptied"],
+      trimmed: ["item kept without the post", "items kept without the post"],
+      restored: ["item captured from what is left", "items captured from what is left"],
+      covered: ["item's posts put back under the check", "items' posts put back under the check"],
+      emptied: ["restored item emptied again", "restored items emptied again"],
       failed: ["check failed at X", "checks failed at X"],
       edits: ["post reported as edited", "posts reported as edited"],
       edited: ["edited post read again", "edited posts read again"],
       recaptured: ["item captured again", "items captured again"],
+    },
+  },
+  "made-feeds": {
+    name: "Made feeds",
+    does: "Looks at the feeds made from pages that have none. When a page was laid out anew and its feed has found nothing for three days, a model writes a new recipe, which is kept only when it finds a piece the feed already holds: once a week for a feed, five a day at most. Counts the feeds that have failed for a week, which the Health page then tells.",
+    counts: {
+      failing: ["feed failing for a week", "feeds failing for a week"],
+      mended: ["feed mended", "feeds mended"],
+      unmended: ["feed that could not be mended", "feeds that could not be mended"],
     },
   },
   storage: {
@@ -186,6 +211,7 @@ export const JOBS: Record<
       unfinished: ["account still being measured", "accounts still being measured"],
       waiting: ["account waiting for the next run", "accounts waiting for the next run"],
       files: ["file counted", "files counted"],
+      orphans: ["file without an item deleted", "files without an item deleted"],
     },
   },
   statistics: {
@@ -208,6 +234,8 @@ export const JOBS: Record<
       ],
       history: ["old record deleted", "old records deleted"],
       erased: ["deleted thing erased", "deleted things erased"],
+      purged: ["permanent deletion finished", "permanent deletions finished"],
+      left: ["permanent deletion not finished yet", "permanent deletions not finished yet"],
       files: ["file deleted", "files deleted"],
       posts: ["kept X post deleted", "kept X posts deleted"],
     },

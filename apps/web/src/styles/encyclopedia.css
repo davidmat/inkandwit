@@ -75,8 +75,40 @@
   margin: 16px 0 0;
 }
 
-.page-links p {
-  margin: 0 0 4px;
+.page-links h3 {
+  font-size: var(--text-body);
+  margin: 10px 0 0;
+}
+
+.page-links .rail-links > li {
+  border-bottom: 0;
+  padding: 4px 0;
+}
+
+.page-links .meta {
+  display: block;
+}
+
+/* A page's own headings, to jump to: in the rail, or folded above the text where there is none. */
+.page-contents .rail-links > li {
+  border-bottom: 0;
+  padding: 3px 0;
+}
+
+details.page-contents {
+  border-block: 1px solid var(--hairline);
+  margin: 16px 0;
+}
+
+details.page-contents > summary {
+  cursor: pointer;
+  font: 600 var(--text-body) / 1.4 var(--font-display);
+  padding: 11px 0;
+}
+
+/* Clear of the bars that stay at the top. */
+.page-body h2[id] {
+  scroll-margin-top: 130px;
 }
 
 .page-links {
@@ -198,6 +230,19 @@
   margin: 24px 0;
 }
 
+.revisions li {
+  margin-bottom: 6px;
+}
+
+.revisions li > .meta {
+  display: block;
+}
+
+.revisions li > button {
+  display: block;
+  margin-top: 4px;
+}
+
 .page-figure {
   margin: 1.5rem 0;
 }
@@ -295,10 +340,6 @@
 
 .topic-items > button {
   margin-top: 12px;
-}
-
-.reader-rail .page-links p {
-  margin: 0 0 4px;
 }
 
 .encyclopedia-page .comment-form {

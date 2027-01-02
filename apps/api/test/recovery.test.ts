@@ -30,6 +30,7 @@ import {
   WEB_ORIGIN,
 } from "./helpers";
 import { mailTo, refuseMail, sentMail, tokenIn } from "./mail";
+import { EVERYTHING, openEverything } from "./opened";
 
 const address = (name: string) => `${name}-${newId().toLowerCase()}@example.test`;
 const post = (path: string, body: unknown, cookie?: string) =>
@@ -149,8 +150,10 @@ describe("a recovery link", () => {
     const byHand = await createInvite(HOUR, eve.id);
     expect((await addPasskeyWith(byHand, old)).status).toBe(200);
     await ask(to);
+    const open = await openEverything(eve.id);
     const stranger = new SoftwareAuthenticator(WEB_ORIGIN);
     const added = await addPasskeyWith(tokenIn(mailTo(to)), stranger);
+    expect(await open()).toEqual([]);
     const theirs = cookieFrom(added);
     expect(mailTo(to)?.text).toContain(`For ${RECOVERY_HOLD_DAYS} days`);
     // Every other device is signed out: a lost one cannot be, by removing its passkey, for days.
@@ -188,12 +191,15 @@ describe("a recovery link", () => {
     expect(more.status).toBe(201);
     await heldBack(cookieFrom(await signIn(another)));
 
-    // Eve signs in with the passkey she had, and puts the stranger out.
+    // Eve signs in with the passkey she had, and puts the stranger out. What is open then
+    // ends with the passkey, as for any removal.
+    const opened = await openEverything(eve.id);
     const hers = cookieFrom(await signIn(old));
     for (const { id } of (await passkeys(hers)).filter((p) => p.id !== mine))
       expect((await remove(id, hers)).status).toBe(200);
     expect((await signIn(stranger)).status).toBe(401);
     expect((await call("/me", { cookie: theirs })).status).toBe(401);
+    expect(await opened()).toEqual([]);
     await settleBackground();
   });
 
