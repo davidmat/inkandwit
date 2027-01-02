@@ -38,20 +38,25 @@ const STORE: Record<string, { directory: string; size: string }> = {
   ipad: { directory: "store/ipad", size: "2064x2752" },
 };
 
-/** The newest of that model, with the newest iOS this Xcode has. */
+/** The newest of that model, with the newest iOS that has it: a phone of its own kind may have an iOS to itself. */
 function simulator(): Device {
   if (!MODEL) throw new Error(`No device is called ${asked}: say max, medium or ipad`);
   const { devices } = JSON.parse(xcrun("simctl", "list", "devices", "available", "-j")) as {
     devices: Record<string, Device[]>;
   };
-  const newest = Object.keys(devices)
-    .filter((runtime) => runtime.includes("iOS") && devices[runtime]?.length)
-    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
-    .at(-1);
-  const phones = (devices[newest ?? ""] ?? []).filter(({ name }) => MODEL.test(name));
-  const phone = phones.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true })).at(-1);
-  if (!phone) throw new Error("Xcode has no such simulator: add one in its settings");
-  return phone;
+  const byNumber = (a: string, b: string) => b.localeCompare(a, "en", { numeric: true });
+  const runtimes = Object.keys(devices).filter((runtime) => runtime.includes("iOS"));
+  for (const runtime of runtimes.sort(byNumber)) {
+    const found = (devices[runtime] ?? []).filter(({ name }) => MODEL.test(name));
+    const device = found.sort((a, b) => byNumber(a.name, b.name))[0];
+    if (!device) continue;
+    console.log(`${device.name}, ${runtime.split(".").at(-1)}`);
+    return device;
+  }
+  const names = runtimes.map((runtime) => {
+    return `${runtime}: ${(devices[runtime] ?? []).map(({ name }) => name).join(", ")}`;
+  });
+  throw new Error(`Xcode has no such simulator: add one in its settings\n${names.join("\n")}`);
 }
 
 function annotate(title: string, lines: string[]): void {
