@@ -117,4 +117,22 @@ struct StandingTests {
         #expect(standing[.reading].isEmpty)
         #expect(standing.home == 1)
     }
+
+    /// Beside a list, what is opened takes the place of what was open, and the list shows which it is.
+    @Test func whatIsOpenBesideAListIsTheOneThatIsRead() {
+        let standing = Standing()
+        standing.open(.item("a"), on: .reading)
+        #expect(standing.shown(on: .reading) == "a")
+        standing.step(from: "a", to: "b")
+        #expect(standing.shown(on: .reading) == "b")
+        // The text it stepped away from is opened anew, not the one it stepped to.
+        let before = standing.opened
+        standing.open(.item("a"), on: .reading)
+        #expect(standing.shown(on: .reading) == "a")
+        #expect(standing.opened == before + 1)
+        standing[.reading].append(.page("p"))
+        standing.open(.item("c"), on: .reading)
+        #expect(standing[.reading] == [.item("c")])
+        #expect(standing.shown(on: .reference) == nil)
+    }
 }

@@ -254,8 +254,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "cards.ts: EXISTS (SELECT 1 FROM cards WHERE id = ? AND data = ?) #12500275": "part",
   "cards.ts: SELECT DISTINCT user_id FROM activities WHERE card_id IS NULL AND role = 'librarian' AND o #486d1748":
     "everyone",
-  "collections.ts: INSERT INTO collection_items (id, user_id, collection_id, item_id, created_at, updated_at) #ff2723d2":
-    "parent",
   "collections.ts: EXISTS (SELECT 1 FROM collection_items WHERE id = ?) #9ca0b634": "part",
   "encyclopedia/actions.ts: SELECT MAX(revision) AS n FROM page_revisions WHERE page_id = ? #35f4d11d":
     "parent",

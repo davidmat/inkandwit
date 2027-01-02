@@ -150,6 +150,8 @@ The staging app is another app to Apple: for it, steps 3 and 4 are done again wi
 
 **Links of the web app in the iPhone app** (decision 1140): turn on Associated Domains for `app.inkandwit` on the same page, add the repository variable `APP_LINKS` with the value `on`, and then deploy and run TestFlight once more. Without the variable the app is uploaded without them.
 
+**Widgets** (decision 1584): under Identifiers on the same page, register the App ID `app.inkandwit.widgets` with App Groups, open it, choose Configure beside App Groups and tick `group.app.inkandwit`. Then add the repository variable `APP_WIDGETS` with the value `on` and run TestFlight once more. Without the variable the app is uploaded without its widgets and its control. The staging app needs the same with `app.inkandwit.staging.widgets` and `group.app.inkandwit.staging` before it is uploaded while the variable is on.
+
 No phone has to be registered with Apple, and none has to be connected to a Mac (decision 1119).
 
 A build of production's app can also be sent to the App Store: the version that was tried is the one that goes in, and uploading it submits nothing ([App Store](app-store.md), decision 1251). A build of the staging app is marked for testers alone.

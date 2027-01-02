@@ -82,6 +82,7 @@ describe("bindings", () => {
       "0083_link_names.sql",
       "0084_source_pages_in_search.sql",
       "0085_passages.sql",
+      "0086_collections_set_at.sql",
     ]);
   });
 

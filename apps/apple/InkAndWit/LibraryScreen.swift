@@ -115,6 +115,7 @@ struct LibraryScreen: View {
     let shelves: [LibraryView]
 
     @Environment(AppModel.self) private var app
+    @Environment(\.hasRoom) private var hasRoom
     @State private var view: LibraryView
     @State private var models: [LibraryView: ShelfModel]
     /// The items that are picked, while several are.
@@ -132,32 +133,23 @@ struct LibraryScreen: View {
 
     var body: some View {
         @Bindable var standing = app.standing
-        NavigationStack(path: $standing[tab]) {
-            list
-                .reportsBars()
-                .navigationTitle(title)
-                .toolbarTitleDisplayMode(picked == nil ? .inlineLarge : .inline)
-                .toolbar {
-                    if picked == nil {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            ListOptions(model: model) { picked = [] }
-                        }
-                        LibraryToolbar()
-                    } else {
-                        PickedToolbar(view: view, model: model, picked: $picked)
-                    }
+        Group {
+            if ThisDevice.isPad {
+                Columns(tab: tab, nothing: ("Choose something to read", "book")) {
+                    shelf
+                } place: {
+                    opened($0)
                 }
-                .toolbarVisibility(picked == nil ? .automatic : .hidden, for: .tabBar)
-                .navigationDestination(for: LibraryPlace.self) { place in
-                    if case .item(let id, let highlight) = place {
-                        ItemScreen(id: id, highlight: highlight, order: model)
-                    } else {
-                        place.screen
-                    }
+            } else {
+                NavigationStack(path: $standing[tab]) {
+                    shelf.navigationDestination(for: LibraryPlace.self) { opened($0) }
                 }
+            }
         }
         // Led somewhere from outside the app, nobody picks items any more.
-        .onChange(of: app.standing[tab]) { _, open in if !open.isEmpty { picked = nil } }
+        .onChange(of: app.standing[tab]) { _, open in
+            if !open.isEmpty, !hasRoom { picked = nil }
+        }
         .onChange(of: app.standing.home) {
             guard tab == .reading else { return }
             picked = nil
@@ -169,14 +161,60 @@ struct LibraryScreen: View {
         }
     }
 
+    private var shelf: some View {
+        list
+            .reportsBars()
+            .navigationTitle(title)
+            .tabTitle(isInline: picked != nil, hasSwitch: shelves.count > 1)
+            .toolbar {
+                if picked == nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ListOptions(model: model) { picked = [] }
+                    }
+                    LibraryToolbar()
+                } else {
+                    PickedToolbar(view: view, model: model, picked: $picked)
+                }
+            }
+            .putsTabBarAway(picked != nil)
+            .keys(keys, follows: picked)
+    }
+
+    @ViewBuilder private func opened(_ place: LibraryPlace) -> some View {
+        if case .item(let id, let highlight) = place {
+            ItemScreen(id: id, highlight: highlight, order: model)
+        } else {
+            place.screen
+        }
+    }
+
+    private var keys: [Key: Keys.Act] {
+        var keys: [Key: Keys.Act] = [
+            .refresh: .init { Task { await app.library.refresh() } },
+            .select: .init(words: picked == nil ? nil : "Stop Selecting", isOn: !model.items.isEmpty) {
+                picked = picked == nil ? [] : nil
+            },
+            .order: .init(words: model.isOldestFirst ? "Newest First" : nil) {
+                model.arrange(
+                    type: model.type, oldestFirst: !model.isOldestFirst, app.library.kept)
+            },
+        ]
+        if shelves.count > 1, picked == nil {
+            for (key, shelf) in zip(Key.views, shelves) {
+                keys[key] = .init(words: shelf.words, isOn: shelf != view) { view = shelf }
+            }
+        }
+        return keys
+    }
+
     @ViewBuilder private var list: some View {
         if shelves.count > 1 {
             // A list of its own for each view, so that each opens at its top.
-            ShelfList(model: model, picked: $picked)
+            ShelfList(model: model, tab: tab, picked: $picked)
                 .id(view)
                 .switchBar { picker.disabled(picked != nil) }
         } else {
-            ShelfList(model: model, picked: $picked)
+            ShelfList(model: model, tab: tab, picked: $picked)
         }
     }
 
@@ -266,6 +304,7 @@ private struct PickedToolbar: ToolbarContent {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button("Stop selecting", systemImage: "xmark") { picked = nil }.barSign()
+                .keyboardShortcut(.cancelAction)
         }
         ToolbarItem(placement: .bottomBar) { button(moves.first) }
         if moves.count > 1 {
@@ -325,15 +364,22 @@ private let processingWaits: [Duration] = [3, 3, 5, 10, 30].map { .seconds($0) }
 
 struct ShelfList: View {
     let model: ShelfModel
+    let tab: Standing.Tab
     @Binding var picked: Set<String>?
 
     @Environment(AppModel.self) private var app
+    @Environment(\.hasRoom) private var hasRoom
+    @Environment(\.opensBeside) private var opensBeside
     /// The item whose Collections are chosen.
     @State private var filed: Item?
 
-    /// The list is told of a selection only while several are picked, so a press opens an item.
+    /// The list is told of a selection only while several are picked, so a press opens an item. Beside
+    /// a text, what is chosen is the one that is open.
     private var selection: Binding<Set<String>>? {
-        guard picked != nil else { return nil }
+        guard picked != nil else {
+            guard opensBeside != nil else { return nil }
+            return app.beside(tab, hasRoom: hasRoom) { .item($0) } several: { picked = $0 }
+        }
         return Binding(get: { picked ?? [] }, set: { if picked != nil { picked = $0 } })
     }
 
@@ -429,12 +475,12 @@ struct ShelfList: View {
     }
 
     private func row(_ item: Item) -> some View {
-        NavigationLink(value: LibraryPlace.item(item.id)) {
+        PlaceRow(place: .item(item.id)) {
             ItemRow(item: item, showsShelf: model.view == .all)
         }
         // A press picks the row then, and opens nothing.
         .navigationLinkIndicatorVisibility(picked == nil ? .automatic : .hidden)
-        .paperRow()
+        .openRow(item.id)
         .topLine(item.id != model.items.first?.id)
         .endLine(item.id != model.items.last?.id || model.hasMore)
         .swipeActions(edge: .leading) {
@@ -503,13 +549,19 @@ struct UpNextStrip: View {
     @ScaledMetric(relativeTo: .body) private var width: CGFloat = 270
     let entries: [UpNextEntry]
     let file: (Item) -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(\.opensBeside) private var opensBeside
+
+    /// The one that is read beside the list, which a row says by being chosen.
+    private var open: String? { opensBeside.flatMap { app.standing.shown(on: $0.tab) } }
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 12) {
                 ForEach(entries, id: \.rank) { entry in
-                    NavigationLink(value: LibraryPlace.item(entry.item.id)) { card(entry) }
+                    PlaceLink(place: .item(entry.item.id)) { card(entry) }
                         .buttonStyle(.plain)
+                        .hoverEffect(.lift)
                         .contentShape(.contextMenuPreview, .rect(cornerRadius: 26))
                         .modifier(ItemMenu(item: entry.item, reason: entry.reason, file: file))
                 }
@@ -531,6 +583,12 @@ struct UpNextStrip: View {
         .multilineTextAlignment(.leading)
         .boxed()
         .frame(width: min(width, 330))
+        .overlay {
+            if entry.item.id == open {
+                RoundedRectangle(cornerRadius: 26).strokeBorder(Ink.action, lineWidth: 2)
+            }
+        }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(entry.item.id == open ? .isSelected : [])
     }
 }

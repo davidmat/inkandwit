@@ -3336,6 +3336,12 @@ export interface components {
             collection: components["schemas"]["Collection"];
             items: components["schemas"]["Item"][];
         };
+        CollectionItem: {
+            id: string;
+            collectionId: string;
+            itemId: string;
+            createdAt: number;
+        };
         CollectionList: {
             collections: components["schemas"]["ListedCollection"][];
             /** @default [] */
@@ -4704,7 +4710,7 @@ export interface components {
         SyncedEntity: "item" | "snapshot" | "content" | "highlight" | "note" | "collection" | "collection_item" | "rendition" | "tag" | "item_tag" | "topic" | "item_topic" | "link" | "relation_type" | "concept_page" | "page" | "page_kind" | "page_link" | "page_comment" | "source" | "entry" | "activity" | "bulletin_entry" | "card" | "acquisition" | "membership" | "interest" | "pitch" | "draft" | "memory";
         SyncGone: {
             /** @enum {string} */
-            entity: "item" | "highlight" | "note" | "source" | "entry";
+            entity: "item" | "highlight" | "note" | "collection" | "collection_item" | "source" | "entry";
             id: string;
         };
         SyncPage: {
@@ -4712,6 +4718,10 @@ export interface components {
             texts: components["schemas"]["SyncText"][];
             highlights: components["schemas"]["Highlight"][];
             notes: components["schemas"]["Note"][];
+            /** @default [] */
+            collections: components["schemas"]["Collection"][];
+            /** @default [] */
+            collectionItems: components["schemas"]["CollectionItem"][];
             sources: components["schemas"]["SyncSource"][];
             entries: components["schemas"]["Entry"][];
             gone: components["schemas"]["SyncGone"][];

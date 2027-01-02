@@ -1106,7 +1106,11 @@ api.get("/collections/:id", async (c) => {
 api.patch("/collections/:id", async (c) => {
   const body = CollectionUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const result = await new Collections(c.env.DB, c.var.userId).update(c.req.param("id"), body.data);
+  const result = await new Collections(c.env.DB, c.var.userId).update(
+    c.req.param("id"),
+    body.data,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if (result === "taken") return c.json({ error: "another Collection has that name" }, 409);
   return c.json(result);
@@ -1135,7 +1139,11 @@ api.post("/collections/:id/items", async (c) => {
     !(await new Library(c.env.DB, c.var.userId).getItem(body.data.itemId))
   )
     return c.json({ error: "not found" }, 404);
-  await collections.addItem(c.req.param("id"), body.data.itemId);
+  await collections.addItem(
+    c.req.param("id"),
+    body.data.itemId,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   return c.body(null, 204);
 });
 
@@ -1143,6 +1151,7 @@ api.delete("/collections/:id/items/:itemId", async (c) => {
   const removed = await new Collections(c.env.DB, c.var.userId).removeItem(
     c.req.param("id"),
     c.req.param("itemId"),
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
   return removed ? c.body(null, 204) : c.json({ error: "not found" }, 404);
 });

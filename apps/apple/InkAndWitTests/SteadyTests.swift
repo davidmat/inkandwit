@@ -154,7 +154,7 @@ struct SteadyTests {
             SyncPage(
                 items: Array(server.items.values),
                 texts: server.items.keys.map { SyncText(itemId: $0, updatedAt: 1) }, highlights: [],
-                notes: [], sources: [], entries: [], gone: [], first: true, last: true,
+                notes: [], collections: [], collectionItems: [], sources: [], entries: [], gone: [], first: true, last: true,
                 cursor: "log.1", more: false))
         for number in 0..<Kept.texts {
             try kept.keep(text: Data("{}".utf8), of: "i\(number)", version: 1)

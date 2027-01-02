@@ -695,7 +695,7 @@ export type ChangePage = z.infer<typeof ChangePage>;
 
 /** Something that is in the library no more: deleted, or waiting in Deleted. */
 export const SyncGone = z.object({
-  entity: z.enum(["item", "highlight", "note", "source", "entry"]),
+  entity: z.enum(["item", "highlight", "note", "collection", "collection_item", "source", "entry"]),
   id: z.string(),
 });
 export type SyncGone = z.infer<typeof SyncGone>;
@@ -703,6 +703,15 @@ export type SyncGone = z.infer<typeof SyncGone>;
 /** When an item's text was last written: a copy read before then is an older one. */
 export const SyncText = z.object({ itemId: z.string(), updatedAt: z.number() });
 export type SyncText = z.infer<typeof SyncText>;
+
+/** That an item is in a Collection; an item in Deleted still is, and is shown in none. */
+export const CollectionItem = z.object({
+  id: z.string(),
+  collectionId: z.string(),
+  itemId: z.string(),
+  createdAt: z.number(),
+});
+export type CollectionItem = z.infer<typeof CollectionItem>;
 
 /** A subscription as a phone keeps it: it counts what is unread itself, from the entries it holds. */
 export const SyncSource = Source.omit({ unreadCount: true });
@@ -719,6 +728,8 @@ export const SyncPage = z.object({
   texts: z.array(SyncText),
   highlights: z.array(Highlight),
   notes: z.array(Note),
+  collections: z.array(Collection).default([]),
+  collectionItems: z.array(CollectionItem).default([]),
   sources: z.array(SyncSource),
   /** Those still in Feeds; one leaves it at its `expiresAt`, which nothing says again. */
   entries: z.array(Entry),
@@ -732,8 +743,9 @@ export type SyncPage = z.infer<typeof SyncPage>;
 
 /**
  * The header with how long a change waited to be sent, in milliseconds, on a move, a place in a
- * text, an edited note, an entry marked read or unread and an item's two flags: the last one made
- * wins, not the last to arrive (decisions 1106 and 1430).
+ * text, an edited note, an entry marked read or unread, an item's two flags, a Collection's name and
+ * flag, and an item put into a Collection or taken out: the last one made wins, not the last to
+ * arrive (decisions 1106, 1430 and 1581).
  */
 export const CHANGE_AGE = "Change-Age";
 
