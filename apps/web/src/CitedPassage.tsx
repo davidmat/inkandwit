@@ -26,7 +26,7 @@ function saidBy({ source, passage }: Pressed): { words: string; whose: string } 
         }
       : null;
   const words = source.quote || source.capture?.description;
-  return words ? { words, whose: `Your ${source.type}` } : null;
+  return words ? { words, whose: source.type === "note" ? "Your note" : "Your highlight" } : null;
 }
 
 export function CitedPassage({

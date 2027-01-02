@@ -659,6 +659,7 @@ html:has(.reader-bar) {
 .rail-links > li {
   border-bottom: 1px solid var(--hairline);
   padding: 10px 0;
+  overflow-wrap: anywhere;
 }
 
 .rail-list > li:last-child,

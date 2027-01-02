@@ -19,13 +19,19 @@ export const pdfFilesAt = (version: string) => `/assets/pdfjs-${version}`;
 const PART_BYTES = 2 ** 18;
 /** How often a part that did not come is asked for before a page says so. */
 const TRIES = 3;
+/**
+ * How many parts a file read by its parts may ask for before it opens. One that needs more has its
+ * pages in one flat list, which PDF.js reads to its end, a part at a time: all of it then comes in
+ * beside the parts, until it is open.
+ */
+const PARTS_TO_OPEN = 8;
 
 /**
  * Hands PDF.js a file while it comes in (decision 1886): what has come from the beginning, and the
  * parts a page needs that have not. A file the device would not keep is read by its parts alone,
- * so that a long one is never all downloaded, or held, for the pages that are looked at.
+ * so that a long one is not all downloaded, or held, for the pages that are looked at.
  */
-function transportOf(
+export function transportOf(
   Transport: typeof PDFDataRangeTransport,
   { stream, part }: OpenFile,
   size: number,
@@ -37,14 +43,39 @@ function transportOf(
   /** Parts that did not come. PDF.js asks for a part once, so they are kept here to ask again. */
   const missed: [number, number][] = [];
   const waiting = new Set<(error: Error) => void>();
+  /** Parts asked for that have not come: where each begins and ends. */
+  const due = new Map<number, number>();
+  const hand = (begin: number, bytes: Uint8Array) => {
+    if (due.delete(begin) && !isClosed) transport.onDataRange(begin, bytes);
+  };
+  let isOpen = !inParts;
+  let asked = 0;
+  /** The file from its beginning, once it comes in beside its parts, and how much of it came. */
+  let whole: Uint8Array | null = null;
+  let came = 0;
+  const handFromWhole = () => {
+    for (const [begin, end] of [...due])
+      if (whole && end <= came) hand(begin, whole.slice(begin, end));
+  };
+  const bringWhole = async () => {
+    whole = new Uint8Array(size);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done || isOpen || isClosed) return;
+      whole.set(value, came);
+      came += value.length;
+      handFromWhole();
+    }
+  };
   const get = async (begin: number, end: number) => {
-    for (let left = TRIES; left > 0 && !isClosed; left--)
+    due.set(begin, end);
+    if (!isOpen && ++asked > PARTS_TO_OPEN && !whole) void bringWhole().catch(() => {});
+    handFromWhole();
+    for (let left = TRIES; left > 0 && !isClosed && due.has(begin); left--)
       try {
-        const bytes = await part(begin, end);
-        if (!isClosed) transport.onDataRange(begin, bytes);
-        return;
+        hand(begin, await part(begin, end));
       } catch {}
-    if (isClosed) return;
+    if (isClosed || !due.delete(begin)) return;
     missed.push([begin, end]);
     for (const fail of waiting) fail(new Error("A part of the file did not come."));
   };
@@ -61,11 +92,17 @@ function transportOf(
       transport.onDataProgressiveRead(value);
     }
   };
-  if (inParts) void reader.cancel().catch(() => {});
   // Cut off, the rest is asked for in parts.
-  else void pump().catch(() => {});
+  if (!inParts) void pump().catch(() => {});
   return {
     transport,
+    /** The file is open: one read by its parts needs no more than those from here on. */
+    opened() {
+      if (isOpen) return;
+      isOpen = true;
+      whole = null;
+      void reader.cancel().catch(() => {});
+    },
     /** What needs the file: it fails when a part of it does not come, and asks for those again. */
     needing<T>(work: Promise<T>): Promise<T> {
       for (const [begin, end] of missed.splice(0)) void get(begin, end);
@@ -105,6 +142,7 @@ export async function pdfRenderer(file: OpenFile): Promise<PageRenderer> {
     void task.destroy().catch(() => {});
     throw error;
   });
+  coming?.opened();
   const render: PageRenderer = async (index, canvas, width) => {
     const page = await needing(pdf.getPage(index + 1));
     const base = page.getViewport({ scale: 1 });

@@ -4,7 +4,7 @@
  * long videos in stretches (decisions 1890 to 1898).
  */
 import { env } from "cloudflare:test";
-import { CallFailed } from "@library/ai";
+import { CallFailed, CallTimedOut, Models, type Runner } from "@library/ai";
 import { contentText } from "@library/reader/text";
 import { ItemContent, ItemMedia, SaveResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -13,7 +13,7 @@ import { Library } from "../src/library";
 import { captionsInOrder } from "../src/page-media";
 import type { StageDeps } from "../src/pipeline";
 import { fetchRecording } from "../src/recording";
-import { stretches, WATCH_FOR_MS } from "../src/watched";
+import { mostCalls, NeverHeard, stretches, WATCH_FOR_MS, watchWhole } from "../src/watched";
 import { call, createUser, drainQueue, noFetch, resetModels, testEnv } from "./helpers";
 import { clearQueue } from "./intelligence";
 import type { FakeGateway } from "./models";
@@ -393,6 +393,8 @@ describe("a long video (#1134)", () => {
         asked.push(clip);
         onAsked();
         const segment = JSON.stringify({ start: 5, end: 9, text: `Said after ${from} seconds.` });
+        const length = Number(to) - Number(from);
+        const last = JSON.stringify({ start: length - 9, end: length - 1, text: `And to ${to}.` });
         const broken = breaksAt.includes(clip);
         return {
           candidates: [
@@ -400,7 +402,7 @@ describe("a long video (#1134)", () => {
               content: {
                 parts: [
                   {
-                    text: `{"language":"en","segments":[${segment}${broken ? ',{"start":16,"end"' : "]}"}`,
+                    text: `{"language":"en","segments":[${segment},${broken ? '{"start":16,"end"' : `${last}]}`}`,
                   },
                 ],
               },
@@ -428,7 +430,7 @@ describe("a long video (#1134)", () => {
       await (await call(`/items/${item}/content`, { cookie })).json(),
     );
     const last = blocks.at(-1);
-    expect(last?.type === "paragraph" && last.time?.start).toBe(3605);
+    expect(last?.type === "paragraph" && last.time?.start).toBe(5391);
     expect((await media(item, cookie)).transcript).toMatchObject({
       status: "done",
       partial: false,
@@ -463,6 +465,157 @@ describe("a long video (#1134)", () => {
       .bind(userId, item)
       .first("attempts");
     expect(job).toBe(1);
+  });
+
+  it("goes on from the last line when the time of an answer was up (#1271)", async () => {
+    const { cookie } = await createUser();
+    const id = "cutForTime1";
+    const url = `https://www.youtube.com/watch?v=${id}`;
+    const item = await save(cookie, url, details(id, HOUR));
+    const asked: string[] = [];
+    const deps: StageDeps = {
+      ...noFetch,
+      runner: () => async (model, request, workload, route) => {
+        const sent = JSON.stringify(request);
+        if (workload !== "watch" || !sent.includes("Transcribe everything"))
+          return gateway.runner(model, request, workload);
+        const from = Number(/"startOffset":"(\d+)s"/.exec(sent)?.[1]);
+        const to = Number(/"endOffset":"(\d+)s"/.exec(sent)?.[1]);
+        asked.push(`${from}-${to}`);
+        expect(route?.listening?.enough(`{"start":${to}`)).toBe(true);
+        const cut = asked.length === 1;
+        const lines = [from, from + 600, ...(cut ? [] : [to - 10])].map((start) =>
+          JSON.stringify({ start, end: start + 5, text: `Said at second ${start} of the talk.` }),
+        );
+        const text = `{"language":"en","segments":[${lines.join()}${cut ? ',{"start":12' : "]}"}`;
+        return {
+          candidates: [{ content: { parts: [{ text }] } }],
+          usageMetadata: { promptTokenCount: 20_000, candidatesTokenCount: 800 },
+          ...(cut ? { stopped: "time" } : {}),
+        };
+      },
+    };
+    await drainQueue(deps);
+    expect(asked).toEqual(["0-1800", "605-1800", "1800-3600"]);
+    expect((await media(item, cookie)).transcript).toMatchObject({
+      status: "done",
+      partial: false,
+    });
+    const { blocks } = ItemContent.parse(
+      await (await call(`/items/${item}/content`, { cookie })).json(),
+    );
+    const said = JSON.stringify(blocks).match(/Said at second \d+/g);
+    expect(said).toEqual(
+      [0, 600, 605, 1205, 1790, 1800, 2400, 3590].map((second) => `Said at second ${second}`),
+    );
+  });
+
+  it("is asked for only so often, and then left with what was heard", async () => {
+    const url = "https://www.youtube.com/watch?v=neverAnEnd1";
+    const once = <T>(_: string[], work: () => Promise<T>) => work();
+    let asked = 0;
+    const tries = async (key: string, hears: boolean) => {
+      asked = 0;
+      const { deps } = watching();
+      const runner: Runner = async (model, request, workload) => {
+        asked++;
+        if (hears && JSON.stringify(request).includes('"startOffset":"0s"'))
+          return deps.runner?.("nobody")(model, request, workload);
+        throw new CallTimedOut("the watch call");
+      };
+      const gate = { admit: async () => true, record: async () => {} };
+      const models = new Models(workloadConfig(env), runner, gate);
+      for (;;)
+        try {
+          return await watchWhole(env.SNAPSHOTS, key, models, url, HOUR, once);
+        } catch (error) {
+          if (!(error instanceof CallTimedOut)) throw error;
+        }
+    };
+    expect(await tries("test/never-an-end", true)).toMatchObject({
+      partial: true,
+      cues: [{ start: 5 }, { start: 1791 }],
+    });
+    expect(asked).toBe(mostCalls(HOUR));
+    await expect(tries("test/never-heard", false)).rejects.toBeInstanceOf(NeverHeard);
+    expect(asked).toBe(mostCalls(HOUR));
+  });
+
+  it("counts an answer only for as far as it got (#1271)", async () => {
+    const once = <T>(_: string[], work: () => Promise<T>) => work();
+    // `says` gives the lines of an answer, by the second each begins at.
+    const watch = async (key: string, says: (from: number, to: number) => number[]) => {
+      const asked: string[] = [];
+      const runner: Runner = async (_model, request) => {
+        const sent = JSON.stringify(request);
+        const from = Number(/"startOffset":"(\d+)s"/.exec(sent)?.[1] ?? 0);
+        const to = Number(/"endOffset":"(\d+)s"/.exec(sent)?.[1]);
+        asked.push(`${from}-${to}`);
+        const segments = says(from, to).map((start) => ({
+          start,
+          end: start + 5,
+          text: `Said at second ${start} of the talk.`,
+        }));
+        return {
+          candidates: [
+            { content: { parts: [{ text: JSON.stringify({ language: "en", segments }) }] } },
+          ],
+          usageMetadata: { promptTokenCount: 20_000, candidatesTokenCount: 800 },
+        };
+      };
+      const gate = { admit: async () => true, record: async () => {} };
+      const models = new Models(workloadConfig(env), runner, gate);
+      const url = "https://www.youtube.com/watch?v=endsEarly11";
+      return { asked, ...(await watchWhole(env.SNAPSHOTS, key, models, url, HOUR, once)) };
+    };
+    // Two minutes of the first half hour, as on staging, and then all of the rest.
+    let first = true;
+    const early = await watch("test/ends-early", (from, to) => {
+      const lines = first ? [from, from + 115] : [from, to - 10];
+      first = false;
+      return lines;
+    });
+    expect(early.asked).toEqual(["0-1800", "120-1800", "1800-3600"]);
+    expect(early.partial).toBe(false);
+    // Nothing of the second half hour, twice: the transcript says that parts are missing.
+    const hole = await watch("test/a-hole", (from, to) => (from < 1800 ? [from, to - 10] : []));
+    expect(hole.asked).toEqual(["0-1800", "1800-3600", "1800-3600"]);
+    expect(hole.partial).toBe(true);
+    // Five minutes of music at the end are no hole.
+    const music = await watch("test/ends-in-music", (from, to) =>
+      from < 3300 ? [from, to === 3600 ? 3295 : to - 10] : [],
+    );
+    expect(music.asked).toEqual(["0-1800", "1800-3600", "3300-3600", "3300-3600"]);
+    expect(music.partial).toBe(false);
+  });
+
+  it("is not done with lines that were said elsewhere, when the model begins again", async () => {
+    const { cookie } = await createUser();
+    const id = "beginsAgain";
+    const url = `https://www.youtube.com/watch?v=${id}`;
+    const item = await save(cookie, url, details(id, HOUR));
+    const lines = [0, 10, 20, 30].map((start) => ({
+      start,
+      end: start + 9,
+      text: `The same opening words, line ${start}.`,
+    }));
+    await drainQueue({
+      ...noFetch,
+      runner: () => async (model, request, workload) =>
+        workload === "watch" && JSON.stringify(request).includes("Transcribe everything")
+          ? {
+              candidates: [
+                {
+                  content: {
+                    parts: [{ text: JSON.stringify({ language: "en", segments: lines }) }],
+                  },
+                },
+              ],
+              usageMetadata: { promptTokenCount: 20_000, candidatesTokenCount: 800 },
+            }
+          : gateway.runner(model, request, workload),
+    });
+    expect((await media(item, cookie)).transcript.status).not.toBe("done");
   });
 
   it("made again after one stretch broke off, asks only for that one, in shorter ones", async () => {

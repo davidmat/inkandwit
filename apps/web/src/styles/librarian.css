@@ -196,6 +196,7 @@
   color: var(--link);
   text-decoration: underline;
   text-underline-offset: 2px;
+  overflow-wrap: anywhere;
 }
 
 .card-refs {
@@ -219,6 +220,7 @@
   color: var(--link);
   text-decoration: underline;
   text-underline-offset: 2px;
+  overflow-wrap: anywhere;
 }
 
 .card-lines {

@@ -38,7 +38,7 @@ import { fetchRecording, MAX_AUDIO_BYTES, mostHeard, splittable, TOO_LONG } from
 import { workedOnce } from "./shared-work";
 import { addStored } from "./storage";
 import { now } from "./util";
-import { watchWhole } from "./watched";
+import { NeverHeard, watchWhole } from "./watched";
 import { fileFailure } from "./what-came";
 
 export { StageSkipped };
@@ -350,6 +350,7 @@ export async function transcriptFor(
       // What the video model answers for a video nobody but its owner can watch, or that is gone.
       if (error instanceof Error && /permission denied/i.test(error.message))
         throw new StageSkipped(NOT_WATCHED);
+      if (error instanceof NeverHeard) throw new StageSkipped(NOT_ANSWERED);
       // It answers the same however often it is asked (seen four times in a row on staging).
       if (faultStatus(error) === 422 && /moderation/i.test((error as Error).message))
         throw new StageSkipped(NOT_ANSWERED);
