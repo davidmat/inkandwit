@@ -745,6 +745,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       // A highlight is linked to the rest of the library, a note indexed.
       "POST /items/{id}/highlights: connect ack",
       "POST /items/{id}/captures: connect ack",
+      "POST /highlights/{id}/describe: connect ack",
       "POST /notes: index ack",
       "PATCH /notes/{id}: index ack",
       "DELETE /notes/{id}: index ack",
@@ -815,6 +816,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "POST /items/:id/visual-pass": "queueVisualPass hands the item to the queue",
       "POST /items/:id/captures":
         "createCapture keeps the picture in the bucket and hands the capture to the queue",
+      "POST /highlights/:id/describe": "describeAgain hands the capture to the queue",
       "POST /sources": "queueCheck hands the new source to the queue",
       "POST /sources/make":
         "checksWithin asks the minute's limit; makeSource asks the feeds Worker, which is told no member, and a model whose ledger and day's count find the register (registerOf)",

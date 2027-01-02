@@ -993,6 +993,7 @@ describe("transcripts behind the gateway", () => {
     const page = {
       get: vi.fn(async (key: string) => (key === "page" ? { text: async () => html } : null)),
       head: vi.fn(async () => null),
+      put: vi.fn(async () => null),
     };
     const fetchFile = vi.fn(async () => new Response(audio));
     const item = { id: "an-item", url: "https://pod.example/shows/an-episode" } as Item;

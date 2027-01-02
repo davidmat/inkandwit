@@ -17,12 +17,14 @@ import {
   type MediaDeps,
   readCaptions,
   StageSkipped,
-  storeMedia,
+  storeRecording,
   transcribeStored,
   transcriptBlocks,
   youtubeUrl,
 } from "./media";
+import { captionsInOrder } from "./page-media";
 import type { PipelineMessage } from "./pipeline";
+import { fetchRecording } from "./recording";
 import { workedOnce } from "./shared-work";
 import { sha256Hex } from "./util";
 
@@ -48,11 +50,6 @@ export async function clearPassing(
   await bucket.delete([file, heardKey(file)]);
 }
 
-/** What an address answers with when it is no file to listen to: a page, or a playlist. */
-const NOT_A_FILE = /^text\/|html|json|xml|mpegurl/i;
-/** Answers that will be the same on the next try. */
-export const REFUSED = new Set([401, 403, 404, 410, 451]);
-
 /** The words of a file: fetched, held while the speech model reads it, and deleted. */
 async function listen(
   bucket: R2Bucket,
@@ -63,13 +60,7 @@ async function listen(
   deps: MediaDeps,
 ): Promise<Cue[]> {
   try {
-    const response = await deps.fetchFile(src);
-    const type = response.headers.get("content-type") ?? "";
-    if (REFUSED.has(response.status) || NOT_A_FILE.test(type)) {
-      await response.body?.cancel().catch(() => {});
-      throw new StageSkipped("its site does not give the file to the app");
-    }
-    await storeMedia(bucket, file, response);
+    await storeRecording(bucket, file, await fetchRecording(src, deps.fetchFile));
     const heard = { key: file, partial: heardKey(file), priority };
     return (await transcribeStored(bucket, models, heard)).cues;
   } finally {
@@ -87,15 +78,8 @@ async function wordsOf(
   requested: boolean,
   deps: MediaDeps,
 ): Promise<Cue[]> {
-  // The captions in the item's own language first: a page may give dozens.
-  const own = (language: string | undefined) =>
-    Number(!!item.language && !!language && language.split("-")[0] === item.language.split("-")[0]);
-  const captions = [...(block.captions ?? [])].sort((a, b) => own(b.language) - own(a.language));
-  const read = await readCaptions(
-    captions.map((track) => track.src),
-    deps,
-  );
-  if (read) return read;
+  const read = await readCaptions(captionsInOrder(block.captions ?? [], item.language), deps);
+  if (read) return read.cues;
   // Everything below sends the item's content to a model (decision 33).
   if (item.doNotProcess) throw new StageSkipped("the item is marked do not process");
   if (!canHaveTranscript({ ...block, captions: [] }, false))

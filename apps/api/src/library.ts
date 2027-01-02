@@ -3,7 +3,7 @@
  * user's Library cannot reach another user's rows (docs/data-model.md, "Scoping").
  */
 
-import { anchor, contentText, describe, describedText } from "@library/reader/text";
+import { anchor, contentText, describe } from "@library/reader/text";
 import {
   type Block,
   type EnrichmentStatus,
@@ -39,6 +39,7 @@ import { CHANGED_ROW, changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, holdSave, releaseSave } from "./fair-use";
 import { Highlights } from "./highlights";
+import { itemEntry } from "./item-entry";
 import { plainReason, shown, stageFault } from "./reasons";
 import { appendToItemIndex, indexStatements } from "./search";
 import { registerOf } from "./store/database";
@@ -1019,19 +1020,17 @@ export class Library {
       content.blocks,
       content.layout ?? null,
     );
+    const entry = await itemEntry(this.db, this.userId, itemId, {
+      title: content.title,
+      blocks: content.blocks,
+      // What is made again is added when it is there.
+      ...(enrichment === "pending" ? { enriched: false } : {}),
+    });
     await this.db.batch([
       this.contentUnchanged(itemId, stored),
       this.placesUnchanged(itemId, places),
       ...settled,
-      ...indexStatements(
-        this.db,
-        this.userId,
-        "item",
-        itemId,
-        itemId,
-        content.title ?? "",
-        describedText(content.blocks),
-      ),
+      ...entry,
       ...(enrichment === "pending" ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
       ...this.contentWrite(itemId, { ...content, trace: JSON.stringify(content.trace) }, at),
       ...this.itemUpdate(
@@ -1442,6 +1441,18 @@ export class Library {
     return taken.meta.changes === 1;
   }
 
+  /** Queues a stage that failed, for the one caller that gets to ask for it again. */
+  async takeFailed(itemId: string, stage: Stage): Promise<boolean> {
+    const taken = await this.db
+      .prepare(
+        `UPDATE jobs SET status = 'queued', attempts = 0, again_at = NULL, updated_at = ?
+         WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = '' AND status = 'failed'`,
+      )
+      .bind(now(), this.userId, itemId, stage)
+      .run();
+    return taken.meta.changes === 1;
+  }
+
   async jobStatus(itemId: string, stage: Stage, target = ""): Promise<string | null> {
     const row = await this.db
       .prepare(
@@ -1483,15 +1494,18 @@ export class Library {
   }
 
   /**
-   * A resting account's summaries and transcripts that looked stalled wait on: queued, not
-   * counted, and looked at again after as long as a stalled job is.
+   * A resting account's stages of these kinds that looked stalled wait on: queued, not
+   * counted, and looked at again after as long as a stalled job is. Of the highlights only a
+   * capture without its description waits.
    */
-  async keepWaiting(at: number, stalledBefore: number): Promise<void> {
+  async keepWaiting(stages: Stage[], at: number, stalledBefore: number): Promise<void> {
     await this.db
       .prepare(
-        "UPDATE jobs SET status = 'queued', updated_at = ? WHERE user_id = ? AND stage IN ('enrich', 'transcribe') AND status IN ('queued', 'running') AND updated_at < ?",
+        `UPDATE jobs SET status = 'queued', updated_at = ? WHERE user_id = ? AND stage IN (${stages.map(() => "?").join(", ")}) AND status IN ('queued', 'running') AND updated_at < ?
+           AND (stage <> 'connect' OR EXISTS (SELECT 1 FROM highlights h
+             WHERE h.id = jobs.target_id AND h.user_id = jobs.user_id AND h.description_status = 'pending'))`,
       )
-      .bind(at, this.userId, stalledBefore)
+      .bind(at, this.userId, ...stages, stalledBefore)
       .run();
   }
 

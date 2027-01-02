@@ -28,7 +28,7 @@ import { finishPurges } from "./deletion";
 import { rewriteOldSummaries } from "./enrichment";
 import { forgetRoundTrips } from "./google-sign-in";
 import { xApiFor } from "./integrations/x-api";
-import { runXCompliance } from "./integrations/x-compliance";
+import { readWhatIsLeft, runXCompliance } from "./integrations/x-compliance";
 import { rereadEditedPosts } from "./integrations/x-edits";
 import { refreshOldXArticles } from "./integrations/x-refresh";
 import { expireRequests } from "./invite-requests";
@@ -208,11 +208,15 @@ async function runShared(
       const refreshed = await part("Articles in an older layout", async () =>
         api ? refreshOldXArticles(env, api) : {},
       );
+      // Then what is left of threads that lost a post (decision 1906).
+      const left = await part("the rest of threads that lost a post", async () =>
+        api ? readWhatIsLeft(env, api, at) : {},
+      );
       // And reads again, once, the posts the check reported as edited (decision 845).
       const reread = await part("posts that were edited", async () =>
         api ? rereadEditedPosts(env, api, at) : {},
       );
-      return { ...counts, ...refreshed, ...reread };
+      return { ...counts, ...refreshed, ...left, ...reread };
     }
     case "made-feeds":
       // Has a broken recipe written anew and counts the feeds that fail. "Run now" does no more:

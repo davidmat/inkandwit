@@ -30,7 +30,7 @@ import { Highlights } from "./highlights";
 import type { Library } from "./library";
 import { youtubeUrl } from "./media";
 import { addStored, deleteStored, holdRoom, NO_ROOM } from "./storage";
-import { newId } from "./util";
+import { newId, now } from "./util";
 
 /** Seconds of transcript kept on each side of a video moment. */
 export const MOMENT_CONTEXT_SECONDS = 20;
@@ -354,6 +354,42 @@ export async function createCapture(
   return created;
 }
 
+/**
+ * Asks again for the description of a capture that has none because it could not be made. False
+ * for one that has nothing to ask: it is described, or never will be (decision 1054).
+ */
+export async function describeAgain(
+  env: Pick<Env, "DB" | "INGEST">,
+  library: Library,
+  highlight: Highlight,
+): Promise<boolean> {
+  const status = highlight.capture?.descriptionStatus;
+  if (status === "pending") return true;
+  if (status !== "failed") return false;
+  const { id: highlightId, itemId } = highlight;
+  // The job first: a capture that says "pending" always has one, which the sweep looks after.
+  await library.jobRow(itemId, "connect", "queued", now(), highlightId).run();
+  await new Highlights(env.DB, library.userId).updateCapture(highlight, {
+    descriptionStatus: "pending",
+  });
+  await env.INGEST.send({ stage: "connect", userId: library.userId, itemId, highlightId }).catch(
+    () => {},
+  );
+  return true;
+}
+
+/** What follows when a capture's runs all died: it says so, and can be asked again. */
+export async function giveUpDescription(
+  db: D1Database,
+  userId: string,
+  highlightId: string,
+): Promise<void> {
+  const highlights = new Highlights(db, userId);
+  const highlight = await highlights.get(highlightId);
+  if (highlight?.capture?.descriptionStatus === "pending")
+    await highlights.updateCapture(highlight, { descriptionStatus: "failed" });
+}
+
 const WATCH_PROMPT =
   "Describe in two to four plain English sentences what is on screen in this part of the video: the scene, any slide, code, diagram or text and what it says. Do not describe the speech.";
 
@@ -368,16 +404,36 @@ export const isVisionType = (mediaType: string) => VISION_TYPES.includes(mediaTy
 export const drawingContext = (markup: string) =>
   `The image is an SVG drawing. Its markup:\n${markup.slice(0, SVG_MARKUP_CHARS)}`;
 
+/** The YouTube video a capture is a moment of, which the video model can watch. */
+function watchedVideo(highlight: Highlight, item: { url: string }): string | null {
+  const { kind, capture } = highlight;
+  if (kind !== "video_moment" || !capture || capture.at === null) return null;
+  if (!capture.source) return youtubeUrl(item);
+  return platformVideo(capture.source)?.platform === "youtube" ? capture.source : null;
+}
+
+/** Whether a highlight is a moment that still waits for the video model to describe it. */
+export async function waitsToBeWatched(library: Library, highlight: Highlight | null) {
+  if (highlight?.capture?.descriptionStatus !== "pending" || highlight.capture.mediaType)
+    return false;
+  const item = await library.getItem(highlight.itemId);
+  return item !== null && watchedVideo(highlight, item) !== null;
+}
+
 /**
  * The connect stage's first step for a capture: its description. A YouTube moment has no picture,
  * so the video model watches the seconds around it and says what is on screen (decision 421).
  * Returns the capture as it is afterwards, whose text the stage then embeds.
+ *
+ * While the account rests the stage waits, and a failed call is tried again with the stage
+ * (decision 1899): only on its `last` try does the capture say that no description could be made.
  */
 export async function describeCapture(
   env: Pick<Env, "DB" | "SNAPSHOTS">,
   library: Library,
   models: Models,
   highlight: Highlight,
+  last: boolean,
 ): Promise<Highlight> {
   const capture = highlight.capture;
   if (capture?.descriptionStatus !== "pending") return highlight;
@@ -422,11 +478,7 @@ export async function describeCapture(
   // The video a moment is of: one in the body by its address, otherwise the item's own.
   const moment = highlight.kind === "video_moment" && capture.at !== null ? capture.at : null;
   const inBody = moment !== null ? capture.source : null;
-  const watched = inBody
-    ? platformVideo(inBody)?.platform === "youtube"
-      ? inBody
-      : null
-    : youtubeUrl(item);
+  const watched = watchedVideo(highlight, item);
 
   let description: string | null = null;
   let status: Capture["descriptionStatus"] = "done";
@@ -449,17 +501,17 @@ export async function describeCapture(
           },
         })
       ).trim();
-    } else if (inBody) {
+    } else if (inBody || (moment !== null && !highlight.quote)) {
       // Nothing here can see it: the moment is known by what is said around it (decision 1054).
       status = "skipped";
     } else if (highlight.quote || markup) {
       description = await models.describe(null, DESCRIBE_INSTRUCTIONS, context, "standard");
     } else status = "failed";
   } catch (error) {
-    // Out of budget or a failed call: the capture is kept, without a description.
+    if (error instanceof BudgetRefused || !last) throw error;
+    // The capture is kept, without a description, and its page offers to try again.
     status = "failed";
-    if (!(error instanceof BudgetRefused))
-      console.error("describe failed", (error as Error).message);
+    console.error("describe failed", (error as Error).message);
   }
   const current = await highlights.get(highlight.id);
   if (!current) return highlight;
