@@ -589,13 +589,13 @@ api.post("/uploads", async (c) => {
 });
 
 /**
- * The Library, newest save first: one shelf (`shelf`), every shelf with Read included (the All
+ * The Library, newest save first unless `order=oldest`: one shelf (`shelf`), every shelf with Read included (the All
  * view, without `shelf`), or Deleted (`view=deleted`).
  */
 api.get("/items", async (c) => {
   const query = ItemQuery.safeParse(c.req.query());
   if (!query.success) return c.json({ error: "invalid request", issues: query.error.issues }, 400);
-  const { limit = 100, before, shelf, type, collection, view } = query.data;
+  const { limit = 100, before, shelf, type, collection, order, view } = query.data;
   try {
     if (view === "deleted")
       return c.json(
@@ -605,6 +605,7 @@ api.get("/items", async (c) => {
       shelf,
       type,
       collection,
+      order,
     });
     return c.json(list);
   } catch (error) {

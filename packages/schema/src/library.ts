@@ -381,9 +381,15 @@ export type ItemReport = z.infer<typeof ItemReport>;
 export const ItemReportState = z.object({ report: ItemReport.nullable() });
 export type ItemReportState = z.infer<typeof ItemReportState>;
 
+/** Which way round a list of items is: by when each was saved. */
+export const ItemOrder = z.enum(["newest", "oldest"]);
+export type ItemOrder = z.infer<typeof ItemOrder>;
+
 /**
  * Query of `GET /items`: a shelf, Deleted, or every shelf (All) without either; `type` narrows
- * any of them to one kind of item, `collection` to the items in one Collection.
+ * any of them to one kind of item, `collection` to the items in one Collection. `order` is newest
+ * save first unless it says otherwise, and a cursor goes on in the order it was given in. Deleted
+ * has an order of its own, newest deletion first.
  */
 export const ItemQuery = z.object({
   limit: z.coerce.number().int().min(1).max(500).optional(),
@@ -391,6 +397,7 @@ export const ItemQuery = z.object({
   shelf: Shelf.optional(),
   type: ItemType.optional(),
   collection: z.string().optional(),
+  order: ItemOrder.optional(),
   view: z.literal("deleted").optional(),
 });
 export type ItemQuery = z.infer<typeof ItemQuery>;

@@ -437,7 +437,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One shelf, every shelf (All) or Deleted, newest save first, optionally one type */
+        /** One shelf, every shelf (All) or Deleted, newest or oldest save first, optionally one type */
         get: operations["listItems"];
         put?: never;
         /** Saves a link, with the page as the client saw it when it has one */
@@ -3971,12 +3971,15 @@ export interface components {
             };
             body: components["schemas"]["BlockTranscript"][];
         };
+        /** @enum {string} */
+        ItemOrder: "newest" | "oldest";
         ItemQuery: {
             limit?: number;
             before?: string;
             shelf?: components["schemas"]["Shelf"];
             type?: components["schemas"]["ItemType"];
             collection?: string;
+            order?: components["schemas"]["ItemOrder"];
             /** @constant */
             view?: "deleted";
         };
@@ -5870,6 +5873,7 @@ export interface operations {
                 shelf?: "reading" | "reference" | "done" | "stacks";
                 type?: "article" | "video" | "audio" | "tweet" | "pdf" | "epub" | "repo" | "tool";
                 collection?: string;
+                order?: "newest" | "oldest";
                 view?: "deleted";
             };
             header?: never;

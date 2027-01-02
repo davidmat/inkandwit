@@ -16,11 +16,13 @@ import { ActionRow, type ItemActions, useItemActions } from "./ItemActions";
 import { rowTitle } from "./ItemRow";
 import { forPage, isEscape } from "./keys";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
+import { ListOptions } from "./ListOptions";
 import { type Listing, leftToShow, PAGE_SIZE, useLibraryList } from "./library-list";
+import { keepOrder, orderOf } from "./list-order";
 import { number } from "./numbers";
 import { entryKey, leftTheLibrary } from "./place";
 import { rowsOf, rowTarget, useRowFocus } from "./row-focus";
-import { SelectButton, SelectionBar, useSelection } from "./Selection";
+import { SelectionBar, useSelection } from "./Selection";
 import { Welcome } from "./Setup";
 import { usePageTitle } from "./title";
 import { NO_HOVER, useMedia } from "./use-media";
@@ -54,8 +56,8 @@ export const SHELF_LABEL: Record<Shelf, string> = {
   stacks: "Archive",
 };
 
-/** The Library's views, as tabs: a shelf each except Read, and All, which includes it. */
-export type LibraryView = "reading" | "reference" | "stacks" | "all";
+/** The Library's views: one for each shelf, and All. */
+export type LibraryView = Shelf | "all";
 /**
  * `emptyTouch` is the empty shelf's line on a device that cannot do what `empty` names: no file
  * is dropped on a phone, and no browser extension installed on one (decision 911).
@@ -72,6 +74,11 @@ const VIEWS: { view: LibraryView; label: string; empty: string; emptyTouch?: str
     view: "reference",
     label: "Reference",
     empty: "No reference items. Repos, tools and pages you use rather than read go here.",
+  },
+  {
+    view: "done",
+    label: "Read",
+    empty: "Nothing read yet. What you mark as read is kept here.",
   },
   {
     view: "stacks",
@@ -454,8 +461,8 @@ export function addressTitle(url: string): string {
 
 /**
  * The Library's two sections (decision 850): Reading, the signed-in home page, with a tab per view
- * (Unread, Archive, All) and Up next beside Reading; and Reference, one list of its own. Newest
- * save first. Rows are quiet (decision 300): title, source,
+ * (Unread, Read, Archive, All) and Up next beside Unread; and Reference, one list of its own.
+ * Newest save first, or oldest, which each view keeps for itself (#877). Rows are quiet (decision 300): title, source,
  * age and progress, with the primary move on hover or focus and the rest under More. `j` and `k`
  * move along the rows, `e` marks the focused row as read and `a` archives it. `x` chooses it, and
  * more rows after it, for one move of them all (#872).
@@ -505,10 +512,17 @@ export function Library({
     keepFilter(next);
     setFilter(next);
   }, [collections, filter]);
+  const [, setOrders] = useState(0);
+  const order = orderOf(view);
   const listing: Listing = {
-    key: view === "all" ? `all ${filterHref(filter)}` : view,
+    key: `${view === "all" ? `all ${filterHref(filter)}` : view} ${order}`,
     view,
     filter,
+    order,
+  };
+  const turn = () => {
+    keepOrder(view, order === "oldest" ? "newest" : "oldest");
+    setOrders((n) => n + 1);
   };
   // The tabs keep the counts they showed last while the list is read again, and when it cannot be.
   const last = keptFor(api, me?.id ?? null);
@@ -622,16 +636,16 @@ export function Library({
   /** The All view narrowed by a filter: what is empty then is the filter's answer, not the Library. */
   const filtered = view === "all" && Boolean(filter.shelf || filter.type || filter.collection);
   const remaining = held && here ? leftToShow(held, counts) : null;
-  const select =
+  const options =
     items?.length === 0 || (list.failure && !items) ? null : (
-      <SelectButton selection={selection} ready={items !== null} />
+      <ListOptions selection={selection} order={order} onTurn={turn} ready={items !== null} />
     );
 
   return (
     <DropZone api={api}>
       <section>
         <PageHeader title={view === "reference" ? "Reference" : "Reading"} tab>
-          {view === "reference" ? select : null}
+          {view === "reference" ? options : null}
         </PageHeader>
         {view === "reference" ? null : (
           <div className="view-head">
@@ -647,7 +661,7 @@ export function Library({
                 </a>
               ))}
             </nav>
-            {select}
+            {options}
           </div>
         )}
         {view === "all" ? (
@@ -683,7 +697,7 @@ export function Library({
                     <a className="button" href="/deleted">
                       Open Deleted
                     </a>
-                  ) : view === "reference" || filtered ? undefined : (
+                  ) : view === "reference" || view === "done" || filtered ? undefined : (
                     // The empty shelf says to add a link or a file, so it offers to (#382).
                     <button type="button" aria-haspopup="dialog" onClick={askToAdd}>
                       Add a link or a file
@@ -696,6 +710,7 @@ export function Library({
             ) : (
               <>
                 {selection.on ? <SelectionBar selection={selection} /> : null}
+                {order === "oldest" ? <p className="meta list-order">Oldest first</p> : null}
                 <ul aria-label="Saved items" className="cards lib-rows" ref={rows}>
                   {items.map((item) => (
                     <ActionRow

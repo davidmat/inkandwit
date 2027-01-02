@@ -5,6 +5,7 @@
  */
 import type { Shelf } from "@library/schema";
 import type { Api } from "./api";
+import { inOrderOf, orderOf } from "./list-order";
 import { FIRST_PAGE } from "./offline-rules";
 
 export { FIRST_PAGE };
@@ -18,16 +19,22 @@ export function shelfAt(path: string, search: string): Shelf | null {
   if (path !== "/") return null;
   const asked = new URLSearchParams(search).get("shelf");
   // Any other word opens Unread, as `viewFrom` in `Library.tsx` has it; All may be filtered.
-  return asked === "stacks" ? "stacks" : asked === "all" ? null : "reading";
+  return asked === "stacks" || asked === "done" ? asked : asked === "all" ? null : "reading";
 }
+
+/** The same page in the order this tab last showed the shelf in, which is how it opens on it. */
+export const openingPage = (shelf: Shelf) => ({
+  ...shelfPage(shelf),
+  ...inOrderOf(orderOf(shelf)),
+});
 
 /** How each list a tab or a place opens on is read: its first page, at the page's own address. */
 export const firstPages = (api: Api): (() => Promise<unknown>)[] => [
   () => api.listItems(shelfPage("reading")),
   () => api.listItems(shelfPage("reference")),
   () => api.listItems(shelfPage("stacks")),
-  // All, without a filter and with its filter Read.
   () => api.listItems(shelfPage("done")),
+  // All, without a filter.
   () => api.listItems({ limit: FIRST_PAGE }),
   () => api.upNext(),
   () => api.entries({ view: "unread" }),

@@ -10,6 +10,7 @@ import {
   type ExtractorInfo,
   type Item,
   type ItemContent,
+  type ItemOrder,
   type ItemStatus,
   type ItemType,
   type ItemUpdate,
@@ -202,7 +203,7 @@ export class Library {
   ) {}
 
   /**
-   * Newest save first, on one shelf or on all of them (the All view, Read included). `before` is
+   * Newest save first, or oldest (`order`), on one shelf or on all of them (the All view, Read included). `before` is
    * the `next` cursor of the previous page.
    */
   async listItems(
@@ -218,10 +219,14 @@ export class Library {
       since?: number | undefined;
       /** Leaves out items marked "do not process" (decision 734). */
       skipWithheld?: boolean | undefined;
+      /** Oldest is newest turned round, ties too, so both are read along the same index. */
+      order?: ItemOrder | undefined;
     } = {},
   ): Promise<{ items: Item[]; next: string | null }> {
-    const { shelf, type, collection, tag, topic, since, skipWithheld } = filter;
-    const [beforeAt, beforeId] = parseCursor(before);
+    const { shelf, type, collection, tag, topic, since, skipWithheld, order } = filter;
+    const oldest = order === "oldest";
+    // Without a cursor the list starts at its own end of time.
+    const [beforeAt, beforeId] = before || !oldest ? parseCursor(before) : [-1, ""];
     const { results } = await this.db
       .prepare(
         `SELECT ${ITEM_COLUMNS} FROM items WHERE user_id = ? AND deleted_at IS NULL
@@ -230,7 +235,11 @@ export class Library {
          ${tag ? "AND id IN (SELECT item_id FROM item_tags WHERE user_id = ? AND tag_id = ? AND deleted_at IS NULL)" : ""}
          ${topic ? "AND id IN (SELECT item_id FROM item_topics WHERE user_id = ? AND topic_id = ? AND deleted_at IS NULL)" : ""}
          ${since === undefined ? "" : "AND created_at >= ?"} ${skipWithheld ? "AND do_not_process = 0" : ""}
-         AND (created_at < ? OR (created_at = ? AND id > ?)) ORDER BY created_at DESC, id LIMIT ?`,
+         ${
+           oldest
+             ? "AND (created_at > ? OR (created_at = ? AND id < ?)) ORDER BY created_at, id DESC"
+             : "AND (created_at < ? OR (created_at = ? AND id > ?)) ORDER BY created_at DESC, id"
+         } LIMIT ?`,
       )
       .bind(
         this.userId,
