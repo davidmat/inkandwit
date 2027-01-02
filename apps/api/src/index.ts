@@ -217,7 +217,7 @@ import {
   signInWays,
   wayCheck,
 } from "./sign-in-ways";
-import { addStored, holdRoom, NO_ROOM } from "./storage";
+import { addStored, deleteStored, holdRoom, NO_ROOM } from "./storage";
 import { door } from "./store/door";
 import { serveLibraryWith } from "./store/member-store";
 import { isClosed, LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
@@ -622,7 +622,8 @@ api.get("/items/:id", async (c) => {
 /**
  * Deletes an item (decision 197). Without `permanently`, the item moves to Deleted with its
  * highlights, notes and links, and can be restored. `?permanently=true` deletes an item already in
- * Deleted for good, its stored files and search entries included.
+ * Deleted for good, its stored files and search entries included. What could not all go at once is
+ * finished by the schedule, and answered the same: it cannot come back (decision 1516).
  */
 api.delete("/items/:id", async (c) => {
   const deletion = new Deletion(c.env.DB, c.var.userId);
@@ -992,7 +993,11 @@ api.delete("/highlights/:id", async (c) => {
   const removed = await highlights.remove(c.req.param("id"));
   // A deleted highlight is never restored, so a capture's media goes with it, and so do its
   // vectors and its note's (#261).
-  if (removed && media) await c.env.SNAPSHOTS.delete(media.key);
+  // A file that does not go now goes with the highlight's row, thirty days from here (retention).
+  if (removed && media)
+    await deleteStored({ DB: c.env.DB, SNAPSHOTS: c.env.SNAPSHOTS }, c.var.userId, media.key).catch(
+      (error) => console.error("deleting a capture's picture failed", error),
+    );
   // Best effort: the highlight is gone either way, and its mark is still withdrawn below.
   if (removed)
     await deleteVectors(c.env.VECTORS, [

@@ -58,6 +58,10 @@ async function fill(userId: string) {
        SELECT 'Article ' || n || ' about subject ' || (n % 500), 'https://scale.example/' || n, ?1, 'item', ?1 || '-i' || n, ?1 || '-i' || n FROM seq`,
     ).bind(userId),
     env.DB.prepare(
+      `INSERT INTO search_entries (entry, user_id, kind, target_id, item_id)
+       SELECT rowid, user_id, kind, target_id, COALESCE(item_id, '') FROM search_index WHERE user_id = ?1`,
+    ).bind(userId),
+    env.DB.prepare(
       `${seq} INSERT INTO renditions (id, user_id, item_id, kind, generator, status, data, created_at, updated_at)
        SELECT ?1 || '-r' || n, ?1, ?1 || '-i' || n, 'summary', 'summarise@1', 'ready', json_quote('Article ' || n || ' explains subject ' || (n % 500) || '.'), ?2, ?2 FROM seq`,
     ).bind(userId, at),

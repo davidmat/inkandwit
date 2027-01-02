@@ -9,7 +9,7 @@ import type { CitationAsOf, Shelf } from "@library/schema";
 import { material } from "../agent/prompts";
 import { changeRow } from "../changes";
 import { reembedding } from "../reembed";
-import { ftsQuery, reindexPageStatements, unindexStatement } from "../search";
+import { ftsQuery, reindexPageStatements, unindexStatements } from "../search";
 import { newId } from "../util";
 import { deleteVectors, pagesNear } from "../vectors";
 import { asOfLabel, asOfOf, SPREAD_DAYS, spread } from "./dates";
@@ -140,7 +140,7 @@ export async function syncTopicPages(
           )
           .bind(at, userId, topic.page_id),
         changeRow(db, userId, "page", topic.page_id, { status: "retired", updatedAt: at }),
-        unindexStatement(db, userId, "page", topic.page_id),
+        ...unindexStatements(db, userId, "page", topic.page_id),
       );
       retired.push(topic.page_id);
     } else {

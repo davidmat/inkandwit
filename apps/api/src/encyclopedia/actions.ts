@@ -10,7 +10,7 @@ import type { ActivityOrigin, ActivityRole, PageRevisionCause } from "@library/s
 import { Activities, type UndoStep } from "../activity";
 import { changeRow } from "../changes";
 import type { ActionResult } from "../librarian";
-import { indexStatements, unindexStatement } from "../search";
+import { indexStatements, unindexStatements } from "../search";
 import { newId, now } from "../util";
 import { titlesAlike } from "./claims";
 import { Encyclopedia, type PageRow } from "./pages";
@@ -224,7 +224,7 @@ export class EncyclopediaActions {
             next.title,
             `${next.summary}\n${next.body}`,
           )
-        : [unindexStatement(this.db, this.userId, "page", page.id)]),
+        : unindexStatements(this.db, this.userId, "page", page.id)),
     );
     return { revision, statements };
   }
@@ -863,7 +863,7 @@ export class EncyclopediaActions {
         .prepare("UPDATE pages SET status = 'retired', updated_at = ? WHERE user_id = ? AND id = ?")
         .bind(at, this.userId, page.id),
       changeRow(this.db, this.userId, "page", page.id, { status: "retired", updatedAt: at }),
-      unindexStatement(this.db, this.userId, "page", page.id),
+      ...unindexStatements(this.db, this.userId, "page", page.id),
       ...log,
     ]);
     return { ok: true, activityId, summary: `Retired “${page.title}”`, pageId: page.id };

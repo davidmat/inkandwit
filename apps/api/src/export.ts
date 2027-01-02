@@ -105,6 +105,7 @@ export const EXPORT: Record<MemberTable, Rule> = {
   },
   reports: DATA,
   run_scores: { in: "data", without: ["cost_micro_eur"] },
+  search_entries: { out: "Says where the search by keyword keeps each of your things" },
   search_index: { out: "Repeats the text of your items, highlights, notes and pages" },
   sessions: { in: "data", without: ["token_hash"] },
   sign_in_flows: MOMENT,

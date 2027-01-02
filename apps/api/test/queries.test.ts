@@ -119,9 +119,22 @@ const REASONS = {
   held: "whether any library still holds a kept X post: it answers about posts, and names no member",
   moves:
     "how many moves into stores are under way, for the portal's Stores page: a number, through the admin's own door",
+  entries:
+    "the two statements that take entries out of the search index: each caller's condition names the person (decision 1518)",
+  fresh:
+    "the next free number in the search index, which is one table for everybody: a number alone",
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
+  "search-entries.ts: DELETE FROM search_entries WHERE ${where} #b3d4d1a1": "entries",
+  "search.ts: 1 + MAX(COALESCE((SELECT MAX(entry) FROM search_entries), 0), COALESCE((SELECT rowid FROM  #8436c317":
+    "fresh",
+  "search.ts: INSERT INTO search_entries (entry, user_id, kind, target_id, item_id) VALUES (1 + MAX(COAL #50c17e0a":
+    "fresh",
+  "deletion.ts: SELECT id, user_id FROM items INDEXED BY items_purging WHERE purging_at IS NOT NULL AND pu #0f80397f":
+    "everyone",
+  "deletion.ts: SELECT COUNT(*) AS n FROM items INDEXED BY items_purging WHERE purging_at IS NOT NULL #14d9d22d":
+    "everyone",
   "sign-up.ts: (SELECT COUNT(*) FROM invites WHERE signup = 1 AND caller = ? AND created_at > ?) #01269ff7":
     "ceiling",
   "sign-up.ts: SELECT ((SELECT COUNT(*) FROM users WHERE ${SIGNED_UP}) + (SELECT COUNT(*) FROM invites l  #bbec764a":

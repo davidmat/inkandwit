@@ -247,15 +247,19 @@ export class Library {
    * How many items each Library view holds, and how many wait in Deleted. Those are in no view,
    * but a library whose items are all there is not one that holds nothing (decision 848). One
    * statement, answered from the index `items_shelf_counts` in its own order: grouped by anything
-   * the index does not sort by, every row is read a second time to be sorted (issue #505).
+   * the index does not sort by, every row is read a second time to be sorted (issue #505). What is being deleted for
+   * good is in Deleted no more (decision 1516): those few are counted through their own index.
    */
   async shelfCounts(): Promise<ShelfCounts> {
     const { results } = await this.db
       .prepare(
-        "SELECT shelf, COUNT(*) AS n, COUNT(deleted_at) AS gone FROM items WHERE user_id = ? GROUP BY shelf",
+        `SELECT shelf, COUNT(*) AS n, COUNT(deleted_at) AS gone,
+           (SELECT COUNT(*) FROM items INDEXED BY items_purging
+            WHERE user_id = ?1 AND purging_at IS NOT NULL) AS going
+         FROM items WHERE user_id = ?1 GROUP BY shelf`,
       )
       .bind(this.userId)
-      .all<{ shelf: Shelf; n: number; gone: number }>();
+      .all<{ shelf: Shelf; n: number; gone: number; going: number }>();
     const counts: ShelfCounts = {
       reading: 0,
       reference: 0,
@@ -269,6 +273,7 @@ export class Library {
       counts[row.shelf] = row.n - row.gone;
       counts.all += row.n - row.gone;
     }
+    counts.deleted -= results[0]?.going ?? 0;
     return counts;
   }
 
@@ -846,7 +851,9 @@ export class Library {
   async wordsUnderWay(itemId: string): Promise<boolean> {
     const row = await this.db
       .prepare(
-        "SELECT 1 FROM jobs WHERE user_id = ? AND item_id = ? AND (stage = 'transcribe' OR (stage = 'visual' AND target_id <> '')) AND status IN ('queued', 'running') LIMIT 1",
+        // `+` keeps SQLite from the index by member, which reads every job there ever was; the
+        // item's own are a handful (#831).
+        "SELECT 1 FROM jobs WHERE +user_id = ? AND item_id = ? AND (stage = 'transcribe' OR (stage = 'visual' AND target_id <> '')) AND status IN ('queued', 'running') LIMIT 1",
       )
       .bind(this.userId, itemId)
       .first();
