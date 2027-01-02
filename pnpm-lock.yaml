@@ -127,9 +127,6 @@ importers:
       '@library/extractor':
         specifier: workspace:*
         version: link:../../packages/extractor
-      '@library/i18n':
-        specifier: workspace:*
-        version: link:../../packages/i18n
       '@library/reader':
         specifier: workspace:*
         version: link:../../packages/reader
