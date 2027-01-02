@@ -126,12 +126,9 @@ export function ItemPage({
   // the narrowest phones every move but the first. At 320 pixels the bar ran 31 past the window,
   // and a PDF's bar 50 past it on any phone.
   const phone = useMedia("(max-width: 800px)");
-  // In other languages their words are longer, and the same happens on every phone. 389 px at the
-  // usual text size: an `em` here is the browser's own, so with larger text the bar folds on a wider
-  // phone too (decision 1653).
-  const tight = useMedia(
-    spoken() === "en" ? "(max-width: 24.3125em)" : "(max-width: 32.5em)",
-  );
+  // Other languages have longer words, and there it happens on every phone. An `em` here is the
+  // browser's own (389 px at the usual text size), so larger text folds the bar too (decision 1653).
+  const tight = useMedia(spoken() === "en" ? "(max-width: 24.3125em)" : "(max-width: 32.5em)");
   const { detailsOpen, setDetailsOpen, showDetails, detailsButton, railRef } = useDetails();
   const articleRef = useRef<HTMLDivElement>(null);
   const loaded = item !== null;
