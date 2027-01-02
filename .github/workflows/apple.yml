@@ -292,7 +292,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write # starts the checks of the commit it pushes
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
@@ -316,18 +315,11 @@ jobs:
           git pull --rebase origin "$HEAD_REF"
           git push origin "HEAD:$HEAD_REF"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
-      # GitHub starts no workflow for a push made with a job's own token, and without the two checks
-      # main asks for the pull request could not merge (decision 1538).
-      - name: Check what was committed
+      # GitHub starts no check for a push made with a job's own token, and counts none that a job
+      # starts by hand, so the pull request cannot merge until the next push (decision 1602).
+      - name: Say that this commit has no checks yet
         if: steps.commit.outputs.pushed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          # A branch from before these could be started by hand refuses; merging main in starts them.
-          for workflow in ci.yml secret-scan.yml; do
-            said=$(gh workflow run "$workflow" --ref "$HEAD_REF" 2>&1) && continue
-            echo "$said"
-            grep -q "does not have 'workflow_dispatch' trigger" <<< "$said" || exit 1
-            echo "::warning::$workflow cannot be started on this branch yet. Merge main into it and push."
-          done
+          said="This commit has no checks, and GitHub may show them as failed: it starts none for a push a workflow makes. Pull it, then push your next commit or main merged in, and they run."
+          echo "$said" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::$said"

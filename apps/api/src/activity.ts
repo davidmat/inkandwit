@@ -14,6 +14,7 @@ import {
   type ActivityOrigin,
   type ActivityRole,
   type SyncedEntity,
+  type UNDO_REFUSED,
 } from "@library/schema";
 import { changeRow } from "./changes";
 import { type ItemRow, rowItem } from "./library";
@@ -136,6 +137,9 @@ interface ActivityRow {
   created_at: number;
 }
 
+/** What the log leads to, by the kind of thing (`targetType`), and where each is kept. */
+const OPENED = { item: "items", page: "pages", draft: "drafts" } as const;
+
 function toActivity(row: ActivityRow): Activity {
   return {
     id: row.id,
@@ -161,16 +165,7 @@ export function withoutLine(text: string, line: string): string {
 }
 
 /** Why an action was not undone. */
-export type UndoRefusal = "restore" | "gone" | "revised" | "unsourced";
-
-/** What a member is told about it, wherever they pressed Undo. */
-export const UNDO_REFUSED: Record<UndoRefusal, string> = {
-  restore: "restore the deleted item from Deleted to put these pages back",
-  gone: "What this would bring back was deleted for good.",
-  // A page that was written again since would lose that with it (decision 1591).
-  revised: "The page has newer changes, which this would take away too. It was left as it is.",
-  unsourced: "What this would bring back rests only on things that were deleted since.",
-};
+export type UndoRefusal = Exclude<keyof typeof UNDO_REFUSED, "already">;
 
 /** In the error a second undo of the same activity raises inside its batch. */
 const ALREADY_UNDONE = "already undone";
@@ -263,12 +258,34 @@ export class Activities {
       )
       .bind(this.userId, at, at, id, ...bind, limit + 1)
       .all<ActivityRow>();
-    const page = results.slice(0, limit).map(toActivity);
+    const page = await this.withThere(results.slice(0, limit).map(toActivity));
     const last = page.at(-1);
     return {
       activities: page,
       next: results.length > limit && last ? `${last.createdAt}.${last.id}` : null,
     };
+  }
+
+  /** Says of each change to an item, a page or a draft whether that can still be opened (#926). */
+  private async withThere(activities: Activity[]): Promise<Activity[]> {
+    const there = new Set<string>();
+    for (const [type, table] of Object.entries(OPENED)) {
+      const ids = [
+        ...new Set(activities.filter((a) => a.targetType === type).map((a) => a.targetId)),
+      ];
+      if (!ids.length) continue;
+      const { results } = await this.db
+        .prepare(
+          `SELECT t.id FROM json_each(?) j CROSS JOIN ${table} t ON t.id = j.value
+           WHERE t.user_id = ? AND t.deleted_at IS NULL`,
+        )
+        .bind(JSON.stringify(ids), this.userId)
+        .all<{ id: string }>();
+      for (const { id } of results) there.add(`${type}:${id}`);
+    }
+    return activities.map((a) =>
+      a.targetType in OPENED ? { ...a, there: there.has(`${a.targetType}:${a.targetId}`) } : a,
+    );
   }
 
   async get(id: string): Promise<Activity | null> {

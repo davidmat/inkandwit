@@ -373,6 +373,72 @@ export class Collections {
     return true;
   }
 
+  /**
+   * Brings back a Collection that was removed, with the memberships that went with it: those of
+   * the same moment, and not one taken out before (#876). "missing" when there is no removed
+   * Collection of that id, "taken" when another one has its name by now. Every statement holds
+   * only while the Collection is still removed as it was read, so two presses restore it once.
+   */
+  async restore(id: string): Promise<Collection | "missing" | "taken"> {
+    const row = await this.db
+      .prepare(
+        `SELECT id, name, not_for_publication, created_at, updated_at, deleted_at FROM collections
+         WHERE user_id = ? AND id = ? AND deleted_at IS NOT NULL`,
+      )
+      .bind(this.userId, id)
+      .first<CollectionRow & { deleted_at: number }>();
+    if (!row) return "missing";
+    const named = await this.db
+      .prepare(
+        "SELECT id FROM collections WHERE user_id = ? AND name = ? COLLATE NOCASE AND deleted_at IS NULL",
+      )
+      .bind(this.userId, row.name)
+      .first();
+    if (named) return "taken";
+    const at = now();
+    const back: Collection = { ...toCollection(row), updatedAt: at };
+    const removed =
+      "EXISTS (SELECT 1 FROM collections WHERE user_id = ?1 AND id = ?2 AND deleted_at = ?3)";
+    const results = await this.db.batch([
+      // The change rows first: they choose the rows by the time they were removed at.
+      this.db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+           SELECT ?1, 'collection_item', id, 'upsert', json_object(
+             'collectionId', collection_id, 'itemId', item_id, 'createdAt', created_at, 'updatedAt', ?4), ?4
+           FROM collection_items WHERE user_id = ?1 AND collection_id = ?2 AND deleted_at = ?3 AND ${removed}`,
+        )
+        .bind(this.userId, id, row.deleted_at, at),
+      this.db
+        .prepare(
+          `UPDATE collection_items SET deleted_at = NULL, updated_at = ?4
+           WHERE user_id = ?1 AND collection_id = ?2 AND deleted_at = ?3 AND ${removed}`,
+        )
+        .bind(this.userId, id, row.deleted_at, at),
+      this.db
+        .prepare(
+          `UPDATE collections SET deleted_at = NULL, updated_at = ?4
+           WHERE user_id = ?1 AND id = ?2 AND deleted_at = ?3`,
+        )
+        .bind(this.userId, id, row.deleted_at, at),
+      changeRow(
+        this.db,
+        this.userId,
+        "collection",
+        id,
+        {
+          name: back.name,
+          notForPublication: back.notForPublication,
+          createdAt: back.createdAt,
+          updatedAt: at,
+        },
+        "upsert",
+        CHANGED_ROW,
+      ),
+    ]);
+    return results[2]?.meta.changes ? back : "missing";
+  }
+
   /** The items in a Collection, most recently added first. */
   async items(id: string): Promise<Item[]> {
     const columns = ITEM_COLUMNS.split(", ")

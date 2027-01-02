@@ -3,8 +3,9 @@
  * the foot of the reader's bar that fills as the text is read, and beside it how long the rest
  * takes. Before, progress was a small bar in the line under the title, which scrolls away with it.
  */
-import { timeLeft } from "@library/reader";
+import { PdfView, timeLeft } from "@library/reader";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import type { View } from "./reading-place";
 
 /** Share of the article the reader has scrolled past, from 0 to 1. */
 export function fractionRead(article: HTMLElement): number {
@@ -23,11 +24,14 @@ export function ReadingPosition({
   article,
   words,
   drawn,
+  view,
   also,
 }: {
   article: RefObject<HTMLElement | null>;
   words: number;
   drawn: unknown;
+  /** The view of a PDF, which says its page where a text says the time left. */
+  view?: RefObject<View | null>;
   /** A second line that fills alike: the one a phone shows while its bars are away. */
   also?: RefObject<HTMLElement | null>;
 }) {
@@ -50,7 +54,14 @@ export function ReadingPosition({
       if (fill.current) fill.current.style.width = width;
       if (also?.current) also.current.style.width = width;
       const percent = Math.round(fraction * 100);
-      const left = timeLeft(words, fraction);
+      const pdf = view?.current;
+      // The page a third of the way down the window: the one that is read, and not the last lines
+      // of the one before it.
+      const left = !view
+        ? timeLeft(words, fraction)
+        : pdf instanceof PdfView && pdf.pageCount
+          ? `Page ${pdf.pageAtTop(window.innerHeight / 3) + 1} of ${pdf.pageCount}`
+          : null;
       setSaid((now) => (now.percent === percent && now.left === left ? now : { percent, left }));
     };
     const soon = () => {
@@ -68,7 +79,7 @@ export function ReadingPosition({
       window.removeEventListener("resize", soon);
       resized?.disconnect();
     };
-  }, [article, also, words, drawn]);
+  }, [article, also, words, drawn, view]);
   return (
     <>
       {/* The bar's spare room, with the time left where it fits: on a phone the moves take the row. */}
@@ -82,7 +93,9 @@ export function ReadingPosition({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={said.percent}
-        aria-valuetext={said.left ? `${said.percent}%, about ${said.left}` : `${said.percent}%`}
+        aria-valuetext={
+          said.left ? `${said.percent}%, ${view ? "" : "about "}${said.left}` : `${said.percent}%`
+        }
       >
         <span ref={fill} />
       </span>

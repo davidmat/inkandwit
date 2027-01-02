@@ -72,17 +72,27 @@ export function pageWords(body: string): string {
     .replace(/\s+/g, " ");
 }
 
-/** A passage somebody selected, with the words around it that tell it from the same words elsewhere. */
+/** The longest passage a comment is on. */
+const PASSAGE_MOST = 2000;
+
+/**
+ * A passage somebody selected, with the words around it that tell it from the same words elsewhere.
+ * `near` is how many characters of the page's words stand before it, where that is known: of the
+ * same words twice on a page, the nearest to it is meant.
+ */
 export function pagePassage(
   body: string,
   selected: string,
+  near = 0,
 ): { quote: string; prefix: string; suffix: string } | null {
-  const quote = selected.replace(/\s+/g, " ").trim();
+  const quote = selected.replace(/\s+/g, " ").trim().slice(0, PASSAGE_MOST).trimEnd();
   if (!quote) return null;
   const words = pageWords(body);
-  const at = words.indexOf(quote);
+  let at = words.indexOf(quote);
+  for (let next = at; next >= 0; next = words.indexOf(quote, next + 1))
+    if (Math.abs(next - near) < Math.abs(at - near)) at = next;
   return {
-    quote: quote.slice(0, 2000),
+    quote,
     prefix: at > 0 ? words.slice(Math.max(0, at - 40), at) : "",
     suffix: at >= 0 ? words.slice(at + quote.length, at + quote.length + 40) : "",
   };

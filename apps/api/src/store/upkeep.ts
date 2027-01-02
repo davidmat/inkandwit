@@ -14,6 +14,7 @@ import { fadeCards, reportChanges, usersWithUnreported } from "../cards";
 import { pruneChat } from "../chat";
 import { backfillPending } from "../encyclopedia/pending";
 import { rewriteOldSummaries } from "../enrichment";
+import { backfillPassages } from "../passages";
 import { runSchedule } from "../periodicals";
 import { stalledStages } from "../pipeline";
 import { memberPush } from "../push";
@@ -103,8 +104,10 @@ export async function memberUpkeep(
   });
   // "Run now" of the summaries' step rewrites them for a member who is away too, as the shared
   // step does for every library.
-  if (seen || asked === "summaries")
+  if (seen || asked === "summaries") {
     await part("summaries", () => rewriteOldSummaries(env, (userId) => modelsFor(env, userId)));
+    await part("passages", () => backfillPassages(env, (userId) => modelsFor(env, userId)));
+  }
   // Items saved before the Encyclopedia existed, a batch a look.
   if (seen) await part("backfill", () => backfillPending(library, at));
 

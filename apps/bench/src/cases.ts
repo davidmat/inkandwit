@@ -45,7 +45,15 @@ export interface RepairCase {
 }
 
 export type RelateCase =
-  | { id: string; kind: "pair"; a: string; b: string; relation: string | null }
+  | {
+      id: string;
+      kind: "pair";
+      a: string;
+      b: string;
+      relation: string | null;
+      /** Other answers that are as right; null is no link. */
+      accepts?: (string | null)[];
+    }
   | { id: string; kind: "concept"; title: string; passages: string[] };
 
 export interface EmbedCase {

@@ -197,16 +197,8 @@ export async function restoreItemPages(
       db
         .prepare("UPDATE pages SET status = 'active', updated_at = ? WHERE user_id = ? AND id = ?")
         .bind(at, userId, source.id),
+      // Searched by its item alone (decision 1854).
       changeRow(db, userId, "page", source.id, { status: "active", updatedAt: at }),
-      ...indexStatements(
-        db,
-        userId,
-        "page",
-        source.id,
-        itemId,
-        source.title,
-        `${source.summary}\n${source.body}`,
-      ),
     );
   const activity = await db
     .prepare(
@@ -259,15 +251,17 @@ export async function restoreItemPages(
           status: values.status,
           updatedAt: at,
         }),
-        ...indexStatements(
-          db,
-          userId,
-          "page",
-          step.id,
-          current.item_id,
-          String(values.title ?? current.title),
-          `${values.summary ?? ""}\n${values.body ?? ""}`,
-        ),
+        ...(current.kind === "source"
+          ? []
+          : indexStatements(
+              db,
+              userId,
+              "page",
+              step.id,
+              current.item_id,
+              String(values.title ?? current.title),
+              `${values.summary ?? ""}\n${values.body ?? ""}`,
+            )),
       );
     }
     statements.push(

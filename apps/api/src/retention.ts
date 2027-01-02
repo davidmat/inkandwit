@@ -262,7 +262,7 @@ export const STORES: Record<string, Kept> = {
   },
   "Search by meaning (Vectorize)": {
     how: "As long as what it finds",
-    what: "Numbers made from the text of items, highlights, notes and pages",
+    what: "Numbers made from the text of items and their passages, highlights, notes and pages",
   },
   "The Librarian's own memory (Durable Object)": {
     how: "Notes on a run 90 days; its conversations as long as the account",

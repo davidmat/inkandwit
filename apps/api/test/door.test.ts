@@ -617,6 +617,13 @@ const AT_WORK: Record<string, AtWork> = {
   },
   deleteItem: { ready: inDeleted },
   restoreItem: { ready: inDeleted },
+  emptyDeleted: { ready: inDeleted },
+  restoreCollection: {
+    ready: async (alice, library) => {
+      await call(`/collections/${library.collection}`, { method: "DELETE", cookie: alice.cookie });
+      return {};
+    },
+  },
   savePlace: {
     ready: withRecording,
     body: () => ({ src: RECORDING, at: 300, duration: 1200 }),
@@ -712,7 +719,9 @@ describe.skipIf(Boolean(env.STORE))("the library's reads, from a store", () => {
     });
     const before = new Map<string, string>();
     // Once unheard: the first call fills what the Worker keeps in memory (the session).
+    // And the Encyclopedia's home gives each Topic its page, which an item's Topics then name.
     await call("/shelves", { cookie: alice.cookie });
+    await call("/encyclopedia", { cookie: alice.cookie });
     for (const read of [...inStore, ...atRegister]) {
       reading = read.name;
       const response = await call(address(read), { cookie: alice.cookie }, {
@@ -972,6 +981,7 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
       "POST /links/check": "checksWithin asks the minute's limit, a binding",
       "POST /uploads": SAVING,
       "DELETE /items/:id": "a permanent deletion takes the item's files and vectors away",
+      "POST /deleted/empty": "each permanent deletion takes its item's files and vectors away",
       "POST /items/:id/media/transcript":
         "savingRefused asks the minute's limit, a binding, and the recording is handed to the queue",
       "POST /items/:id/transcript": "sendTranscribe hands the item to the queue",

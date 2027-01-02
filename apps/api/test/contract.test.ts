@@ -151,6 +151,7 @@ describe("the API contract", () => {
     createCapture: "its picture is on another site, which no test asks",
     subscribe: "names a kind of source there is not",
     restoreItem: "its item is not in Deleted",
+    restoreCollection: "its Collection was not removed",
     actOnCard: "its card offers nothing to do",
     saveChatAnswer: "its answer cites nothing",
     declineAcquisition: "it was accepted a moment before",

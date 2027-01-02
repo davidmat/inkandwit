@@ -206,6 +206,9 @@
           },
           "createdAt": {
             "type": "number"
+          },
+          "there": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4583,6 +4586,34 @@
         ],
         "additionalProperties": false
       },
+      "EmptiedDeleted": {
+        "type": "object",
+        "properties": {
+          "left": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "left"
+        ],
+        "additionalProperties": false
+      },
+      "EmptyDeleted": {
+        "type": "object",
+        "properties": {
+          "upTo": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "upTo"
+        ],
+        "additionalProperties": false
+      },
       "Enclosure": {
         "type": "object",
         "properties": {
@@ -5942,6 +5973,9 @@
           },
           "updatedAt": {
             "type": "number"
+          },
+          "deletedAt": {
+            "type": "number"
           }
         },
         "required": [
@@ -6801,6 +6835,29 @@
                 "type": "null"
               }
             ]
+          },
+          "kept": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shelf": {
+                "$ref": "#/components/schemas/Shelf"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "shelf"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -7839,6 +7896,12 @@
               "null"
             ]
           },
+          "mergedIntoTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "generatedAt": {
             "type": [
               "number",
@@ -8237,6 +8300,13 @@
           "topic": {
             "type": "string"
           },
+          "topicId": {
+            "type": "string"
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 200
+          },
           "limit": {
             "default": 50,
             "type": "integer",
@@ -8316,6 +8386,9 @@
               "string",
               "null"
             ]
+          },
+          "undone": {
+            "type": "boolean"
           },
           "createdAt": {
             "type": "number"
@@ -9351,6 +9424,9 @@
               "null"
             ]
           },
+          "pageId": {
+            "type": "string"
+          },
           "matchedBy": {
             "type": "array",
             "items": {
@@ -10254,6 +10330,12 @@
           },
           "description": {
             "type": "string"
+          },
+          "pageId": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -10279,6 +10361,12 @@
                 },
                 "description": {
                   "type": "string"
+                },
+                "pageId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "items": {
                   "type": "integer",
@@ -12225,6 +12313,59 @@
         }
       }
     },
+    "/deleted/empty": {
+      "post": {
+        "operationId": "emptyDeleted",
+        "summary": "Deletes for good what waits in Deleted, a part at a time, and says how many are left",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "upTo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "upTo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptiedDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/items/{id}/report": {
       "get": {
         "operationId": "getItemReport",
@@ -13922,6 +14063,49 @@
         }
       }
     },
+    "/collections/{id}/restore": {
+      "post": {
+        "operationId": "restoreCollection",
+        "summary": "Brings back a Collection that was removed, with the items it held",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/collections/{id}/items": {
       "post": {
         "operationId": "addToCollection",
@@ -14466,6 +14650,23 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "topicId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
             }
           },
           {

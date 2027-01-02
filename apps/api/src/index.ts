@@ -12,6 +12,7 @@ import {
   type CardsMarkedSeen,
   CardsSeen,
   CHANGE_AGE,
+  CHAT_MOST,
   type ChatMessage,
   type ChatSaved,
   ChatSend,
@@ -33,6 +34,8 @@ import {
   type DownloadRefusal,
   type DraftList,
   DraftUpdate,
+  type EmptiedDeleted,
+  EmptyDeleted,
   type EncyclopediaIndex,
   EntriesRead,
   EntryContentQuery,
@@ -85,6 +88,7 @@ import {
   Subscribe,
   type SyncPage,
   type TopicList,
+  UNDO_REFUSED,
   UpdateNote,
   type UpNext,
 } from "@library/schema";
@@ -99,7 +103,7 @@ import { HTTPException } from "hono/http-exception";
 import { accountEmail, askEmailChange } from "./account-email";
 import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
-import { Activities, UNDO_REFUSED } from "./activity";
+import { Activities } from "./activity";
 import { adminSignIn } from "./admin-service";
 import { keepDeadLetters } from "./again";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
@@ -163,13 +167,14 @@ import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
 import { Knowledge } from "./knowledge";
 import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
-import { checkLinks } from "./link-check";
+import { checkLinks, keptAs } from "./link-check";
 import { makeSource } from "./made-feeds";
 import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
 import { leave, tellClosed, tellWays } from "./members";
 import { Members } from "./membership";
 import { OwnerMemories } from "./memories";
+import { removePassages } from "./passages";
 import { Periodicals } from "./periodicals";
 import {
   handleBatch,
@@ -197,7 +202,7 @@ import { stageFault } from "./reasons";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
-import { search } from "./search";
+import { search, TYPING_PATIENCE } from "./search";
 import { setup } from "./setup";
 import {
   addPasskey,
@@ -360,14 +365,22 @@ api.get("/setup", (c) => c.json(setup(c.env)));
 
 /**
  * What each link pasted into Add is (decision 851), so the dialog can offer to subscribe to a feed
- * instead of saving it. Reads the links and keeps nothing.
+ * instead of saving it, and the member's own item for a page they keep already (#881), so Add can
+ * say so. Reads the links and keeps nothing.
  */
 api.post("/links/check", async (c) => {
   const body = LinkCheckRequest.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   // It reads public pages on the member's behalf: each link counts against a limit of its own.
   if (!(await checksWithin(c.env, c.var.userId, body.data.urls.length))) return tooMany(c);
-  return c.json({ links: await checkLinks(body.data.urls) } satisfies LinkChecks);
+  const library = new Library(c.env.DB, c.var.userId);
+  const [links, kept] = await Promise.all([
+    checkLinks(body.data.urls),
+    Promise.all(body.data.urls.map((url) => keptAs(c.env.DB, library, url))),
+  ]);
+  return c.json({
+    links: links.map((link, i) => ({ ...link, ...(kept[i] ? { kept: kept[i] } : {}) })),
+  } satisfies LinkChecks);
 });
 
 /**
@@ -535,12 +548,11 @@ api.get("/items", async (c) => {
   const query = ItemQuery.safeParse(c.req.query());
   if (!query.success) return c.json({ error: "invalid request", issues: query.error.issues }, 400);
   const { limit = 100, before, shelf, type, collection, view } = query.data;
-  if (view === "deleted")
-    return c.json({
-      items: await new Deletion(c.env.DB, c.var.userId).listDeleted(limit),
-      next: null,
-    } satisfies ItemList);
   try {
+    if (view === "deleted")
+      return c.json(
+        (await new Deletion(c.env.DB, c.var.userId).listDeleted(limit, before)) satisfies ItemList,
+      );
     const list = await new Library(c.env.DB, c.var.userId).listItems(limit, before, {
       shelf,
       type,
@@ -626,6 +638,18 @@ api.post("/items/:id/restore", async (c) => {
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if (result === "not deleted") return c.json({ error: "the item is not in Deleted" }, 409);
   return c.json(result);
+});
+
+/**
+ * Empty Deleted (#875): everything deleted up to the time the member was shown goes for good, as
+ * many in one request as it has time for. The page asks again until none is left; a request that
+ * is never followed by another loses nothing, and the rest waits in Deleted.
+ */
+api.post("/deleted/empty", async (c) => {
+  const body = EmptyDeleted.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const left = await new Deletion(c.env.DB, c.var.userId).empty(c.env, body.data.upTo);
+  return c.json({ left } satisfies EmptiedDeleted);
 });
 
 /** Whether the item is shared with the admin (Report a problem, decision 763). */
@@ -1098,6 +1122,14 @@ api.delete("/collections/:id", async (c) => {
   return removed ? c.body(null, 204) : c.json({ error: "not found" }, 404);
 });
 
+/** Undo of a removal: the Collection and what it held come back together (#876). */
+api.post("/collections/:id/restore", async (c) => {
+  const result = await new Collections(c.env.DB, c.var.userId).restore(c.req.param("id"));
+  if (result === "missing") return c.json({ error: "not found" }, 404);
+  if (result === "taken") return c.json({ error: "another Collection has that name" }, 409);
+  return c.json(result);
+});
+
 api.post("/collections/:id/items", async (c) => {
   const body = AddToCollection.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
@@ -1133,6 +1165,12 @@ api.patch("/items/:id", async (c) => {
     body.data,
     madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
+  // Its text is no longer looked through by meaning (decision 1855). Best effort: the choice is
+  // kept, and a result of such an item never shows a passage.
+  if (body.data.doNotProcess && item?.doNotProcess)
+    await removePassages(c.env.DB, c.env.VECTORS, c.var.userId, item.id).catch((error) =>
+      console.error("passages not removed", item.id, error),
+    );
   return item ? c.json(item) : c.json({ error: "not found" }, 404);
 });
 
@@ -1278,7 +1316,7 @@ api.get("/search", async (c) => {
       await modelsFor(c.env, c.var.userId),
       c.var.userId,
       q,
-      { type, topic, collection, kind },
+      { type, topic, collection, kind, patience: TYPING_PATIENCE },
       limit,
     ),
   );
@@ -1530,7 +1568,6 @@ api.get("/activity", async (c) => {
 api.post("/activity/:id/undo", async (c) => {
   const result = await new Activities(c.env.DB, c.var.userId).undo(c.req.param("id"), c.env);
   if (result === "missing") return c.json({ error: "not found" }, 404);
-  if (result === "already") return c.json({ error: "already undone" }, 409);
   if (typeof result === "string") return c.json({ error: UNDO_REFUSED[result] }, 409);
   return c.json(result);
 });
@@ -1634,13 +1671,17 @@ api.get("/chat", async (c) => c.json(await new Chat(c.env.DB, c.var.userId).list
  * written by a Librarian run; follow it on `/chat/:id/stream`, or read it again with `/chat`.
  */
 api.post("/chat", async (c) => {
-  const body = ChatSend.safeParse(await c.req.json().catch(() => null));
+  const given = await c.req.json().catch(() => null);
+  const body = ChatSend.safeParse(given);
+  if (!body.success && typeof given?.body === "string" && given.body.trim().length > CHAT_MOST)
+    return c.json({ error: "That message is too long for Chat.", issues: body.error.issues }, 400);
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   if (!(await new Ledger(c.env.DB, c.var.userId).admit("agent", "standard")))
     return c.json({ error: restingNow() }, 429);
   const cards = new Cards(c.env.DB, c.var.userId);
   if (body.data.cardId) {
-    if (!(await cards.get(body.data.cardId))) return c.json({ error: "no such card" }, 404);
+    if (!(await cards.get(body.data.cardId)))
+      return c.json({ error: "That card is no longer there." }, 404);
     await cards.markSeen([body.data.cardId]);
   }
   const chat = new Chat(c.env.DB, c.var.userId);

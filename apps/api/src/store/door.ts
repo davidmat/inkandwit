@@ -149,6 +149,8 @@ export const IN_STORE = [
   "POST /uploads",
   "DELETE /items/:id",
   "POST /items/:id/restore",
+  "POST /deleted/empty",
+  "POST /collections/:id/restore",
   "PUT /items/:id/media/place",
   "POST /items/:id/media/transcript",
   "POST /items/:id/transcript",
