@@ -32,28 +32,39 @@ final class RunsModel {
 extension LibrarianRun {
     /// By the web app's names (`RUN_LABEL` in Membership.tsx).
     private static let names = [
-        "compile": "Pages written", "upkeep": "Pages tidied", "comment": "Comment answered",
-        "chat": "Chat answer", "insights": "Insights", "periodicals": "Feeds read",
-        "discover": "Discovery", "references": "References followed", "pitches": "Pitches",
-        "grounding": "Pitch check", "draft": "Draft",
+        "compile": String(localized: "Pages written"), "upkeep": String(localized: "Pages tidied"),
+        "comment": String(localized: "Comment answered"),
+        "chat": String(localized: "Chat answer"), "insights": String(localized: "Insights"),
+        "periodicals": String(localized: "Feeds read"),
+        "discover": String(localized: "Discovery"), "references": String(localized: "References followed"),
+        "pitches": String(localized: "Pitches"),
+        "grounding": String(localized: "Pitch check"), "draft": String(localized: "Draft"),
     ]
 
     var name: String { Self.names[kind] ?? kind.firstLarge }
 
     /// How it ended, when it did not end well.
-    var ending: String? { status == "done" ? nil : status.firstLarge }
+    var ending: String? {
+        status == "done" ? nil : status == "failed" ? String(localized: "Failed") : heard(status.firstLarge)
+    }
 
     /// What it wrote, and how much of that its sources hold.
     var details: String? {
         let parts = [
-            revisions > 0 ? "\(Int(revisions)) revision\(revisions == 1 ? "" : "s")" : nil,
-            support.map { "\(percent($0)) supported" }, churn.map { "\(percent($0)) rewritten" },
+            revisions > 0
+                ? (revisions == 1
+                    ? String(localized: "1 revision") : String(localized: "\(Int(revisions)) revisions"))
+                : nil,
+            support.map { String(localized: "\(percent($0)) supported") },
+            churn.map { String(localized: "\(percent($0)) rewritten") },
         ].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
-nonisolated func percent(_ share: Double) -> String { "\(Int((share * 100).rounded()))%" }
+nonisolated func percent(_ share: Double) -> String {
+    share.formatted(.percent.precision(.fractionLength(0)))
+}
 
 struct RunsScreen: View {
     @Environment(AppModel.self) private var app
@@ -77,7 +88,7 @@ private struct RunsPage: View {
                         }
                         ForEach(list.runs) { row($0) }
                     } header: {
-                        GroupName("Latest runs")
+                        GroupName(String(localized: "Latest runs"))
                     } footer: {
                         Text(
                             "What each run did, and how much of what it wrote is found in the sources it cites."
@@ -97,7 +108,7 @@ private struct RunsPage: View {
     }
 
     private func sum(_ sum: LibrarianRunListLast30Days) -> some View {
-        Section(named: "The last 30 days") {
+        Section(named: String(localized: "The last 30 days")) {
             LabeledContent("Runs", value: "\(Int(sum.runs))")
             if let support = sum.support {
                 LabeledContent("Supported by its sources", value: percent(support))

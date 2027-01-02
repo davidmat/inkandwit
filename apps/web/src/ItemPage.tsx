@@ -61,6 +61,7 @@ import { hideRepeatedTitle, offerLinks, offerWayBack } from "./text-body";
 import { usePageTitle } from "./title";
 import { useTranscripts } from "./transcripts";
 import { useMedia } from "./use-media";
+import { useSeenAgain } from "./visible";
 
 export { leftAt, POSITION_SAVE_MS, PROGRESS_SAVE_MS } from "./reading-place";
 export { TOUCH_SELECTION_SETTLE_MS } from "./selection";
@@ -234,6 +235,9 @@ export function ItemPage({
       clearTimeout(timer);
     };
   }, [api, itemId, failLoad, attempt]);
+
+  // A page that could not be read may have been sent from another tab meanwhile, by the extension.
+  useSeenAgain(item?.status === "failed", setAttempt);
 
   /** The long recordings in the text, which have the app's moves (decision 1056). */
   const [recordings, setRecordings] = useState<LongRecording[]>([]);

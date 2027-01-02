@@ -75,18 +75,22 @@ struct Failure: LocalizedError, Equatable {
     var isOffline: Bool { status == nil }
 
     static let unreachable = Failure(
-        words: "Ink & Wit could not be reached. Check your connection.")
+        words: String(localized: "Ink & Wit could not be reached. Check your connection."))
     static let otherFile = Failure(
-        words: "Only PDF, EPUB, Markdown and text files can be saved.", status: 415)
+        words: String(localized: "Only PDF, EPUB, Markdown and text files can be saved."), status: 415)
     /// The share sheet takes no texts: the system hands them over as words, in which it looks for links.
-    static let otherShared = Failure(words: "Only PDF and EPUB files can be saved.", status: 415)
+    static let otherShared = Failure(
+        words: String(localized: "Only PDF and EPUB files can be saved."), status: 415)
     /// This version of the app is older than the oldest one the API still serves (decision 1391).
     static let tooOld = Failure(
-        words: "This version of Ink & Wit is too old. Update the app to go on.", status: 426)
+        words: String(localized: "This version of Ink & Wit is too old. Update the app to go on."),
+        status: 426)
     var isTooOld: Bool { status == Self.tooOld.status }
 
     static func unanswered(_ status: Int) -> Failure {
-        status == tooOld.status ? tooOld : Failure(words: "Ink & Wit could not answer just now.", status: status)
+        status == tooOld.status
+            ? tooOld
+            : Failure(words: String(localized: "Ink & Wit could not answer just now."), status: status)
     }
 }
 
@@ -141,12 +145,10 @@ final class API {
     func upload(_ file: URL, as kind: UploadKind) async throws -> SaveResponse {
         let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
         guard let size, size > 0 else {
-            throw Failure(words: "This file could not be read.", status: 0)
+            throw Failure(words: String(localized: "This file could not be read."), status: 0)
         }
         guard size <= kind.most else {
-            throw Failure(
-                words: "This file is too large. \(kind.name) can be up to \(kind.most / 1024 / 1024) MB.",
-                status: 413)
+            throw Failure(words: kind.tooLarge, status: 413)
         }
         let data = try await data(
             "POST", ["uploads"], query: ["name": String(file.lastPathComponent.prefix(300))],
@@ -450,7 +452,7 @@ final class API {
             return .tooOld
         }
         let said = try? JSONDecoder().decode(ApiError.self, from: data)
-        return said.map { Failure(words: $0.error, status: status) } ?? .unanswered(status)
+        return said.map { Failure(words: heard($0.error), status: status) } ?? .unanswered(status)
     }
 
     /// Each part of the path is one part, whatever an id holds.
@@ -523,11 +525,13 @@ nonisolated enum UploadKind: String, CaseIterable, Sendable {
         }
     }
 
-    var name: String {
-        switch self {
-        case .pdf: "A PDF"
-        case .epub: "An EPUB"
-        case .markdown, .text: "A text"
+    var tooLarge: String {
+        let megabytes = most / 1024 / 1024
+        return switch self {
+        case .pdf: String(localized: "This file is too large. A PDF can be up to \(megabytes) MB.")
+        case .epub: String(localized: "This file is too large. An EPUB can be up to \(megabytes) MB.")
+        case .markdown, .text:
+            String(localized: "This file is too large. A text can be up to \(megabytes) MB.")
         }
     }
 

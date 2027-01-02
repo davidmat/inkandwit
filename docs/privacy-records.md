@@ -64,7 +64,7 @@ A private person can be the customer under these terms: Cloudflare's speak of an
 | Google, Vimeo | (players) | When a member presses play on a video inside a page, or in the iPhone app the video of an item, that platform's own player opens and sees their internet address. The page of an item that is itself such a video opens with the player in place. Inside a page, before play is pressed, only the still picture is loaded, for YouTube from Google |
 | Google | (signing in) | That a person signed in to Ink & Wit, and when, if they chose to |
 | Google, Apple, Mozilla, Microsoft | (notifications) | An encrypted message for a device |
-| Sites members save from and follow | (fetching) | A request from Cloudflare for a page, a feed or a figure to describe; from the member's own browser for a video or picture shown from the site |
+| Sites members save from and follow | (fetching) | A request from Cloudflare for a page, a feed or a figure to describe; from the member's own browser for a video or picture shown from the site, and from their iPhone for a page that turned our server away |
 
 GitHub holds the code and runs the deploys. No member's data is there.
 

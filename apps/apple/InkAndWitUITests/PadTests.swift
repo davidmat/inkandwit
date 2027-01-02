@@ -29,7 +29,8 @@ final class PadTests: XCTestCase {
     private func open(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.wakesInTheMorning()
-        app.launchArguments = ["-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
+        app.launchArguments =
+            ["-AppleLanguages", "(en)", "-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
         app.launch()
         return app
     }
@@ -88,7 +89,8 @@ final class PadTests: XCTestCase {
     func testTheNameOfAPlaceStandsOverItsRows() {
         continueAfterFailure = true
         for (place, name) in [
-            ("bulletin", "Librarian"), ("collections", "Collections"), ("desk", "Writing desk"), ("search", "Search"),
+            ("bulletin", "Librarian"), ("collections", "Collections"), ("desk", "Writing desk"),
+            ("search", "Search"),
         ] {
             let at = place == "bulletin" ? ["-place", "librarian", "-librarian", place] : ["-place", place]
             let app = open(at + ["-search", "agents"])
@@ -170,6 +172,9 @@ final class PadTests: XCTestCase {
         let app = open(["-place", "reference"])
         XCTAssert(app.cells.firstMatch.waitForExistence(timeout: 60))
         let count = app.cells.count
+        // In a test the first key with Command after a launch can come without it (docs/apple-app.md):
+        // this one leads where the app is already.
+        app.typeKey("2", modifierFlags: .command)
         app.cells.firstMatch.tap()
         XCTAssert(isOpen(app))
         // The next text of the list, which the list then marks.

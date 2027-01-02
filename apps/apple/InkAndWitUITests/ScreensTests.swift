@@ -1,4 +1,5 @@
 import UIKit
+import Vision
 import XCTest
 
 /// Walks the app on the demo library and takes a picture of each screen, by day and by night.
@@ -14,7 +15,8 @@ final class ScreensTests: XCTestCase {
         app.wakesInTheMorning()
         app.launchArguments =
             [
-                "-demo", "YES", "-night", dark ? "YES" : "NO", "-still", still ? "YES" : "NO",
+                "-AppleLanguages", "(en)", "-demo", "YES", "-night", dark ? "YES" : "NO", "-still",
+                still ? "YES" : "NO",
             ] + arguments
         app.launch()
         return app
@@ -60,10 +62,18 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 60))
         picture("reading", dark: dark)
         app.collectionViews.firstMatch.swipeUp(velocity: .slow)
-        XCTAssert(app.segmentedControls.firstMatch.isHittable, "the switch scrolled away")
         sleep(1)
         picture("reading-scrolled", dark: dark)
-        app.collectionViews.firstMatch.swipeDown(velocity: .slow)
+        // Pressed where it stands: since iOS 27 the system tells a test that the row behind it is there,
+        // while a press does reach the switch.
+        for view in ["All", "Unread"] {
+            let segment = app.segmentedControls.firstMatch.buttons[view]
+            segment.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            XCTAssert(
+                segment.wait(for: \.isSelected, toEqual: true, timeout: 10), "the switch is not pressed")
+        }
+        // Which opens at its top again.
+        XCTAssert(app.staticTexts["Up next"].waitForExistence(timeout: 15))
 
         app.buttons["Add"].tap()
         XCTAssert(app.textFields["Paste a link"].waitForExistence(timeout: 15))
@@ -295,6 +305,7 @@ final class ScreensTests: XCTestCase {
     }
 
     func testDetailsLeadOn() {
+        executionTimeAllowance = 600
         for dark in [false, true] {
             let app = open(["-item", "a1"], dark: dark)
             XCTAssert(app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 60))
@@ -609,6 +620,8 @@ final class ScreensTests: XCTestCase {
 
     /// Lines of a text pass behind the bar and the clock, and none of them can be read there.
     func testNothingOfATextShowsBehindTheBar() {
+        // Four pages, each by day and by night, on a Mac that may be slow.
+        executionTimeAllowance = 600
         for dark in [false, true] {
             look(at: open(["-item", "a1"], dark: dark), "article", dark: dark)
             look(at: open(["-item", "p1"], dark: dark), "pdf", dark: dark)
@@ -1148,10 +1161,34 @@ final class ScreensTests: XCTestCase {
             let icon = home.icons["Ink & Wit staging"].firstMatch
             for _ in 0..<3 where !icon.isHittable { home.swipeLeft() }
             icon.press(forDuration: 1.5)
-            let way = home.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-            XCTAssert(way.waitForExistence(timeout: 15), "the icon's menu has no “\(words)”")
+            guard let way = place(of: words, on: home) else {
+                return XCTFail("the icon's menu has no “\(words)”. It reads: \(read().map(\.0))")
+            }
             way.tap()
             XCTAssert(text(app, sign).waitForExistence(timeout: 30), "“\(words)” led elsewhere")
+        }
+    }
+
+    /// Where some words stand on the screen. Since iOS 27 the home screen tells a test nothing of an
+    /// icon's menu, so they are read from the picture.
+    private func place(of words: String, on home: XCUIApplication) -> XCUICoordinate? {
+        for _ in 0..<5 {
+            if let (_, box) = read().first(where: { $0.0.contains(words) }) {
+                return home.coordinate(withNormalizedOffset: CGVector(dx: box.midX, dy: 1 - box.midY))
+            }
+            sleep(2)
+        }
+        return nil
+    }
+
+    /// The lines on the screen and where they are, of 1, from the bottom left.
+    private func read() -> [(String, CGRect)] {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return [] }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["en"]
+        try? VNImageRequestHandler(cgImage: image).perform([request])
+        return (request.results ?? []).compactMap { line in
+            line.topCandidates(1).first.map { ($0.string, line.boundingBox) }
         }
     }
 
@@ -1276,14 +1313,16 @@ final class ScreensTests: XCTestCase {
         XCTAssert(start.waitForExistence(timeout: 60))
         start.tap()
         let title = "Title of a new draft"
-        let field = app.textViews[title].waitForExistence(timeout: 5)
+        let field =
+            app.textViews[title].waitForExistence(timeout: 5)
             ? app.textViews[title] : app.textFields[title]
         XCTAssert(field.waitForExistence(timeout: 15))
         field.tap()
         field.typeText("On keeping a log")
         picture("new-draft", dark: false)
         app.buttons["Start the draft"].tap()
-        let editor = app.textViews["Draft"].waitForExistence(timeout: 10)
+        let editor =
+            app.textViews["Draft"].waitForExistence(timeout: 10)
             ? app.textViews["Draft"] : app.textFields["Draft"]
         XCTAssert(editor.waitForExistence(timeout: 15))
         editor.tap()
@@ -1382,7 +1421,8 @@ final class ScreensTests: XCTestCase {
         field.typeText(" https://github.com/acme/tool https://example.com/trees")
         XCTAssert(text(app, "Repository").waitForExistence(timeout: 15))
         app.swipeUp()
-        let article = app.buttons.matching(NSPredicate(format: "label CONTAINS 'example.com/trees'")).firstMatch
+        let article = app.buttons.matching(NSPredicate(format: "label CONTAINS 'example.com/trees'"))
+            .firstMatch
         XCTAssert(article.waitForExistence(timeout: 15))
         sleep(1)
         picture("add-links", dark: false)

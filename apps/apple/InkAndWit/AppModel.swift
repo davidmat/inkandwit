@@ -12,7 +12,7 @@ struct Notice: Identifiable {
     var words: String
     var kind = Kind.done
     /// The words on the button: a way back in a text undoes nothing.
-    var undoes = "Undo"
+    var undoes = String(localized: "Undo")
     /// What was done, as the system names it where it offers to undo it: "Undo Delete".
     var act = ""
     var undo: (() throws -> Void)?
@@ -45,6 +45,8 @@ final class AppModel {
     private(set) var isTooOld = false
     private let permission: Permission
     let phoneSearch: PhoneSearch
+    /// Opens the pages that turned the library's server away.
+    let visits: Visits
     private let glances: Glances?
     /// Goes up with each sign-in, so no screen of one member's library is shown to the next.
     private(set) var member = 0
@@ -86,6 +88,7 @@ final class AppModel {
         self.glances = glances
         phoneSearch = PhoneSearch(index)
         self.permission = permission
+        visits = Visits(settings: settings)
         isAllowed = permission.isGiven
         library = Library(api: api, kept: kept, files: files)
         notifications = Notifications(api: api, phone: phone, store: settings)
@@ -158,7 +161,17 @@ final class AppModel {
     }
 
     /// The app is not on the screen any more.
-    func left() { isAway = true }
+    func left() {
+        isAway = true
+        visits.stop()
+    }
+
+    /// Opens what turned the library's server away, while the app is on the screen. Where the phone
+    /// is to be spared it waits: a page brings all its pictures along.
+    func visit() {
+        guard !isDemo, isSignedIn, isAllowed, !isAway, !library.isSparing else { return }
+        visits.go(library)
+    }
 
     /// It is again, and says what went on meanwhile.
     func cameBack() {
@@ -244,10 +257,11 @@ final class AppModel {
     func saveLink(_ url: URL) async {
         do {
             let saved = try await api.save(url.absoluteString)
-            notice = Notice(words: "Saved to \((saved.shelf ?? .reading).place).")
+            notice = Notice(words: String(localized: "Saved to \((saved.shelf ?? .reading).place)."))
             await library.sync()
         } catch let failure as Failure where failure.isOffline && keepLink(url.absoluteString) {
-            notice = Notice(words: "Kept on this \(ThisDevice.name). It is saved when you are online.")
+            notice = Notice(
+                words: String(localized: "Kept on this \(ThisDevice.name). It is saved when you are online."))
         } catch {
             say(error)
         }
@@ -260,7 +274,8 @@ final class AppModel {
             try? await Task.sleep(for: .milliseconds(100))
         }
         guard let link = Self.copied() else {
-            notice = Notice(words: "There is no link to save. Copy one first.", kind: .failed)
+            notice = Notice(
+                words: String(localized: "There is no link to save. Copy one first."), kind: .failed)
             return
         }
         await saveLink(link)
@@ -375,7 +390,7 @@ final class AppModel {
     func delete(_ items: [Item]) -> Bool {
         if let listening, items.contains(where: { $0.id == listening.item.id }) { endListening() }
         return change(
-            items, act: "Delete", words: { "Deleted \(named($0))." }, { .delete(item: $0.id) },
+            items, act: String(localized: "Delete"), words: deletedWords, { .delete(item: $0.id) },
             back: { .restore(item: $0.id) })
     }
 
@@ -415,8 +430,9 @@ final class AppModel {
         wayBack = nil
         guard isThere else { return }
         let moved = Notice(
-            words: "Moved to another place in this text.", kind: .moved, undoes: "Go back",
-            act: "Move", undo: { [weak page] in page?.goBack() })
+            words: String(localized: "Moved to another place in this text."), kind: .moved,
+            undoes: String(localized: "Go back"),
+            act: String(localized: "Move"), undo: { [weak page] in page?.goBack() })
         wayBack = moved.id
         notice = moved
     }
@@ -428,27 +444,39 @@ final class AppModel {
         do { try notice.undo?() } catch { say(error) }
     }
 
-    private func named(_ items: [Item]) -> String {
-        items.count == 1 ? "“\(items[0].name)”" : "\(items.count) items"
+    private func deletedWords(_ items: [Item]) -> String {
+        items.count == 1
+            ? String(localized: "Deleted “\(items[0].name)”.")
+            : String(localized: "Deleted \(items.count) items.")
     }
 
     private func act(_ items: [Item], to shelf: Shelf) -> String {
         switch shelf {
-        case .done: "Mark as Read"
-        case .stacks: "Archive"
-        case .reference: "Keep as Reference"
-        default: items.allSatisfy { $0.shelf == .done } ? "Mark as Unread" : "Move to Reading"
+        case .done: String(localized: "Mark as Read")
+        case .stacks: String(localized: "Archive")
+        case .reference: String(localized: "Keep as Reference")
+        default:
+            items.allSatisfy { $0.shelf == .done }
+                ? String(localized: "Mark as Unread") : String(localized: "Move to Reading")
         }
     }
 
     private func movedWords(_ items: [Item], to shelf: Shelf) -> String {
-        switch shelf {
-        case .done: "Marked \(named(items)) as read."
-        case .stacks: "Archived \(named(items))."
-        case .reference: "Kept \(named(items)) as reference."
-        default:
-            items.allSatisfy { $0.shelf == .done }
-                ? "Marked \(named(items)) as unread." : "Moved \(named(items)) to Reading."
+        let count = items.count
+        // Each a sentence of its own: a name and a number ask for other words in many languages.
+        let name = count == 1 ? items[0].name : nil
+        let wasRead = items.allSatisfy { $0.shelf == .done }
+        return switch (shelf, name) {
+        case (.done, let name?): String(localized: "Marked “\(name)” as read.")
+        case (.done, nil): String(localized: "Marked \(count) items as read.")
+        case (.stacks, let name?): String(localized: "Archived “\(name)”.")
+        case (.stacks, nil): String(localized: "Archived \(count) items.")
+        case (.reference, let name?): String(localized: "Kept “\(name)” as reference.")
+        case (.reference, nil): String(localized: "Kept \(count) items as reference.")
+        case (_, let name?) where wasRead: String(localized: "Marked “\(name)” as unread.")
+        case (_, nil) where wasRead: String(localized: "Marked \(count) items as unread.")
+        case (_, let name?): String(localized: "Moved “\(name)” to Reading.")
+        default: String(localized: "Moved \(count) items to Reading.")
         }
     }
 
@@ -474,14 +502,16 @@ final class AppModel {
             return
         }
         guard let code = request.code(in: answer) else {
-            throw Failure(words: "Signing in did not finish. Try again.", status: 0)
+            throw Failure(words: String(localized: "Signing in did not finish. Try again."), status: 0)
         }
         let session = try await api.session(code: code, verifier: request.verifier)
         // Before this member turns notifications on: the phone would be the same device.
         await endWhatWasLeft()
         store.left.delete()
         guard store.write(session.token) else {
-            throw Failure(words: "This \(ThisDevice.name) did not keep the sign-in. Try again.", status: 0)
+            throw Failure(
+                words: String(localized: "This \(ThisDevice.name) did not keep the sign-in. Try again."),
+                status: 0)
         }
         // Whose library this is comes first: what another member kept here is deleted before
         // anything is shown.
@@ -558,6 +588,7 @@ final class AppModel {
     /// not sent waits for them to sign in again, unless they signed out.
     private func forget() {
         endListening()
+        visits.clear()
         if !isDemo {
             store.delete()
             Browser.forget()

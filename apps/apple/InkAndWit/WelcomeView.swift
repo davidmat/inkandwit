@@ -19,12 +19,14 @@ struct WelcomeView: View {
                 .foregroundStyle(Ink.inkMuted)
             }
             way(
-                "square.and.arrow.up", "Share from another app",
-                "In Safari or any other app, press Share and choose Ink & Wit.")
-            way("plus", "Add it here", "Paste a link, or choose a PDF, an EPUB or a text.")
+                "square.and.arrow.up", String(localized: "Share from another app"),
+                String(localized: "In Safari or any other app, press Share and choose Ink & Wit."))
             way(
-                "newspaper", "Follow a feed",
-                "Subscribe in Feeds, and keep what you like of each new piece.")
+                "plus", String(localized: "Add it here"),
+                String(localized: "Paste a link, or choose a PDF, an EPUB or a text."))
+            way(
+                "newspaper", String(localized: "Follow a feed"),
+                String(localized: "Subscribe in Feeds, and keep what you like of each new piece."))
             Button {
                 app.isAdding = true
             } label: {

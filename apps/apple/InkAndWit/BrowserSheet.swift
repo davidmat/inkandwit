@@ -11,7 +11,14 @@ final class Browser: NSObject {
     private(set) var host: String?
     private(set) var failure: String?
     private(set) var isKeeping = false
+    /// Something stood in the way of the page, and the member got past it: it is then kept by itself
+    /// (decision 1971).
+    private(set) var hasPassed = false
     @ObservationIgnored private let address: URL
+    /// What the site answered the page that is shown with.
+    @ObservationIgnored private var status: Int?
+    @ObservationIgnored private var isHeldUp = false
+    @ObservationIgnored private var isGoingBack = false
 
     init(_ address: URL) {
         let configuration = WKWebViewConfiguration()
@@ -59,8 +66,8 @@ final class Browser: NSObject {
         failure = nil
         defer { isKeeping = false }
         do {
-            guard let html = try await page() else {
-                failure = "This page is too large to keep."
+            guard let html = try await Self.html(of: view) else {
+                failure = String(localized: "This page is too large to keep.")
                 return false
             }
             _ = try await api.save(item.url, html: html)
@@ -68,14 +75,14 @@ final class Browser: NSObject {
         } catch let failure as Failure {
             self.failure = failure.words
         } catch {
-            failure = "This page could not be read. Reload it and try again."
+            failure = String(localized: "This page could not be read. Reload it and try again.")
         }
         return false
     }
 
     /// The page as it is shown, by the script the share sheet runs in Safari. It runs in a world of
     /// its own, which the page's scripts cannot reach.
-    private func page() async throws -> String? {
+    static func html(of view: WKWebView) async throws -> String? {
         guard let file = Bundle.main.url(forResource: "keep", withExtension: "js", subdirectory: "Reader")
         else { return nil }
         let script = try String(contentsOf: file, encoding: .utf8)
@@ -84,6 +91,47 @@ final class Browser: NSObject {
                 + "\nreturn await new Promise((done) => ExtensionPreprocessingJS.run({ completionFunction: done }));",
             arguments: [:], in: nil, contentWorld: .world(name: "keep"))
         return (found as? [String: Any])?["html"] as? String
+    }
+
+    /// How many characters of text a page shows.
+    static func length(of view: WKWebView) async -> Int {
+        let found = try? await view.callAsyncJavaScript(
+            "return document.body ? document.body.innerText.replace(/\\s+/g, ' ').length : 0",
+            arguments: [:], in: nil, contentWorld: .world(name: "keep"))
+        return found as? Int ?? 0
+    }
+
+    /// A page with less than this shows a notice or a check, and not an article.
+    static let enough = 1_500
+
+    /// Whether an address is the page that was asked for, whatever its site put behind it.
+    static func isPage(_ address: URL?, at asked: URL) -> Bool {
+        guard let address else { return false }
+        func path(_ url: URL) -> String { url.path().trimmingCharacters(in: ["/"]) }
+        return !isElsewhere(address, than: asked.absoluteString) && path(address) == path(asked)
+    }
+
+    /// A page was shown: the one that was asked for, or what stands in its way.
+    func arrived(at shown: URL?, status: Int?, goingBack: Bool = false) {
+        guard Self.isPage(shown, at: address), (status ?? 200) < 400 else {
+            isHeldUp = true
+            return
+        }
+        // Who followed a link and goes back has passed nothing.
+        if isHeldUp, !goingBack { hasPassed = true }
+        isHeldUp = false
+    }
+
+    /// Whether the page shows an article, once its text has stopped growing.
+    func showsText() async -> Bool {
+        var before = -1
+        for _ in 0..<20 {
+            let length = await Self.length(of: view)
+            if length >= Self.enough, length == before { return true }
+            before = length
+            guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return false }
+        }
+        return false
     }
 
     /// The end of a session takes what the sites kept as well: whoever signs in next may be another.
@@ -103,7 +151,15 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     func webView(
         _ webView: WKWebView, decidePolicyFor action: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
-        Self.isPage(action.request.url) ? .allow : .cancel
+        if action.targetFrame?.isMainFrame == true { isGoingBack = action.navigationType == .backForward }
+        return Self.isPage(action.request.url) ? .allow : .cancel
+    }
+
+    func webView(
+        _ webView: WKWebView, decidePolicyFor response: WKNavigationResponse
+    ) async -> WKNavigationResponsePolicy {
+        if response.isForMainFrame { status = (response.response as? HTTPURLResponse)?.statusCode }
+        return response.canShowMIMEType ? .allow : .cancel
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation?) {
@@ -115,7 +171,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         look()
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) { look() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+        look()
+        arrived(at: view.url, status: status, goingBack: isGoingBack)
+    }
 
     func webView(
         _ webView: WKWebView, didFail navigation: WKNavigation?, withError error: Error
@@ -130,7 +189,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         guard (error as NSError).code != NSURLErrorCancelled, (error as NSError).code != 102 else {
             return
         }
-        failure = "This page did not open. Check your connection, or open it in Safari."
+        failure = String(localized: "This page did not open. Check your connection, or open it in Safari.")
     }
 
     /// What asks for a window of its own opens in this one.
@@ -187,13 +246,20 @@ struct BrowserSheet: View {
                 }
         }
         .interactiveDismissDisabled(browser.isKeeping)
+        .task(id: browser.hasPassed) {
+            guard browser.hasPassed, await browser.showsText(), !Task.isCancelled else { return }
+            keep()
+        }
     }
 
     private var bar: some View {
         VStack(spacing: 10) {
             Text(
                 browser.failure
-                    ?? "Sign in or pass the check if the page asks for it. When you see the text, keep it."
+                    ?? String(
+                        localized:
+                            "Sign in or pass the check if the page asks for it. It is then kept by itself. If it is not, keep it once you see the text."
+                    )
             )
             .font(.meta)
             .foregroundStyle(browser.failure == nil ? Ink.inkMuted : Ink.danger)
@@ -224,7 +290,7 @@ struct BrowserSheet: View {
     private func keep() {
         Task {
             guard await browser.keep(item, with: app.api) else { return }
-            app.notice = Notice(words: "Kept. It is being read now.")
+            app.notice = Notice(words: String(localized: "Kept. It is being read now."))
             dismiss()
             kept()
         }

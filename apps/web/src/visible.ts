@@ -3,7 +3,7 @@
  * A tab left open asks the API nothing while it is hidden: every read checks the session, which
  * is what says that a member is here (decision 990), and the Librarian works for those.
  */
-import { useSyncExternalStore } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useSyncExternalStore } from "react";
 import { SEEN_AGAIN } from "./events";
 
 /** Coming back raises two events (the tab is shown, its window has focus): one return. */
@@ -99,4 +99,14 @@ const still = () => () => {};
 /** Draws the caller again each minute while `moving`. */
 export function useMinute(moving: boolean): void {
   useSyncExternalStore(moving ? follow : still, () => (moving ? minute : 0));
+}
+
+/** While `when`, counts one up each time the window is looked at again, which reads a page anew. */
+export function useSeenAgain(when: boolean, count: Dispatch<SetStateAction<number>>) {
+  useEffect(() => {
+    if (!when) return;
+    const again = () => count((n) => n + 1);
+    window.addEventListener(SEEN_AGAIN, again);
+    return () => window.removeEventListener(SEEN_AGAIN, again);
+  }, [when, count]);
 }

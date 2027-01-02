@@ -55,7 +55,7 @@ The page is still kept as a permanent snapshot either way (decision 12), so you 
 
 **The same Article, from a link:** one item under the Article's title, with its cover, its whole text and links one paragraph to a line, short title-like lines as headings, and its pictures and videos in the gaps X leaves in the text, in X's order (decision 672). X's API gives an Article as plain text, so lists, quotes and embedded posts stay plain paragraphs, and a picture is in the right place only when X's gaps and its list of pictures match.
 
-**A paywalled page, from a link:** the teaser paragraph and the subscribe box, or, when the site answered with a bot check or refused the server, an item that says which site it was and asks you to save it from your own browser: with the extension, or from Safari on an iPhone.
+**A paywalled page, from a link:** the teaser paragraph and the subscribe box, or, when the site answered with a bot check or refused the server, the article from the site's public feed when that holds all of it. Without one, the iPhone app opens the page on your phone by itself the next time it is open. Until then the item says which site it was and asks you to save it from your own browser: with the extension, or from Safari on an iPhone.
 
 ## Saving from a phone
 

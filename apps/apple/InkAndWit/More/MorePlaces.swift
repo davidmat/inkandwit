@@ -8,13 +8,13 @@ enum MorePlace: Hashable {
 
     var words: String {
         switch self {
-        case .collections: "Collections"
-        case .desk, .draft: "Writing desk"
-        case .deleted: "Deleted"
-        case .membership: "Membership"
-        case .invitations: "Invitations"
-        case .runs: "The Librarian’s runs"
-        case .phone: "On this \(ThisDevice.name)"
+        case .collections: String(localized: "Collections")
+        case .desk, .draft: String(localized: "Writing desk")
+        case .deleted: String(localized: "Deleted")
+        case .membership: String(localized: "Membership")
+        case .invitations: String(localized: "Invitations")
+        case .runs: String(localized: "The Librarian’s runs")
+        case .phone: String(localized: "On this \(ThisDevice.name)")
         case .part(let part): part.words
         }
     }

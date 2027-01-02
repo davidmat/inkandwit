@@ -113,22 +113,31 @@ final class LockScreen {
         let center = NotificationCenter.default
         watched.append(
             center.addObserver(
-                forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+                forName: AVAudioSession.didBecomeInactiveNotification, object: nil, queue: .main
             ) { @Sendable [weak self] note in
-                let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ?? 0
-                let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-                let begins = type == AVAudioSession.InterruptionType.began.rawValue
-                let mayGoOn = AVAudioSession.InterruptionOptions(rawValue: options)
-                    .contains(.shouldResume)
+                let context =
+                    note.userInfo?[AVAudioSession.deactivationContextKey]
+                    as? AVAudioSession.DeactivationContext
+                // The app lets go of the sound itself when it ends one.
+                guard context?.source == .system else { return }
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    if begins {
-                        wasInterrupted = isPlaying()
-                        move(.pause)
-                    } else {
-                        if wasInterrupted, mayGoOn { move(.play) }
-                        wasInterrupted = false
-                    }
+                    wasInterrupted = isPlaying()
+                    move(.pause)
+                }
+            })
+        watched.append(
+            center.addObserver(
+                forName: AVAudioSession.resumptionRecommendationNotification, object: nil, queue: .main
+            ) { @Sendable [weak self] note in
+                let context =
+                    note.userInfo?[AVAudioSession.resumptionContextKey]
+                    as? AVAudioSession.ResumptionContext
+                let mayGoOn = context?.recommendation == .shouldResume
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if wasInterrupted, mayGoOn { move(.play) }
+                    wasInterrupted = false
                 }
             })
         watched.append(

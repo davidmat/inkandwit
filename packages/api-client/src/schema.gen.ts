@@ -3957,6 +3957,7 @@ export interface components {
             language: string | null;
             status: components["schemas"]["ItemStatus"];
             error: string | null;
+            refused?: boolean;
             shelf: components["schemas"]["Shelf"];
             shelfChangedAt: number;
             shelfChangedBy: components["schemas"]["ShelfMover"];

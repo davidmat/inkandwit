@@ -9,7 +9,8 @@ final class ShellUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.wakesInTheMorning()
-        app.launchArguments = ["-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
+        app.launchArguments =
+            ["-AppleLanguages", "(en)", "-demo", "YES", "-night", "NO", "-still", "YES"] + arguments
         app.launch()
         return app
     }
@@ -146,7 +147,8 @@ final class ShellUITests: XCTestCase {
             ("usual", [String]()),
             ("large", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
         ] {
-            let app = open(["-place", "reference"] + arguments)
+            // The notice stays until it is used: a slow Mac takes longer to measure it than it is shown.
+            let app = open(["-place", "reference", "-voiceover", "YES"] + arguments)
             for side in [UIDeviceOrientation.portrait, .landscapeLeft] {
                 XCUIDevice.shared.orientation = side
                 sleep(2)

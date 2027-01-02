@@ -2,10 +2,13 @@
  * What a save takes from Feeds (#1155): an entry's text as its feed sent it, its picture, its
  * recording and the transcript the feed names, written as a page the pipeline reads like any other.
  */
+import { feedBlocks } from "@library/extractor/server";
 import type { Block, Enclosure } from "@library/schema";
+import { publishedArticle, type SourceIo } from "@library/sources";
 import { blocksToHtml, escapeHtml } from "./blocks-html";
 import { episodeHtml, isAudioEnclosure } from "./episode-page";
 import type { Library } from "./library";
+import { sourceIo } from "./periodicals";
 import { incomingKey } from "./pipeline";
 
 /** Marks a page written from a feed, so one that cannot be read either is not written again. */
@@ -115,8 +118,47 @@ export async function keepFeedText(
   return true;
 }
 
+/**
+ * The page of an article its site does not give our server, written from the public feed the site
+ * offers (decision 1970); null when that feed has not the whole of it. What is asked and what is
+ * read are the same for everybody, so it is a page our server fetched.
+ */
+export async function publishedPage(
+  url: string,
+  fetchImpl?: SourceIo["fetch"],
+): Promise<string | null> {
+  try {
+    const found = await publishedArticle(url, sourceIo(fetchImpl));
+    const blocks = found && feedBlocks(found.html, url);
+    if (!found || !blocks?.length) return null;
+    return articleHtml(
+      {
+        url,
+        title: found.title,
+        author: found.author,
+        published_at: found.published,
+        image: found.image,
+        source_title: found.site,
+        blocks: JSON.stringify(blocks),
+      },
+      FEED_TEXT_NOTE,
+    );
+  } catch (error) {
+    // The page's own failure stands.
+    console.warn("no feed was read for a refused page", (error as Error).message);
+    return null;
+  }
+}
+
 /** An entry as an article's page, with a line above its text when there is something to say. */
-function articleHtml(row: EntryRow, note?: string): string {
+function articleHtml(
+  row: Pick<
+    EntryRow,
+    "url" | "title" | "author" | "published_at" | "image" | "source_title" | "blocks"
+  > &
+    Partial<Pick<EntryRow, "content" | "summary">>,
+  note?: string,
+): string {
   const title = escapeHtml(row.title?.trim() || row.source_title || "Entry");
   const published = isoDate(row.published_at);
   const meta = (name: string, content: string | null) =>
@@ -139,7 +181,7 @@ function articleHtml(row: EntryRow, note?: string): string {
 }
 
 /** The feed's text with its links, lists and pictures; null when only plain text was kept. */
-function bodyOf(row: EntryRow): string | null {
+function bodyOf(row: Pick<EntryRow, "blocks">): string | null {
   const blocks = parsed<Block[]>(row.blocks);
   return blocks?.length ? blocksToHtml(blocks) : null;
 }

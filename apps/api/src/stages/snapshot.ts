@@ -10,6 +10,7 @@ import {
 } from "@library/schema";
 import { fileItemType, fileSnapshotKey, hashObject } from "../documents";
 import { fetchFile } from "../file-fetch";
+import { publishedPage } from "../from-feed";
 import { podcastCapture } from "../integrations/podcasts";
 import { postsCapture } from "../integrations/posts";
 import { xPostCapture } from "../integrations/x-capture";
@@ -18,7 +19,7 @@ import type { Library } from "../library";
 import { storeMedia } from "../media";
 import { movedTo, type Page, type Unrendered } from "../page-fetch";
 import type { PipelineMessage } from "../pipeline";
-import { Missing, StageSkipped } from "../reasons";
+import { Missing, Refused, StageSkipped } from "../reasons";
 import { fetchedOnce } from "../shared-work";
 import { keepWithRoom } from "../storage";
 import { now, sha256Hex } from "../util";
@@ -245,21 +246,27 @@ async function snapshotPage(
             if (why === "failed" && !last) throw new TryLater(browserMessage(item.url));
           }))));
   } catch (error) {
-    if (!(error instanceof NotAPage)) throw error;
-    // The address is not a page after all (decision 1612).
-    const { came } = error;
-    if (came.kind === "file") {
-      if (await snapshotFile(env, library, item, deps, came.type, came.address)) return "kept";
-      throw new TryLater(`${item.url} answered with a file once, and then with a page`);
-    }
-    if (came.kind === "post") {
-      const post = savedAddress(came.address);
-      page = (await xPage(post)) ?? (await read(post));
-    } else {
-      page = at(came.text, came.address);
-      name = came.name;
-      media = came.markdown ? "text/markdown" : "text/plain";
-    }
+    if (error instanceof Refused) {
+      // What the site keeps from our server may stand whole in the feed it offers (decision 1970).
+      const published = await publishedPage(item.url, deps.fetchSource);
+      if (published === null) throw error;
+      page = at(published);
+    } else if (error instanceof NotAPage) {
+      // The address is not a page after all (decision 1612).
+      const { came } = error;
+      if (came.kind === "file") {
+        if (await snapshotFile(env, library, item, deps, came.type, came.address)) return "kept";
+        throw new TryLater(`${item.url} answered with a file once, and then with a page`);
+      }
+      if (came.kind === "post") {
+        const post = savedAddress(came.address);
+        page = (await xPage(post)) ?? (await read(post));
+      } else {
+        page = at(came.text, came.address);
+        name = came.name;
+        media = came.markdown ? "text/markdown" : "text/plain";
+      }
+    } else throw error;
   }
   const { address } = page;
   const moved = movedTo(item.url, address);

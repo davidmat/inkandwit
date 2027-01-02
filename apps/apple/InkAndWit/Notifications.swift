@@ -106,7 +106,9 @@ final class Notifications {
         } catch let failure as Failure {
             self.failure = failure
         } catch {
-            failure = Failure(words: "This \(ThisDevice.name) cannot get notifications now. Try again.", status: 0)
+            failure = Failure(
+                words: String(localized: "This \(ThisDevice.name) cannot get notifications now. Try again."),
+                status: 0)
         }
     }
 
@@ -358,11 +360,14 @@ struct NotificationsScreen: View {
     private func words(_ state: Notifications.State) -> String {
         switch state {
         case .notSetUp:
-            "Notifications to the app are not set up yet."
+            String(localized: "Notifications to the app are not set up yet.")
         case .refused:
-            "This \(ThisDevice.name) does not let Ink & Wit notify you."
+            String(localized: "This \(ThisDevice.name) does not let Ink & Wit notify you.")
         case .off, .on:
-            "At most one a day, between 8:00 and 22:00, when the Librarian has put something new on the Bulletin. It says how many cards there are, and nothing of what they say."
+            String(
+                localized:
+                    "At most one a day, between 8:00 and 22:00, when the Librarian has put something new on the Bulletin. It says how many cards there are, and nothing of what they say."
+            )
         }
     }
 
@@ -373,7 +378,8 @@ struct NotificationsScreen: View {
             let isSent = await model.test()
             app.notice = Notice(
                 words: isSent
-                    ? "Sent. It shows once the app is not in front." : "The test did not get through.")
+                    ? String(localized: "Sent. It shows once the app is not in front.")
+                    : String(localized: "The test did not get through."))
         }
     }
 }

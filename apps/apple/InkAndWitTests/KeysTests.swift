@@ -35,4 +35,15 @@ struct KeysTests {
             #expect(Set(keys).count == keys.count, "\(shelf)")
         }
     }
+
+    @Test func aHeldKeyIsPressedOnce() {
+        let keys = Keys()
+        var (details, next) = (0, 0)
+        keys.take([.details: .init { details += 1 }, .next: .init { next += 1 }], from: UUID())
+        // As the system says it again while it is held, and then pressed once more.
+        for at in [10, 10.5, 10.6, 10.7, 12] { keys.press(.details, at: at) }
+        #expect(details == 2)
+        for at in [20, 20.5, 20.6] { keys.press(.next, at: at) }
+        #expect(next == 3)
+    }
 }

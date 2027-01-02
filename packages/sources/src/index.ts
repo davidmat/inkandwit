@@ -10,6 +10,7 @@ import { feedConnector } from "./feed/connector";
 export * from "./connector";
 export * from "./failures";
 export { parseFeed } from "./feed/parse";
+export { type Published, publishedArticle } from "./feed/published";
 export { hashText } from "./text";
 
 const connectors = new Map<string, Connector>([

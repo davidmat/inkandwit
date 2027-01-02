@@ -6131,6 +6131,9 @@
               "null"
             ]
           },
+          "refused": {
+            "type": "boolean"
+          },
           "shelf": {
             "$ref": "#/components/schemas/Shelf"
           },

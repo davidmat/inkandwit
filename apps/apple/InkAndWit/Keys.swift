@@ -22,46 +22,49 @@ enum Key: String, CaseIterable, Identifiable {
     static let views: [Key] = [.view1, .view2, .view3, .view4]
     static let list: [Key] = [.refresh, .select, .order, .sources, .readAll, .older, .newer]
 
+    /// Whether it goes on while it is held. What is done once, or goes back and forth, does not.
+    var goesOn: Bool { [.next, .previous, .larger, .smaller].contains(self) }
+
     /// Its name in the menu, in the capitals menus have, while no screen has one of its own for it.
     var words: String {
         switch self {
-        case .next: "Next"
-        case .previous: "Previous"
-        case .read: "Mark as Read"
-        case .archive: "Archive"
-        case .reading: "Move to Reading"
-        case .reference: "Keep as Reference"
-        case .save: "Save to Your Library"
-        case .collections: "Collections…"
-        case .delete: "Delete"
-        case .details: "Show Details"
-        case .contents: "Next Heading"
-        case .find: "Find in the Text…"
-        case .larger: "Larger Text"
-        case .smaller: "Smaller Text"
-        case .listen: "Listen"
-        case .other: "Show the Other Version"
-        case .highlight: "Highlight"
-        case .note: "Highlight with a Note"
-        case .region: "Capture a Region"
-        case .comment: "Comment"
-        case .comments: "Show Comments"
-        case .original: "Open the Original"
-        case .copyLink: "Copy the Link"
-        case .share: "Share…"
-        case .keep: "Keep on This \(ThisDevice.name)"
-        case .report: "Report a Problem…"
-        case .refresh: "Refresh"
-        case .view1: "First View"
-        case .view2: "Second View"
-        case .view3: "Third View"
-        case .view4: "Fourth View"
-        case .select: "Select Several"
-        case .order: "Oldest First"
-        case .sources: "Sources…"
-        case .readAll: "Mark All as Read…"
-        case .older: "Mark Older as Read"
-        case .newer: "Mark Newer as Read"
+        case .next: String(localized: "Next")
+        case .previous: String(localized: "Previous")
+        case .read: String(localized: "Mark as Read")
+        case .archive: String(localized: "Archive")
+        case .reading: String(localized: "Move to Reading")
+        case .reference: String(localized: "Keep as Reference")
+        case .save: String(localized: "Save to Your Library")
+        case .collections: String(localized: "Collections…")
+        case .delete: String(localized: "Delete")
+        case .details: String(localized: "Show Details")
+        case .contents: String(localized: "Next Heading")
+        case .find: String(localized: "Find in the Text…")
+        case .larger: String(localized: "Larger Text")
+        case .smaller: String(localized: "Smaller Text")
+        case .listen: String(localized: "Listen")
+        case .other: String(localized: "Show the Other Version")
+        case .highlight: String(localized: "Highlight (action)", defaultValue: "Highlight")
+        case .note: String(localized: "Highlight with a Note")
+        case .region: String(localized: "Capture a Region")
+        case .comment: String(localized: "Comment (action)", defaultValue: "Comment")
+        case .comments: String(localized: "Show Comments")
+        case .original: String(localized: "Open the Original")
+        case .copyLink: String(localized: "Copy the Link")
+        case .share: String(localized: "Share…")
+        case .keep: String(localized: "Keep on This \(ThisDevice.name)")
+        case .report: String(localized: "Report a Problem…")
+        case .refresh: String(localized: "Refresh")
+        case .view1: String(localized: "First View")
+        case .view2: String(localized: "Second View")
+        case .view3: String(localized: "Third View")
+        case .view4: String(localized: "Fourth View")
+        case .select: String(localized: "Select Several")
+        case .order: String(localized: "Oldest First")
+        case .sources: String(localized: "Sources…")
+        case .readAll: String(localized: "Mark All as Read…")
+        case .older: String(localized: "Mark Older as Read")
+        case .newer: String(localized: "Mark Newer as Read")
         }
     }
 
@@ -121,10 +124,13 @@ final class Keys {
     }
 
     private var screens: [(id: UUID, acts: [Key: Act])] = []
+    /// The system presses a key again after half a second when it is held, and does not say so.
+    @ObservationIgnored private var last: (key: Key, at: TimeInterval)?
+    private static let held: TimeInterval = 0.6
 
     subscript(key: Key) -> Act? { screens.last { $0.acts[key] != nil }?.acts[key] }
 
-    fileprivate func take(_ acts: [Key: Act], from screen: UUID) {
+    func take(_ acts: [Key: Act], from screen: UUID) {
         if let at = screens.firstIndex(where: { $0.id == screen }) {
             screens[at].acts = acts
         } else {
@@ -135,7 +141,10 @@ final class Keys {
     fileprivate func letGo(of screen: UUID) { screens.removeAll { $0.id == screen } }
 
     /// Does it, unless something lies over the screen that it is about.
-    func press(_ key: Key) {
+    func press(_ key: Key, at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        let isHeld = last.map { $0.key == key && now - $0.at < Self.held } ?? false
+        last = (key, now)
+        if isHeld, !key.goesOn { return }
         guard let act = self[key], act.isOn, act.closes || !Self.isCovered else { return }
         act.go()
     }
@@ -196,10 +205,10 @@ struct InkCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Entry(app: app, words: "Add…", key: "n") { app.isAdding = true }
+            Entry(app: app, words: String(localized: "Add…"), key: "n") { app.isAdding = true }
         }
         CommandGroup(replacing: .appSettings) {
-            Entry(app: app, words: "Account…", key: ",") { app.showsAccount = true }
+            Entry(app: app, words: String(localized: "Account…"), key: ",") { app.showsAccount = true }
         }
         CommandMenu("Text") {
             items(Key.steps)
@@ -218,20 +227,22 @@ struct InkCommands: Commands {
             items(Key.list)
         }
         CommandMenu("Go") {
-            place("Reading", "1", .reading)
-            place("Reference", "2", .reference)
-            place("Feeds", "3", .periodicals)
-            place("Librarian", "4", .librarian)
-            Entry(app: app, words: "Search", key: "f", modifiers: [.command, .option]) { app.search() }
+            place(String(localized: "Reading"), "1", .reading)
+            place(String(localized: "Reference"), "2", .reference)
+            place(String(localized: "Feeds"), "3", .periodicals)
+            place(String(localized: "Librarian"), "4", .librarian)
+            Entry(app: app, words: String(localized: "Search"), key: "f", modifiers: [.command, .option]) {
+                app.search()
+            }
             Divider()
             Button("Close") { if !Keys.isCoveredTwice { app.closeSheet() } }
                 .keyboardShortcut(.cancelAction)
                 .disabled(!app.hasSheet)
             if ThisDevice.isPad {
                 Divider()
-                place("Collections", "5", .collections)
-                place("Writing Desk", "6", .desk)
-                place("Deleted", "7", .deleted)
+                place(String(localized: "Collections"), "5", .collections)
+                place(String(localized: "Writing Desk"), "6", .desk)
+                place(String(localized: "Deleted"), "7", .deleted)
             }
         }
     }
@@ -279,11 +290,13 @@ struct BareKeys: View {
 
     var body: some View {
         ZStack {
-            key("Go to Search", "/") { app.search() }
-            key("Add Something", "n") { app.isAdding = true }
-            key("Undo the Last Change", "z") { if let notice = app.notice, notice.undo != nil { app.undo(notice) } }
-            key("Next Text", "j") { app.keys.press(.next) }
-            key("Previous Text", "k") { app.keys.press(.previous) }
+            key(String(localized: "Go to Search"), "/") { app.search() }
+            key(String(localized: "Add Something"), "n") { app.isAdding = true }
+            key(String(localized: "Undo the Last Change"), "z") {
+                if let notice = app.notice, notice.undo != nil { app.undo(notice) }
+            }
+            key(String(localized: "Next Text"), "j") { app.keys.press(.next) }
+            key(String(localized: "Previous Text"), "k") { app.keys.press(.previous) }
         }
         .opacity(0)
         .allowsHitTesting(false)
@@ -312,11 +325,14 @@ extension Move {
     /// The key it has, and its name in a menu.
     var key: (Key, String) {
         switch shelf {
-        case .done: (.read, "Mark as Read")
-        case .stacks: (.archive, "Archive")
-        case .reference: (.reference, "Keep as Reference")
+        case .done: (.read, String(localized: "Mark as Read"))
+        case .stacks: (.archive, String(localized: "Archive"))
+        case .reference: (.reference, String(localized: "Keep as Reference"))
         // What was read is marked as unread with the key that marked it as read.
-        default: self == .unread ? (.read, "Mark as Unread") : (.reading, "Move to Reading")
+        default:
+            self == .unread
+                ? (.read, String(localized: "Mark as Unread"))
+                : (.reading, String(localized: "Move to Reading"))
         }
     }
 }

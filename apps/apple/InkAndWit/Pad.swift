@@ -162,7 +162,9 @@ private struct ReadableRows: ViewModifier {
             // window, which the sidebar lies over.
             content
                 .safeAreaPadding(.horizontal, side)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.width
+                } action: { width in
                     side = max(0, (width - Theme.readable) / 2)
                 }
         } else {
@@ -227,7 +229,7 @@ struct SidebarAccount: View {
         Button {
             app.showsAccount = true
         } label: {
-            Label(app.me?.name ?? "Account", systemImage: "person.crop.circle")
+            Label(app.me?.name ?? String(localized: "Account"), systemImage: "person.crop.circle")
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)

@@ -2,7 +2,7 @@ import type { Block, Highlight, Item, ItemContent, ItemReport, Note } from "@lib
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
-import { CHANGED, marked } from "./events";
+import { CHANGED, marked, SEEN_AGAIN } from "./events";
 import {
   hideRepeatedTitle,
   ItemPage,
@@ -1004,6 +1004,29 @@ describe("reader states (milestone 15)", () => {
     );
     expect(screen.queryByRole("alert")).toBeNull();
     expect(within(bar).getByRole("button", { name: "Mark as read" })).toBeTruthy();
+  });
+
+  it("leads to the page when the site turned the server away, and shows what came of it", async () => {
+    let status: Item["status"] = "failed";
+    const getItem = vi.fn(async () => ({
+      ...ITEM,
+      status,
+      error: status === "failed" ? "example.com sends robots away." : null,
+      refused: status === "failed" ? true : undefined,
+    }));
+    render(<ItemPage api={fakeApi({ getItem })} itemId="item1" />);
+    const offered = (await screen.findByRole("alert")).closest(".failure") as HTMLElement;
+    const first = offered.querySelector(".failure-actions")?.firstElementChild;
+    expect(first?.textContent).toBe("Open the page");
+    expect(first?.getAttribute("href")).toBe(ITEM.url);
+    expect(offered.textContent).toContain("press the extension there");
+    expect(within(offered).queryByRole("link", { name: "Open original" })).toBeNull();
+    // Saved with the extension in the other tab, it is read when the member is back at this one.
+    status = "ready";
+    await act(async () => void window.dispatchEvent(new Event(SEEN_AGAIN)));
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("reader").textContent).toContain("Adding numbers is the oldest"),
+    );
   });
 
   it("offers no Retry for a file that could not be read, only to delete it", async () => {
