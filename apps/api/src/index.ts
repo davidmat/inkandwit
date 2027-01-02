@@ -47,6 +47,7 @@ import {
   type HighlightCreated,
   InterestCorrection,
   type InterestProfile,
+  type Item,
   ItemCollections,
   type ItemHighlights,
   type ItemList,
@@ -105,7 +106,7 @@ import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
 import { Activities } from "./activity";
 import { adminSignIn } from "./admin-service";
-import { keepDeadLetters } from "./again";
+import { keepDeadLetters, sendOrKeep } from "./again";
 import { expireAnswers } from "./agent/answering";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
@@ -216,7 +217,7 @@ import {
   signInWays,
   wayCheck,
 } from "./sign-in-ways";
-import { addStored, holdRoom, NO_ROOM } from "./storage";
+import { addStored, deleteStored, holdRoom, NO_ROOM } from "./storage";
 import { door } from "./store/door";
 import { serveLibraryWith } from "./store/member-store";
 import { isClosed, LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
@@ -596,7 +597,11 @@ api.put("/items/:id/shelf", async (c) => {
       resurfaceRelated(c.env.DB, c.var.userId, item.id, "finished").catch(() => []),
     );
   // A video put on Reading gets its visual pass, as videos saved to Reading do (decision 16).
-  if (item.shelf === "reading" && visualPassAutomatic(item) && item.enrichment === "done")
+  if (
+    item.shelf === "reading" &&
+    visualPassAutomatic(item) &&
+    (item.enrichment === "done" || (item.enrichment === "skipped" && !item.doNotProcess))
+  )
     await queueVisualPass(c.env, library, item.id, false).catch(() => {});
   // What plays in its body gets its transcripts too, and its figures their descriptions, once
   // extraction is past.
@@ -617,7 +622,8 @@ api.get("/items/:id", async (c) => {
 /**
  * Deletes an item (decision 197). Without `permanently`, the item moves to Deleted with its
  * highlights, notes and links, and can be restored. `?permanently=true` deletes an item already in
- * Deleted for good, its stored files and search entries included.
+ * Deleted for good, its stored files and search entries included. What could not all go at once is
+ * finished by the schedule, and answered the same: it cannot come back (decision 1516).
  */
 api.delete("/items/:id", async (c) => {
   const deletion = new Deletion(c.env.DB, c.var.userId);
@@ -782,7 +788,7 @@ api.post("/items/:id/transcript", async (c) => {
   if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
   const status = await library.jobStatus(item.id, "transcribe");
   if (status === "queued" || status === "running") return c.body(null, 202);
-  if (item.enrichment === "done" || item.enrichment === "failed")
+  if (item.enrichment !== "pending" && !item.doNotProcess)
     await c.env.DB.batch(library.itemUpdate(item.id, { enrichment: "pending" }, Date.now()));
   await sendTranscribe(c.env, library, item.id);
   return c.body(null, 202);
@@ -987,7 +993,11 @@ api.delete("/highlights/:id", async (c) => {
   const removed = await highlights.remove(c.req.param("id"));
   // A deleted highlight is never restored, so a capture's media goes with it, and so do its
   // vectors and its note's (#261).
-  if (removed && media) await c.env.SNAPSHOTS.delete(media.key);
+  // A file that does not go now goes with the highlight's row, thirty days from here (retention).
+  if (removed && media)
+    await deleteStored({ DB: c.env.DB, SNAPSHOTS: c.env.SNAPSHOTS }, c.var.userId, media.key).catch(
+      (error) => console.error("deleting a capture's picture failed", error),
+    );
   // Best effort: the highlight is gone either way, and its mark is still withdrawn below.
   if (removed)
     await deleteVectors(c.env.VECTORS, [
@@ -1160,7 +1170,10 @@ api.delete("/collections/:id/items/:itemId", async (c) => {
 api.patch("/items/:id", async (c) => {
   const body = ItemUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const item = await new Library(c.env.DB, c.var.userId).update(
+  const library = new Library(c.env.DB, c.var.userId);
+  const marked =
+    body.data.doNotProcess === false && (await library.getItem(c.req.param("id")))?.doNotProcess;
+  const item = await library.update(
     c.req.param("id"),
     body.data,
     madeAt(c.req.header(CHANGE_AGE), Date.now()),
@@ -1171,8 +1184,33 @@ api.patch("/items/:id", async (c) => {
     await removePassages(c.env.DB, c.env.VECTORS, c.var.userId, item.id).catch((error) =>
       console.error("passages not removed", item.id, error),
     );
-  return item ? c.json(item) : c.json({ error: "not found" }, 404);
+  if (!item) return c.json({ error: "not found" }, 404);
+  // No longer "do not process": it is summarised now (decision 1842). Only when this request took
+  // the mark off: an item with too little text stays without, and is not read at each repeat.
+  if (marked && (await waitsForSummary(library, item))) {
+    await enrichNow(c.env, library, item.id);
+    return c.json((await library.getItem(item.id)) ?? item);
+  }
+  return c.json(item);
 });
+
+/** Whether an item that may be read by a model has no summary and none on its way. */
+async function waitsForSummary(library: Library, item: Item): Promise<boolean> {
+  if (item.doNotProcess || item.status !== "ready") return false;
+  if (item.enrichment === "skipped") return true;
+  if (item.enrichment !== "pending") return false;
+  const job = await library.jobStatus(item.id, "enrich");
+  return job !== "queued" && job !== "running";
+}
+
+async function enrichNow(env: Env, library: Library, itemId: string): Promise<void> {
+  await env.DB.batch(library.enrichAgain(itemId));
+  await env.INGEST.send({
+    stage: "enrich",
+    userId: library.userId,
+    itemId,
+  } satisfies PipelineMessage);
+}
 
 /** Summary, key points, "why this matters to you", tags and Topics of an item. */
 api.get("/items/:id/enrichment", async (c) => {
@@ -1189,16 +1227,7 @@ api.post("/items/:id/enrich", async (c) => {
   if (!item) return c.json({ error: "not found" }, 404);
   if (item.doNotProcess) return c.json({ error: "the item is marked do not process" }, 409);
   if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
-  const at = Date.now();
-  await c.env.DB.batch([
-    ...library.itemUpdate(item.id, { enrichment: "pending" }, at),
-    library.jobRow(item.id, "enrich", "queued", at),
-  ]);
-  await c.env.INGEST.send({
-    stage: "enrich",
-    userId: c.var.userId,
-    itemId: item.id,
-  } satisfies PipelineMessage);
+  await enrichNow(c.env, library, item.id);
   return c.body(null, 202);
 });
 
@@ -2185,9 +2214,7 @@ async function queueChecks(env: Env, userId: string, sourceIds: string[]): Promi
 
 /** Asks the pipeline to (re)embed a note for meaning-based search, or drop it when removed. */
 async function indexNoteLater(env: Env, userId: string, noteId: string): Promise<void> {
-  await env.INGEST.send({ stage: "index", userId, noteId } satisfies PipelineMessage).catch(
-    () => {},
-  );
+  await sendOrKeep(env, { stage: "index", userId, noteId });
 }
 
 export default {

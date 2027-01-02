@@ -589,8 +589,11 @@ describe("what is over by its age", () => {
       "erased",
       "files",
       "history",
+      "left",
       "leftovers",
       "posts",
+      // What deleting for good left half done (decision 1516).
+      "purged",
       // How many libraries in a store of their own were asked to look now (decision 1151).
       "stores",
     ]);

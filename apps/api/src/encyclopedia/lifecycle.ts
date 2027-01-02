@@ -10,7 +10,7 @@ import { Activities, type UndoStep } from "../activity";
 import { reportChanges } from "../cards";
 import { changeRow } from "../changes";
 import { itemLabel } from "../librarian";
-import { indexStatements, unindexStatement } from "../search";
+import { indexStatements, unindexStatements } from "../search";
 import { now } from "../util";
 import { EncyclopediaActions, pageState, retryOnPageChange } from "./actions";
 import { type PageRow, pageColumns } from "./pages";
@@ -99,7 +99,7 @@ async function withdrawOnce(
         .prepare("UPDATE pages SET status = 'retired', updated_at = ? WHERE user_id = ? AND id = ?")
         .bind(at, userId, source.id),
       changeRow(db, userId, "page", source.id, { status: "retired", updatedAt: at }),
-      unindexStatement(db, userId, "page", source.id),
+      ...unindexStatements(db, userId, "page", source.id),
     );
   if (!pages.length) {
     if (statements.length) await db.batch(statements);
@@ -213,7 +213,7 @@ export async function restoreItemPages(
     );
   const activity = await db
     .prepare(
-      `SELECT id, undo FROM activities WHERE user_id = ? AND action = 'withdraw_sources' AND target_type = 'item'
+      `SELECT id, undo FROM activities INDEXED BY activities_target WHERE user_id = ? AND action = 'withdraw_sources' AND target_type = 'item'
          AND target_id = ? AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1`,
     )
     .bind(userId, itemId)

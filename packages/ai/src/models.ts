@@ -205,7 +205,17 @@ export class Models {
         const reply = await this.run(model, body, workload);
         return { reply, call: call() };
       } catch (error) {
-        if (error instanceof CallTimedOut) await this.book(workload, priority, most, call());
+        if (error instanceof CallTimedOut) {
+          try {
+            await this.book(workload, priority, most, call());
+          } catch (unbooked) {
+            // What the caller is told is still that the call timed out.
+            console.warn("a call that timed out was not booked", {
+              workload,
+              error: (unbooked as Error).name,
+            });
+          }
+        }
         if (attempt > 1 || !passing(error)) throw error;
         await new Promise((resolve) => setTimeout(resolve, AGAIN_AFTER_MS));
       }
@@ -444,8 +454,13 @@ export class Models {
           ...(options.low ? { mediaResolution: "MEDIA_RESOLUTION_LOW" } : {}),
         },
       };
+      const { clip } = options;
+      const seconds = clip
+        ? Math.ceil(clip.end) - Math.max(0, Math.floor(clip.start))
+        : VIDEO_SECONDS;
       const most = {
-        input: estimateTokens(prompt) + videoTokens(options),
+        input:
+          estimateTokens(prompt) + seconds * VIDEO_TOKENS_A_SECOND[options.low ? "low" : "usual"],
         output: (options.maxTokens ?? 0) + THINKING_ROOM,
       };
       const { reply, call } = await this.ask(
@@ -653,15 +668,12 @@ export const THINKING_ROOM = 4_000;
 const AGAIN_AFTER_MS = 500;
 /** About what a mid-sized image costs. */
 const IMAGE_TOKENS = 1600;
+/** About what a second of video with its sound costs, by the resolution that was asked for. */
+const VIDEO_TOKENS_A_SECOND = { low: 100, usual: 300 };
+/** How long a whole video is taken to be: nobody knows when no model answered. */
+const VIDEO_SECONDS = 30 * 60;
 /** Sound at 128 kbit/s, for how long a piece was when no model said. */
 const AUDIO_BYTES_A_SECOND = 16_000;
-/**
- * What a video costs when nobody says, in tokens: Gemini counts about 300 a second, 100 at low
- * resolution, and a video with no length given is taken for an hour.
- */
-const videoTokens = (options: { low?: boolean; clip?: { start: number; end: number } }) =>
-  Math.ceil(options.clip ? options.clip.end - options.clip.start : 3_600) *
-  (options.low ? 100 : 300);
 /** Tokens the description of a picture may take. */
 export const DESCRIBE_MAX_TOKENS = 400;
 /** Tokens a repaired article may take: about twelve thousand words. */

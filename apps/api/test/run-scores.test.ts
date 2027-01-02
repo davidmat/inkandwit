@@ -218,7 +218,10 @@ describe("a scored run", () => {
     await saveAndProcess(
       cookie,
       "https://example.com/queues",
-      article("Backpressure", ["Backpressure tells the producer to slow down."]),
+      article("Backpressure", [
+        "Backpressure tells the producer to slow down.",
+        "Without it a queue grows until the consumer falls over, and nobody knows which message was the last one.",
+      ]),
     );
     recorded([{ text: "Nothing to write." }]);
     await runtime.run(id, { kind: "compile" }, "compile:unwatched");
@@ -257,7 +260,10 @@ describe("a scored run", () => {
     await saveAndProcess(
       cookie,
       "https://example.com/retry",
-      article("Retries", ["A retried write must be safe to apply twice."]),
+      article("Retries", [
+        "A retried write must be safe to apply twice.",
+        "A key that names the request lets the server answer the second one with what the first one did.",
+      ]),
     );
     recorded([{ text: "Nothing to write." }]);
     await runtime.run(id, { kind: "compile" }, "compile:retry");

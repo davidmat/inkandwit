@@ -3,9 +3,9 @@
  * variable, marks a reply against a fixed rubric per workload. Its prompt is fixed here, so changing
  * it changes the version of every judged dataset (`JUDGE_VERSION`).
  */
-import { type ChatMessage, parseJsonReply } from "@library/ai";
+import { type ChatMessage, gistText, parseJsonReply } from "@library/ai";
 
-/** Bumped whenever a rubric or the judge's prompt changes. */
+/** Bumped whenever the judge's prompt changes; a rubric is part of its dataset's version itself. */
 export const JUDGE_VERSION = "judge@2";
 
 export type JudgedWorkload = "summarise" | "describe" | "agent";
@@ -19,7 +19,7 @@ export const RUBRICS: Record<JudgedWorkload, { name: string; criteria: Record<st
       concise:
         "It is short and scannable and in English: a one-line gist and a few tight points that state the point itself, with no filler such as 'this article explains'.",
       relevance:
-        "whyItMatters tells the owner concretely why the article is worth their time, without empty praise.",
+        "whyItMatters says what reading the article gives beyond the summary: an answer, a method, evidence or an argument it holds. It does not say who the reader is, give empty praise, or force a tie to something of the reader's that is about another thing.",
     },
   },
   describe: {
@@ -75,7 +75,7 @@ export function judgeMessages(
     },
     {
       role: "user",
-      content: `Reference material:\n<<<\n${reference.slice(0, 24_000)}\n>>>\n\nReply to grade:\n<<<\n${reply.slice(0, 8_000)}\n>>>`,
+      content: `Reference material:\n<<<\n${gistText(reference).text}\n>>>\n\nReply to grade:\n<<<\n${reply.slice(0, 8_000)}\n>>>`,
     },
   ];
 }

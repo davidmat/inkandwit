@@ -608,6 +608,184 @@
         "related_0": true,
         "relation_0": "example_of"
       }
+    },
+    {
+      "id": "topics-same-words",
+      "kind": "topics",
+      "proposed": {
+        "name": "Stencil Duplicators",
+        "description": "Machines that print through a stencil"
+      },
+      "topics": [
+        {
+          "name": "Mimeography",
+          "description": "Printing copies through a cut stencil"
+        },
+        {
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
+        }
+      ],
+      "expected": {
+        "same": "topic_0"
+      }
+    },
+    {
+      "id": "topics-short-form",
+      "kind": "topics",
+      "proposed": {
+        "name": "ML",
+        "description": "Models that learn from examples"
+      },
+      "topics": [
+        {
+          "name": "Printing",
+          "description": "Presses, ink and paper"
+        },
+        {
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
+        }
+      ],
+      "expected": {
+        "same": "topic_2"
+      }
+    },
+    {
+      "id": "topics-broader-is-not-same",
+      "kind": "topics",
+      "proposed": {
+        "name": "Letterpress Printing",
+        "description": "Printing from raised metal or wooden type"
+      },
+      "topics": [
+        {
+          "name": "Printing",
+          "description": "Presses, ink and paper"
+        },
+        {
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
+        }
+      ],
+      "expected": {
+        "same": "none"
+      }
+    },
+    {
+      "id": "topics-narrower-is-not-same",
+      "kind": "topics",
+      "proposed": {
+        "name": "Science",
+        "description": "Findings and methods of research"
+      },
+      "topics": [
+        {
+          "name": "Astronomy",
+          "description": "Stars, planets and how they are observed"
+        },
+        {
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
+        }
+      ],
+      "expected": {
+        "same": "none"
+      }
+    },
+    {
+      "id": "topics-related-is-not-same",
+      "kind": "topics",
+      "proposed": {
+        "name": "Food History",
+        "description": "How dishes and eating habits came about"
+      },
+      "topics": [
+        {
+          "name": "Printing",
+          "description": "Presses, ink and paper"
+        },
+        {
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
+        }
+      ],
+      "expected": {
+        "same": "none"
+      }
+    },
+    {
+      "id": "topics-other-order",
+      "kind": "topics",
+      "proposed": {
+        "name": "Artificial Intelligence Safety",
+        "description": "Keeping AI systems under control"
+      },
+      "topics": [
+        {
+          "name": "AI Alignment",
+          "description": "Making AI systems do what people intend, safely"
+        },
+        {
+          "name": "Printing",
+          "description": "Presses, ink and paper"
+        },
+        {
+          "name": "Databases",
+          "description": "Storing and querying data"
+        },
+        {
+          "name": "Machine Learning",
+          "description": "Training models on data"
+        },
+        {
+          "name": "Cooking",
+          "description": "Recipes and technique in the kitchen"
+        }
+      ],
+      "expected": {
+        "same": "topic_0"
+      }
     }
   ]
 }

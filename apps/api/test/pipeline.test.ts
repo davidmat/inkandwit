@@ -10,6 +10,7 @@ import {
   fetchPage,
   handleBatch,
   MAX_ATTEMPTS,
+  messageOf,
   meteredRepair,
   type PipelineMessage,
   recoverStalledJobs,
@@ -18,7 +19,7 @@ import {
   visibleTextLength,
 } from "../src/pipeline";
 import recorded from "./fixtures/repair-response.json";
-import { createUser, noFetch, queued, testEnv } from "./helpers";
+import { ARTICLE, call, createUser, drainQueue, noFetch, queued, testEnv } from "./helpers";
 import { article, clearQueue, saveAndProcess } from "./intelligence";
 
 const longPage = `<html><body><article>${"<p>Readable server-rendered text. </p>".repeat(40)}</article></body></html>`;
@@ -466,6 +467,182 @@ describe("stalled stages", () => {
     expect(await job(itemId)).toMatchObject({ status: "failed" });
     const item = await new Library(env.DB, user.id).getItem(itemId);
     expect(item?.enrichment).toBe("failed");
+  });
+
+  /** A page saved from its address, with nothing of it done yet. */
+  const waiting = async (cookie: string) => {
+    const url = `https://example.com/waiting-${crypto.randomUUID()}`;
+    const answer = await call("/items", { method: "POST", cookie, body: JSON.stringify({ url }) });
+    return ((await answer.json()) as { id: string }).id;
+  };
+  const sweeps = async (itemId: string, times: number) => {
+    let sent = 0;
+    for (let i = 0; i < times; i++) {
+      await env.DB.prepare(
+        "UPDATE jobs SET updated_at = ? WHERE item_id = ? AND status IN ('queued', 'running')",
+      )
+        .bind(stalled, itemId)
+        .run();
+      clearQueue();
+      await recoverStalledJobs(testEnv);
+      sent += queued.filter((message) => "itemId" in message && message.itemId === itemId).length;
+    }
+    clearQueue();
+    return sent;
+  };
+  /** The faults told to the keeper while this runs, by their names. */
+  const faults = async (during: () => Promise<void>) => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await during();
+      return JSON.stringify([log.mock.calls, error.mock.calls]).match(/stage\.failed/g) ?? [];
+    } finally {
+      log.mockRestore();
+      error.mockRestore();
+    }
+  };
+
+  it("leaves an item in Deleted as it is, and runs its stage once it is restored (#822)", async () => {
+    const user = await createUser();
+    for (const state of ["queued", "running"]) {
+      clearQueue();
+      const itemId = await waiting(user.cookie);
+      await call(`/items/${itemId}`, { method: "DELETE", cookie: user.cookie });
+      // Its message arrives, finds nothing to do and is gone.
+      await drainQueue(noFetch);
+      await env.DB.prepare("UPDATE jobs SET status = ? WHERE item_id = ?")
+        .bind(state, itemId)
+        .run();
+      const told = await faults(async () => {
+        expect(await sweeps(itemId, MAX_ATTEMPTS + 2)).toBe(0);
+        // A run that was under way when the item went, and failed for good, fails nothing either.
+        await new Library(env.DB, user.id).recordFailure(itemId, "snapshot", "it did not answer");
+      });
+      expect(told).toEqual([]);
+      const row = await env.DB.prepare("SELECT status FROM items WHERE id = ?")
+        .bind(itemId)
+        .first<{ status: string }>();
+      expect(row?.status).toBe("queued");
+
+      const restored = await call(`/items/${itemId}/restore`, {
+        method: "POST",
+        cookie: user.cookie,
+      });
+      expect(restored.status).toBe(200);
+      expect(await sweeps(itemId, 1)).toBe(1);
+      queued.push({ stage: "snapshot", userId: user.id, itemId });
+      await drainQueue({ ...noFetch, fetchPage: async () => ARTICLE });
+      const item = await new Library(env.DB, user.id).getItem(itemId);
+      expect(item).toMatchObject({ status: "ready", enrichment: "done" });
+    }
+  });
+
+  it("tells no fault and starts nothing for an item that went to Deleted while its stage ran (#822)", async () => {
+    const user = await createUser();
+    for (const stage of ["snapshot", "transcribe"] as const) {
+      for (const deleted of [true, false]) {
+        clearQueue();
+        const itemId = await waiting(user.cookie);
+        clearQueue();
+        await env.DB.prepare(
+          `INSERT OR REPLACE INTO jobs (id, user_id, item_id, stage, target_id, status, attempts, created_at, updated_at)
+           VALUES (?, ?, ?, ?, '', 'queued', 0, 1, 1)`,
+        )
+          .bind(crypto.randomUUID(), user.id, itemId, stage)
+          .run();
+        // A mistake of ours in the middle of the run, on the message's last try.
+        const broken = async (): Promise<never> => {
+          if (deleted)
+            await env.DB.prepare("UPDATE items SET deleted_at = 1 WHERE id = ?").bind(itemId).run();
+          throw new ReferenceError("pages is not defined");
+        };
+        const claim = vi.spyOn(Library.prototype, "claim").mockImplementation(broken);
+        const message = { stage, userId: user.id, itemId } as const;
+        let ran: string[] = [];
+        const told = await faults(async () => {
+          queued.push(message);
+          ran = (await drainQueue(noFetch, MAX_ATTEMPTS)).map(({ body }) => body.stage);
+        });
+        claim.mockRestore();
+        expect(told.length > 0, `${stage} ${deleted}`).toBe(!deleted);
+        // A failed transcript is followed by the summary, and one that waits by nothing.
+        expect(ran).toEqual(stage === "transcribe" && !deleted ? [stage, "enrich"] : [stage]);
+      }
+    }
+  });
+
+  it("ends the summary of an item marked do not process, whatever the sweeps (#822)", async () => {
+    const user = await createUser();
+    const itemId = await saveAndProcess(
+      user.cookie,
+      "https://example.com/marked-while-it-waits",
+      article("Marked", ["A page marked while its summary waits for its turn. ".repeat(8)]),
+    );
+    await stall(itemId, "queued", 0);
+    await env.DB.prepare("UPDATE items SET enrichment = 'pending' WHERE id = ?").bind(itemId).run();
+    await call(`/items/${itemId}`, {
+      method: "PATCH",
+      cookie: user.cookie,
+      body: JSON.stringify({ doNotProcess: true }),
+    });
+    const told = await faults(async () => {
+      clearQueue();
+      queued.push({ stage: "enrich", userId: user.id, itemId });
+      await drainQueue(noFetch);
+      expect(await job(itemId)).toMatchObject({ status: "done" });
+      expect(await sweeps(itemId, MAX_ATTEMPTS + 2)).toBe(0);
+    });
+    expect(told).toEqual([]);
+    const item = await new Library(env.DB, user.id).getItem(itemId);
+    expect(item?.enrichment).toBe("skipped");
+
+    // One that has its summary already, and was to get another, still has it.
+    await stall(itemId, "queued", 0);
+    await env.DB.prepare("UPDATE items SET enrichment = 'done' WHERE id = ?").bind(itemId).run();
+    queued.push({ stage: "enrich", userId: user.id, itemId });
+    await drainQueue(noFetch);
+    expect(await job(itemId)).toMatchObject({ status: "done" });
+    expect((await new Library(env.DB, user.id).getItem(itemId))?.enrichment).toBe("done");
+  });
+
+  it("leaves no stage it claimed running, for an item in Deleted or marked (#822)", async () => {
+    const user = await createUser();
+    const STAGES = ["snapshot", "extract", "transcribe", "visual", "enrich"] as const;
+    const TARGETED = [
+      ["transcribe", "https://cdn.example/a.mp3"],
+      ["visual", "picture-of-nothing"],
+      ["connect", "no-such-highlight"],
+    ] as const;
+    const jobs = [...STAGES.map((stage) => [stage, ""] as const), ...TARGETED];
+    for (const change of ["deleted_at = 1", "do_not_process = 1"]) {
+      const itemId = await saveAndProcess(
+        user.cookie,
+        `https://example.com/every-stage-${change.length}`,
+        article("Every stage", ["A page every stage of the queue is asked about. ".repeat(8)]),
+      );
+      clearQueue();
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE items SET ${change} WHERE id = ?`).bind(itemId),
+        env.DB.prepare("DELETE FROM jobs WHERE item_id = ?").bind(itemId),
+        ...jobs.map(([stage, target]) =>
+          env.DB.prepare(
+            `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, attempts, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'queued', 0, 1, 1)`,
+          ).bind(crypto.randomUUID(), user.id, itemId, stage, target),
+        ),
+      ]);
+      for (const [stage, target] of jobs) {
+        queued.push(messageOf(user.id, itemId, stage, target));
+        await drainQueue({ ...noFetch, fetchPage: async () => ARTICLE });
+      }
+      const { results } = await env.DB.prepare(
+        "SELECT stage, target_id FROM jobs WHERE item_id = ? AND status = 'running'",
+      )
+        .bind(itemId)
+        .all();
+      expect(results, change).toEqual([]);
+    }
   });
 
   it("waits out the holder's lease when a stage is busy, instead of using up the retries", async () => {

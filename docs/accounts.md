@@ -149,7 +149,7 @@ A post read from X is booked to the member whose save caused the read, at what X
 
 ### Room for files
 
-What an account keeps in files is measured from the files themselves (decision 870). The background job **Stored files** (`storage`) lists each account's files once a day and keeps the sum; **Run now** measures at once. Between two measurements the number follows what is known: a large file is added as it is kept, and the files of an item deleted permanently are taken off. So the limit holds at once, and deleting makes room at once.
+What an account keeps in files is measured from the files themselves (decision 870). The background job **Stored files** (`storage`) lists each account's files once a day and keeps the sum; **Run now** measures at once. Between two measurements the number follows what is known: a large file is added as it is kept, and the files of an item deleted permanently, or of a deleted capture, are taken off. So the limit holds at once, and deleting makes room at once.
 
 At the limit four things find no room:
 

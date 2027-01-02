@@ -86,7 +86,11 @@ describe("bindings", () => {
       "0087_feed_readings_and_sites.sql",
       "0088_chat_answers.sql",
       "0089_pages_checked.sql",
-      "0090_usage_model.sql",
+      "0090_set_by.sql",
+      "0091_items_purging.sql",
+      "0092_foreign_key_indexes.sql",
+      "0093_search_entries.sql",
+      "0094_usage_model.sql",
     ]);
   });
 

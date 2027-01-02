@@ -64,7 +64,7 @@ When somebody reads a feed that has failed for a week, an [alert](operations.md#
 
 ### Politeness
 
-Every request names `LibraryBot` and the page [inkandwit.app/bot](https://inkandwit.app/bot), which tells a site's owner what is read, how often and how to turn it away (`packages/schema/src/robot.ts`, `apps/site/bot.html`). The site's `robots.txt` is read at most once a day and honoured, under that name. A page is asked for conditionally where the site allows it, goes through the same guard as every other fetch (public hosts only, 20 seconds, 3 MB), and is never opened in a browser to get around a refusal.
+Every request names `LibraryBot` and the page [inkandwit.app/bot](https://inkandwit.app/bot), which tells a site's owner what is read, how often and how to turn it away (`packages/schema/src/robot.ts`, `apps/site/bot.html`). The site's `robots.txt` is read at most once a day and honoured, under that name. Only the rules for that name are kept, for a day, and of at most 2,000 sites (decision 1514). A site whose rules for it come to more than 16 KB is taken to allow nothing. A page is asked for conditionally where the site allows it, goes through the same guard as every other fetch (public hosts only, 20 seconds, 3 MB), and is never opened in a browser to get around a refusal.
 
 ## In the admin portal
 

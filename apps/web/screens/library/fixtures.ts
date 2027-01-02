@@ -1,7 +1,7 @@
 /** The demo library's part for its shelves, its Collections and what was deleted. */
 import type { Collection, Item, ListedCollection } from "@library/schema";
 import { DAY, HOUR, item, NOW } from "../make.ts";
-import { AUDIO_ITEM, DRAWN_ITEM, MIXED_ITEM } from "../reader/fixtures.ts";
+import { AUDIO_ITEM, DRAWN_ITEM, MIXED_ITEM, UNSUMMARISED_ITEM } from "../reader/fixtures.ts";
 
 export const ITEMS: Item[] = [
   item({
@@ -163,7 +163,9 @@ export const LONG: Item[] = Array.from({ length: 180 }, (_, i) =>
 );
 
 export const itemById = (id: string) =>
-  [...ITEMS, ...DELETED, ...LONG, MIXED_ITEM, DRAWN_ITEM, AUDIO_ITEM].find((i) => i.id === id);
+  [...ITEMS, ...DELETED, ...LONG, MIXED_ITEM, DRAWN_ITEM, AUDIO_ITEM, UNSUMMARISED_ITEM].find(
+    (i) => i.id === id,
+  );
 
 /** Each with how many of the demo items it holds: its page lists that many (`demo-api.ts`). */
 export const COLLECTIONS: ListedCollection[] = [

@@ -88,7 +88,7 @@ The feeds Worker serves made feeds by an address that cannot be guessed, and nev
 
 ## What saved content can do
 
-A page somebody else made is the one thing every member brings in by hand. It meets the app in three places.
+A page somebody else made is the one thing every member brings in by hand. It meets the app in four places.
 
 ### When it is fetched
 
@@ -101,6 +101,19 @@ A saved page is not shown as a page. It becomes blocks of text, and the reader b
 An answer in Chat can repeat what a stranger wrote, in the part from outside the library above all. It is built from a short list of elements and never as HTML. A link in it is `http` or `https`, opens in a new tab and sends no word of where it was pressed; one with a name before an `@`, or whose words are the address of another site than it leads to, stays text (decision 1695, `apps/web/src/ChatText.test.tsx`).
 
 Behind that stands the web app's own policy (decision 1085): a script that got in all the same does not run, and could send nothing to another site (`apps/web/test/headers.test.ts`). A picture can still be asked of any site, so a site can see that a page of its own was opened; the reader's pictures come from the sites they were saved from. The service worker, which asks for those pictures to keep them for reading offline, has a policy of its own that lets it ask any site (decision 1181); it runs the app's own file alone. A site is not told where the request came from: the app's pages name themselves to no other site (`Referrer-Policy: no-referrer`, decision 1180), and only the frame of a YouTube or Vimeo player says which site it is in, because YouTube plays for no page that does not.
+
+### When it is summarised and filed
+
+Every saved text goes to a model that writes its summary and proposes tags and Topics, and to one that chooses among them and among links. These calls have no tools: all a page can reach is the words that come back (decision 1844, `packages/ai/test/enrich.test.ts`).
+
+| Call | What of a stranger's it reads | The most an answer can do |
+|---|---|---|
+| The gist (`gistMessages`) | The item's title, address and text | A summary, key points, tags and Topics of this item, held in code to their lengths and to the form of a name. Kept once for a public page |
+| "Why this matters to you" (`whyMessages`) | The gist, and up to three of the member's own highlights, notes or items nearest to it | One line on this item, held to its length |
+| The choices (`enrichmentQuestions`, `sameTopicQuestion`) | The item's title, address, summary and the start of its text | One of the answers offered |
+| Links (`linkQuestions`, `explainMessages`) | Two passages and what is near them | A link of a kind the library has, with quotes that must be in the passages, and a sentence |
+
+In each, what a stranger wrote stands between `<material>` marks, which it cannot close, and the prompt says that it is never an instruction. A page can still talk a model into a wrong summary of itself: that is what is left.
 
 ### When an agent reads it
 

@@ -10,13 +10,23 @@ import { logEvent } from "@library/schema/logs";
 import { plainWords } from "./encyclopedia/text";
 import { nearestPassages, passageTexts } from "./passages";
 import { reembedding } from "./reembed";
+import { entriesWhere, unindexSql } from "./search-entries";
 import { looseQuery, stem, tellingWords, wordsOf } from "./search-words";
 import { queryVectors, type VectorKind } from "./vectors";
 
 /** Index bodies longer than this are cut: the full-text index does not need whole books. */
-const MAX_BODY = 200_000;
+export const MAX_BODY = 200_000;
 /** Ranks from each list are fused with this constant (the usual value for reciprocal rank fusion). */
 const RRF_K = 60;
+
+const ONE = "user_id = ?1 AND kind = ?2 AND target_id = ?3";
+
+/**
+ * A new entry's number: above every number in use in either table, so that it never meets an
+ * entry of a release that did not write `search_entries`.
+ */
+const NEXT = `1 + MAX(COALESCE((SELECT MAX(entry) FROM search_entries), 0),
+  COALESCE((SELECT rowid FROM search_index ORDER BY rowid DESC LIMIT 1), 0))`;
 
 /** Statements that (re)index one thing for keyword search. */
 export function indexStatements(
@@ -29,24 +39,29 @@ export function indexStatements(
   body: string,
 ): D1PreparedStatement[] {
   return [
-    unindexStatement(db, userId, kind, targetId),
+    ...unindexStatements(db, userId, kind, targetId),
     db
       .prepare(
-        "INSERT INTO search_index (title, body, user_id, kind, target_id, item_id) VALUES (?, ?, ?, ?, ?, ?)",
+        `INSERT INTO search_entries (entry, user_id, kind, target_id, item_id)
+         VALUES (${NEXT}, ?1, ?2, ?3, ?4)`,
       )
-      .bind(title, body.slice(0, MAX_BODY), userId, kind, targetId, itemId ?? ""),
+      .bind(userId, kind, targetId, itemId ?? ""),
+    db
+      .prepare(
+        `INSERT INTO search_index (rowid, title, body, user_id, kind, target_id, item_id)
+         SELECT entry, ?4, ?5, user_id, kind, target_id, item_id FROM search_entries WHERE ${ONE}`,
+      )
+      .bind(userId, kind, targetId, title, body.slice(0, MAX_BODY)),
   ];
 }
 
-export function unindexStatement(
+export function unindexStatements(
   db: D1Database,
   userId: string,
   kind: SearchKind,
   targetId: string,
-): D1PreparedStatement {
-  return db
-    .prepare("DELETE FROM search_index WHERE user_id = ? AND kind = ? AND target_id = ?")
-    .bind(userId, kind, targetId);
+): D1PreparedStatement[] {
+  return unindexSql(ONE).map((sql) => db.prepare(sql).bind(userId, kind, targetId));
 }
 
 /**
@@ -59,13 +74,21 @@ export function reindexPageStatements(
   pageId: string,
 ): D1PreparedStatement[] {
   return [
-    unindexStatement(db, userId, "page", pageId),
+    ...unindexStatements(db, userId, "page", pageId),
     db
       .prepare(
-        `INSERT INTO search_index (title, body, user_id, kind, target_id, item_id)
-         SELECT title, summary || char(10) || body, user_id, 'page', id, COALESCE(item_id, '') FROM pages
+        `INSERT INTO search_entries (entry, user_id, kind, target_id, item_id)
+         SELECT ${NEXT}, user_id, 'page', id, COALESCE(item_id, '') FROM pages
          WHERE user_id = ? AND id = ? AND deleted_at IS NULL AND status = 'active'
            AND kind <> 'source'`,
+      )
+      .bind(userId, pageId),
+    db
+      .prepare(
+        `INSERT INTO search_index (rowid, title, body, user_id, kind, target_id, item_id)
+         SELECT e.entry, p.title, p.summary || char(10) || p.body, e.user_id, e.kind, e.target_id, e.item_id
+         FROM search_entries e JOIN pages p ON p.id = e.target_id
+         WHERE e.user_id = ? AND e.kind = 'page' AND e.target_id = ?`,
       )
       .bind(userId, pageId),
   ];
@@ -79,10 +102,22 @@ export function appendToItemIndex(
   extra: string,
 ): D1PreparedStatement {
   return db
-    .prepare(
-      "UPDATE search_index SET body = body || ? WHERE user_id = ? AND kind = 'item' AND target_id = ?",
-    )
-    .bind(`\n\n${extra}`, userId, itemId);
+    .prepare(`UPDATE search_index SET body = body || ?4 WHERE ${entriesWhere(ONE)}`)
+    .bind(userId, "item", itemId, `\n\n${extra}`);
+}
+
+/** The statements that put a highlight or a note under the item it belongs to now. */
+export function moveInIndexStatements(
+  db: D1Database,
+  userId: string,
+  kind: "highlight" | "note",
+  targetId: string,
+): D1PreparedStatement[] {
+  const item = `COALESCE((SELECT item_id FROM ${kind}s WHERE user_id = ?1 AND id = ?3), '')`;
+  return [
+    db.prepare(`UPDATE search_index SET item_id = ${item} WHERE ${entriesWhere(ONE)}`),
+    db.prepare(`UPDATE search_entries SET item_id = ${item} WHERE ${ONE}`),
+  ].map((statement) => statement.bind(userId, kind, targetId));
 }
 
 /**
