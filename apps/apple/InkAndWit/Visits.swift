@@ -62,11 +62,12 @@ final class Visits {
         if case .page(let html) = sight, library.kept.item(item.id)?.status == .failed {
             do {
                 _ = try await library.api.save(item.url, html: html)
-            } catch let failure as Failure where failure.isOffline || failure.canPass {
-                outcome = .away
-            } catch {
+            } catch let failure as Failure where failure.status == 422 {
                 // The library saw that it was a check, or no article.
                 outcome = .asks
+            } catch {
+                // No connection, a session that ended, a full day: none says anything of the page.
+                outcome = .away
             }
             guard !Task.isCancelled else { return }
         }

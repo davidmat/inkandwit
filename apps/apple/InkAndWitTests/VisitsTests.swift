@@ -77,6 +77,18 @@ import WebKit
         #expect(visits.asks("a"))
     }
 
+    @Test(arguments: [401, 403, 426, 503])
+    func aRefusalThatSaysNothingOfThePageIsNotHeldAgainstIt(status: Int) async throws {
+        let server = Server()
+        let library = await refused(server)
+        server.instead = { $0.method == "POST" ? (#"{"error":"Not now."}"#, status) : nil }
+        let visits = Visits(settings: settings) { _, _ in .page("<p>The article</p>") }
+        visits.go(library)
+        await visits.running?.value
+        #expect(!visits.asks("a"))
+        #expect(settings.dictionary(forKey: "visits") == nil, "it is tried again another time")
+    }
+
     @Test func whatCouldNotBeReachedIsTriedWhenTheAppIsOpenedAgain() async throws {
         let server = Server()
         let library = await refused(server)

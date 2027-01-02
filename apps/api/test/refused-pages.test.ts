@@ -2,6 +2,7 @@
 import { env } from "cloudflare:test";
 import { ItemContent, SaveResponse, SyncPage } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { BLUESKY_GONE } from "../src/integrations/posts";
 import { Refused, SAVE_IT_YOURSELF } from "../src/reasons";
 import { goneMessage, refusedMessage } from "../src/what-came";
 import { call, createUser, drainQueue, noFetch, queued } from "./helpers";
@@ -84,10 +85,12 @@ describe("a page the site refuses our server", () => {
     const { cookie } = await createUser();
     const url = "https://www.example-news.com/gone";
     const { id } = await save(cookie, { url });
-    await env.DB.prepare("UPDATE items SET status = 'failed', error = ? WHERE id = ?")
-      .bind(goneMessage(url), id)
-      .run();
-    expect(await itemOf(cookie, id)).not.toHaveProperty("refused");
+    for (const gone of [goneMessage(url), BLUESKY_GONE]) {
+      await env.DB.prepare("UPDATE items SET status = 'failed', error = ? WHERE id = ?")
+        .bind(gone, id)
+        .run();
+      expect(await itemOf(cookie, id)).not.toHaveProperty("refused");
+    }
     queued.length = 0;
   });
 });
