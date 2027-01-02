@@ -236,7 +236,9 @@ export async function fetchPage(
   try {
     // Through the integrations gateway (decision 844), which throws while the admin has page
     // rendering switched off.
-    const rendered = await renderPage(env, url);
+    // The browser opens the address the page is kept under, where that is another than the link's:
+    // a site may send our fetch one way and a browser another.
+    const rendered = await renderPage(env, movedTo(url, address) ? address : url);
     const site = rendered.site ?? 200;
     if (rendered.html) {
       const renderedWall = botWall(rendered.html);
