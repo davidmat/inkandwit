@@ -25,6 +25,12 @@ export const WATCH_FOR_MS = 5 * 60_000;
 const LEAST = 60;
 /** With less than this left, nothing is asked again for it. */
 const NOTHING_LEFT = 5;
+/**
+ * The model also ends an answer by itself long before the stretch ends: on staging it wrote down
+ * two minutes of a talk of two hours, in valid JSON. With more than this left after the last line,
+ * the rest counts as not heard.
+ */
+const QUIET = 3 * 60;
 
 /** What is kept of a video until it was watched to its end. */
 interface Kept {
@@ -58,6 +64,8 @@ interface Stretch {
   start: number;
   /** Null for the whole of a video whose page does not say how long it is. */
   end: number | null;
+  /** Answers that held nothing of it. */
+  empty?: number;
   /** What was heard; missing until it is watched. */
   heard?: { cues: Cue[]; language: string | null; partial: boolean };
 }
@@ -107,6 +115,15 @@ class WentBack extends Error {
   }
 }
 
+type Answer = Awaited<ReturnType<typeof watchTranscript>>;
+
+/** Where an answer stops when that is before its stretch does: what is said from there is missing. */
+function endsAt({ cues, partial, until }: Answer, end: number | null): number | undefined {
+  const last = cues.at(-1)?.end;
+  if (until !== undefined || end === null || partial || last === undefined) return until;
+  return last < end - QUIET ? last : undefined;
+}
+
 export async function watchWhole(
   bucket: R2Bucket,
   key: string,
@@ -137,7 +154,8 @@ export async function watchWhole(
     const { start, end } = stretch;
     const clip =
       end !== null && all.length > 1 ? { start, end, of: all.at(-1)?.end ?? end } : undefined;
-    const { until, ...heard } = await once(
+    const asking = Date.now();
+    const answer: Answer = await once(
       clip ? ["watch", `${start}-${end}`, "told 3"] : ["watch"],
       async () => {
         const heard = await watchTranscript(models, url, "essential", clip);
@@ -146,7 +164,7 @@ export async function watchWhole(
           throw new CallTimedOut("the watch call");
         return heard;
       },
-      (heard) => !heard.partial && heard.until === undefined && heard.cues.length > 0,
+      (heard) => !heard.partial && endsAt(heard, end) === undefined && heard.cues.length > 0,
     ).catch(async (error: unknown) => {
       // It was paid for and brought nothing. A call that was refused, or not answered, was not.
       if (error instanceof CallTimedOut || error instanceof WentBack) {
@@ -156,6 +174,30 @@ export async function watchWhole(
       throw error;
     });
     asked++;
+    watched = true;
+    const until = endsAt(answer, end);
+    const { until: _, ...heard } = answer;
+    // Figures alone: what the model made of a video shows nowhere else (#1271).
+    console.info("a stretch of a video was watched", {
+      start,
+      end,
+      until: heard.cues.at(-1)?.end ?? null,
+      cues: heard.cues.length,
+      calls: asked,
+      partial: heard.partial,
+      duration_ms: Date.now() - asking,
+    });
+    // Nothing at all of a part of a long video is asked once more. Then a shorter part is quiet,
+    // and a long one is a hole that the transcript tells of.
+    if (clip && !heard.cues.length && !heard.partial) {
+      stretch.empty = (stretch.empty ?? 0) + 1;
+      if (stretch.empty < 2) {
+        await keep();
+        at--;
+        continue;
+      }
+      heard.partial = clip.end - clip.start > SHORTER;
+    }
     stretch.heard = heard;
     if (until !== undefined && end === null) heard.partial = true;
     else if (until !== undefined && end !== null && until < end - NOTHING_LEFT) {
@@ -163,7 +205,6 @@ export async function watchWhole(
       all.splice(at + 1, 0, { start: until, end });
     }
     await keep();
-    watched = true;
   }
   const heard = all.flatMap((stretch) => stretch.heard ?? []);
   const partial = heard.length < all.length || heard.some((part) => part.partial);

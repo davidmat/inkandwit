@@ -393,6 +393,8 @@ describe("a long video (#1134)", () => {
         asked.push(clip);
         onAsked();
         const segment = JSON.stringify({ start: 5, end: 9, text: `Said after ${from} seconds.` });
+        const length = Number(to) - Number(from);
+        const last = JSON.stringify({ start: length - 9, end: length - 1, text: `And to ${to}.` });
         const broken = breaksAt.includes(clip);
         return {
           candidates: [
@@ -400,7 +402,7 @@ describe("a long video (#1134)", () => {
               content: {
                 parts: [
                   {
-                    text: `{"language":"en","segments":[${segment}${broken ? ',{"start":16,"end"' : "]}"}`,
+                    text: `{"language":"en","segments":[${segment},${broken ? '{"start":16,"end"' : `${last}]}`}`,
                   },
                 ],
               },
@@ -428,7 +430,7 @@ describe("a long video (#1134)", () => {
       await (await call(`/items/${item}/content`, { cookie })).json(),
     );
     const last = blocks.at(-1);
-    expect(last?.type === "paragraph" && last.time?.start).toBe(3605);
+    expect(last?.type === "paragraph" && last.time?.start).toBe(5391);
     expect((await media(item, cookie)).transcript).toMatchObject({
       status: "done",
       partial: false,
@@ -532,11 +534,59 @@ describe("a long video (#1134)", () => {
     };
     expect(await tries("test/never-an-end", true)).toMatchObject({
       partial: true,
-      cues: [{ start: 5 }],
+      cues: [{ start: 5 }, { start: 1791 }],
     });
     expect(asked).toBe(mostCalls(HOUR));
     await expect(tries("test/never-heard", false)).rejects.toBeInstanceOf(NeverHeard);
     expect(asked).toBe(mostCalls(HOUR));
+  });
+
+  it("counts an answer only for as far as it got (#1271)", async () => {
+    const once = <T>(_: string[], work: () => Promise<T>) => work();
+    // `says` gives the lines of an answer, by the second each begins at.
+    const watch = async (key: string, says: (from: number, to: number) => number[]) => {
+      const asked: string[] = [];
+      const runner: Runner = async (_model, request) => {
+        const sent = JSON.stringify(request);
+        const from = Number(/"startOffset":"(\d+)s"/.exec(sent)?.[1] ?? 0);
+        const to = Number(/"endOffset":"(\d+)s"/.exec(sent)?.[1]);
+        asked.push(`${from}-${to}`);
+        const segments = says(from, to).map((start) => ({
+          start,
+          end: start + 5,
+          text: `Said at second ${start} of the talk.`,
+        }));
+        return {
+          candidates: [
+            { content: { parts: [{ text: JSON.stringify({ language: "en", segments }) }] } },
+          ],
+          usageMetadata: { promptTokenCount: 20_000, candidatesTokenCount: 800 },
+        };
+      };
+      const gate = { admit: async () => true, record: async () => {} };
+      const models = new Models(workloadConfig(env), runner, gate);
+      const url = "https://www.youtube.com/watch?v=endsEarly11";
+      return { asked, ...(await watchWhole(env.SNAPSHOTS, key, models, url, HOUR, once)) };
+    };
+    // Two minutes of the first half hour, as on staging, and then all of the rest.
+    let first = true;
+    const early = await watch("test/ends-early", (from, to) => {
+      const lines = first ? [from, from + 115] : [from, to - 10];
+      first = false;
+      return lines;
+    });
+    expect(early.asked).toEqual(["0-1800", "120-1800", "1800-3600"]);
+    expect(early.partial).toBe(false);
+    // Nothing of the second half hour, twice: the transcript says that parts are missing.
+    const hole = await watch("test/a-hole", (from, to) => (from < 1800 ? [from, to - 10] : []));
+    expect(hole.asked).toEqual(["0-1800", "1800-3600", "1800-3600"]);
+    expect(hole.partial).toBe(true);
+    // Five minutes of music at the end are no hole.
+    const music = await watch("test/ends-in-music", (from, to) =>
+      from < 3300 ? [from, to === 3600 ? 3295 : to - 10] : [],
+    );
+    expect(music.asked).toEqual(["0-1800", "1800-3600", "3300-3600", "3300-3600"]);
+    expect(music.partial).toBe(false);
   });
 
   it("is not done with lines that were said elsewhere, when the model begins again", async () => {
