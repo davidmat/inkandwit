@@ -720,8 +720,9 @@ mark {
     width: min(100%, 310px);
   }
 
+  /* Cut between two paragraphs of the Encyclopedia's page, so that no line is halved. */
   .shot img {
-    aspect-ratio: 390 / 500;
+    aspect-ratio: 390 / 486;
     object-fit: cover;
     object-position: top;
   }
