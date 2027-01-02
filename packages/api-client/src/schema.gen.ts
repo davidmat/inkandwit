@@ -3918,6 +3918,7 @@ export interface components {
             blocks: components["schemas"]["Block"][];
             extractor: components["schemas"]["ExtractorInfo"];
             quality: number;
+            missing?: string;
         };
         ItemEnrichment: {
             itemId: string;
@@ -4492,7 +4493,15 @@ export interface components {
                 width: number;
                 height: number;
                 spans: components["schemas"]["PdfSpan"][];
+                links?: components["schemas"]["PdfLink"][];
             }[];
+        };
+        PdfLink: {
+            href: string;
+            x: number;
+            y: number;
+            w: number;
+            h: number;
         };
         PdfSpan: {
             o: number;

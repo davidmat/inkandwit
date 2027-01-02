@@ -11,8 +11,10 @@ import { DOMParser } from "linkedom";
 import { htmlToBlocks } from "./blocks";
 import { parseDocument } from "./dom";
 import { isDrawingBlock, withRoomForDrawings } from "./drawing";
+import { headChapter, readContents, removeHidden } from "./epub-contents";
+import { UnreadableFile } from "./file-faults";
 
-export const EPUB_EXTRACTOR = { name: "epub", version: "2" } as const;
+export const EPUB_EXTRACTOR = { name: "epub", version: "3" } as const;
 
 /** How an image block of a book names one of its images until the API stores them. */
 export const EPUB_IMAGE_PREFIX = "epub-image:";
@@ -38,7 +40,7 @@ const IMAGE_TYPES: Record<string, string> = {
 export interface EpubExtraction {
   blocks: Block[];
   images: EpubImage[];
-  /** Chapters over the chapter limit, left out of the text (#251). */
+  /** Chapters over the chapter limit, or that could not be read, left out of the text (#251, #1108). */
   chaptersLeftOut: number;
   /** Images the book shows that were left out at the limits (their captions stay) (#251). */
   imagesLeftOut: number;
@@ -55,6 +57,36 @@ function parseXml(text: string): Document {
 function byLocalName(root: Document | Element, name: string): Element[] {
   return Array.from(root.querySelectorAll("*")).filter(
     (el) => (el.localName ?? el.tagName).replace(/^.*:/, "").toLowerCase() === name,
+  );
+}
+
+/** A text file of the book, in the encoding its first bytes or its XML declaration give it. */
+function decoded(bytes: Uint8Array): string {
+  const [a, b] = bytes;
+  let encoding = "utf-8";
+  if ((a === 0xff && b === 0xfe) || (a === 0x3c && b === 0)) encoding = "utf-16le";
+  else if ((a === 0xfe && b === 0xff) || (a === 0 && b === 0x3c)) encoding = "utf-16be";
+  else
+    encoding =
+      /^(?:\u00ef\u00bb\u00bf)?\s*<\?xml[^>]*?\sencoding\s*=\s*["']([\w.:-]+)/.exec(
+        strFromU8(bytes.subarray(0, 200), true),
+      )?.[1] ?? encoding;
+  // A declaration read as plain letters cannot be one of UTF-16.
+  if (/^utf-?16$/i.test(encoding)) encoding = "utf-8";
+  try {
+    return new TextDecoder(encoding).decode(bytes);
+  } catch {
+    return new TextDecoder().decode(bytes);
+  }
+}
+
+/**
+ * Whether the chapters themselves are encrypted, as a shop's copy protection (DRM) does. Fonts
+ * alone may be scrambled in a book anybody can read.
+ */
+function isProtected(encryption: string, chapters: Set<string>): boolean {
+  return byLocalName(parseXml(encryption), "cipherreference").some((reference) =>
+    chapters.has(resolvePath("", reference.getAttribute("URI") ?? "")),
   );
 }
 
@@ -222,15 +254,16 @@ function directory(data: Uint8Array, limits: EpubLimits): Map<string, ZipEntry> 
       end = at;
       break;
     }
-  if (end < 0) throw new Error("the EPUB is not a zip archive");
+  if (end < 0) throw new UnreadableFile("not-a-book", "the EPUB is not a zip archive");
   const count = view.getUint16(end + 10, true);
   let at = view.getUint32(end + 16, true);
-  if (count === 0xffff || at === 0xffffffff) throw new Error("the EPUB uses ZIP64");
-  if (count > limits.entries) throw new Error("the EPUB has too many files");
+  if (count === 0xffff || at === 0xffffffff)
+    throw new UnreadableFile("too-large", "the EPUB uses ZIP64");
+  if (count > limits.entries) throw new UnreadableFile("too-large", "the EPUB has too many files");
   const entries = new Map<string, ZipEntry>();
   for (let i = 0; i < count; i++) {
     if (at + 46 > data.length || view.getUint32(at, true) !== 0x02014b50)
-      throw new Error("the EPUB's file list is damaged");
+      throw new UnreadableFile("damaged", "the EPUB's file list is damaged");
     const nameLength = view.getUint16(at + 28, true);
     // A name is UTF-8 only when the entry says so (flag bit 11); otherwise it is read as Latin-1,
     // as unzip tools and fflate's own unzipSync read it.
@@ -243,7 +276,7 @@ function directory(data: Uint8Array, limits: EpubLimits): Map<string, ZipEntry> 
       offset: view.getUint32(at + 42, true),
     };
     if (entry.compressed === 0xffffffff || entry.size === 0xffffffff || entry.offset === 0xffffffff)
-      throw new Error("the EPUB uses ZIP64");
+      throw new UnreadableFile("too-large", "the EPUB uses ZIP64");
     entries.set(name, entry);
     at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
   }
@@ -255,13 +288,18 @@ function unpack(data: Uint8Array, entry: ZipEntry): Uint8Array {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const header = entry.offset;
   if (header + 30 > data.length || view.getUint32(header, true) !== 0x04034b50)
-    throw new Error("the EPUB's file list is damaged");
+    throw new UnreadableFile("damaged", "the EPUB's file list is damaged");
   const start = header + 30 + view.getUint16(header + 26, true) + view.getUint16(header + 28, true);
   const packed = data.subarray(start, start + entry.compressed);
   if (entry.method === 0) return packed.slice(0, entry.size);
-  if (entry.method !== 8) throw new Error("the EPUB uses a compression it cannot read");
+  if (entry.method !== 8)
+    throw new UnreadableFile("damaged", "the EPUB uses a compression it cannot read");
   // Inflating into a buffer of the declared size stops there, whatever the data says.
-  return inflateSync(packed, { out: new Uint8Array(entry.size) });
+  try {
+    return inflateSync(packed, { out: new Uint8Array(entry.size) });
+  } catch (error) {
+    throw new UnreadableFile("damaged", (error as Error).message);
+  }
 }
 
 /**
@@ -314,9 +352,11 @@ function archive(
     const { size } = entry;
     const cost = keep ? size : PARSED_COST * size;
     if (size > (keep ? limits.fileBytes : limits.chapterBytes))
-      throw new Error(`the EPUB's ${path} is too large`);
-    if (held + cost > limits.totalBytes) throw new Error("the EPUB is too large unpacked");
-    if (inflated + size > limits.inflatedBytes) throw new Error("the EPUB is too large unpacked");
+      throw new UnreadableFile("too-large", `the EPUB's ${path} is too large`);
+    if (held + cost > limits.totalBytes)
+      throw new UnreadableFile("too-large", "the EPUB is too large unpacked");
+    if (inflated + size > limits.inflatedBytes)
+      throw new UnreadableFile("too-large", "the EPUB is too large unpacked");
     inflated += size;
     if (keep) held += size;
     return unpack(data, entry);
@@ -334,16 +374,16 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
   const { file, image: imageFile, fits, tooLarge, has } = archive(data, limits);
   const read = (path: string): string => {
     const bytes = file(path);
-    if (!bytes) throw new Error(`the EPUB has no ${path}`);
-    return strFromU8(bytes);
+    if (!bytes) throw new UnreadableFile("not-a-book", `the EPUB has no ${path}`);
+    return decoded(bytes);
   };
   const container = parseXml(read("META-INF/container.xml"));
   const opfPath = byLocalName(container, "rootfile")[0]?.getAttribute("full-path");
-  if (!opfPath) throw new Error("the EPUB names no package document");
+  if (!opfPath) throw new UnreadableFile("not-a-book", "the EPUB names no package document");
   const opf = parseXml(read(opfPath));
   const text = (name: string) => byLocalName(opf, name)[0]?.textContent?.trim() || null;
 
-  const manifest = new Map<string, { href: string; type: string }>();
+  const manifest = new Map<string, { href: string; type: string; properties: string }>();
   for (const item of byLocalName(opf, "item")) {
     const id = item.getAttribute("id");
     const href = item.getAttribute("href");
@@ -351,8 +391,27 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
       manifest.set(id, {
         href: resolvePath(opfPath, href),
         type: item.getAttribute("media-type") ?? "",
+        properties: item.getAttribute("properties") ?? "",
       });
   }
+  const spine = byLocalName(opf, "itemref").flatMap((ref) => {
+    const entry = manifest.get(ref.getAttribute("idref") ?? "");
+    return entry && /html/.test(entry.type)
+      ? [{ href: entry.href, aside: ref.getAttribute("linear") === "no" }]
+      : [];
+  });
+  const readable = (path: string) => has(path) && !tooLarge(path);
+  const encryption = "META-INF/encryption.xml";
+  if (readable(encryption) && isProtected(read(encryption), new Set(spine.map((it) => it.href))))
+    throw new UnreadableFile("protected", "the EPUB's chapters are encrypted");
+  const nav = [...manifest.values()].find((it) => /(?:^|\s)nav(?:\s|$)/.test(it.properties))?.href;
+  const ncx = [...manifest.values()].find((it) => /dtbncx/.test(it.type))?.href;
+  const contents = readContents(
+    [nav, ncx].flatMap((path) =>
+      path && readable(path) ? [{ path, text: read(path), isNav: path === nav }] : [],
+    ),
+    resolvePath,
+  );
   const blocks: Block[] = [];
   const images = new Map<string, EpubImage>();
   // Images left out at the limits, by path: counted once each.
@@ -386,43 +445,69 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
   // Chapters past the number limit, by path: counted once each as left out.
   const pastLimit = new Set<string>();
   let chaptersLeftOut = 0;
-  for (const ref of byLocalName(opf, "itemref")) {
-    if (ref.getAttribute("linear") === "no") continue;
-    const entry = manifest.get(ref.getAttribute("idref") ?? "");
+  /** Files of the book that its chapters link to. */
+  const linked = new Set<string>();
+  const addChapter = (href: string, title?: string) => {
     // A chapter is read once, however often the spine names it.
     // A spine item whose file is missing is skipped before it counts against the chapter limit.
-    if (!entry || !/html/.test(entry.type) || chapters.has(entry.href) || !has(entry.href))
-      continue;
+    if (chapters.has(href) || !has(href)) return;
     if (chapters.size >= limits.chapters) {
-      if (!pastLimit.has(entry.href)) chaptersLeftOut++;
-      pastLimit.add(entry.href);
-      continue;
+      if (!pastLimit.has(href)) chaptersLeftOut++;
+      pastLimit.add(href);
+      return;
     }
-    chapters.add(entry.href);
-    // A chapter past the limit is left out, and the rest of the book kept (decision 710).
-    if (tooLarge(entry.href)) {
+    chapters.add(href);
+    // A chapter past the limit, or one that is no page, is left out, and the rest of the book kept
+    // (decisions 710 and 1880).
+    const document = tooLarge(href) ? null : chapterDocument(file, href);
+    if (!document) {
       chaptersLeftOut++;
-      continue;
+      return;
     }
-    const html = file(entry.href);
-    if (!html) continue;
-    const document = parseDocument(strFromU8(html));
-    if (!document.body) continue;
+    removeHidden(document);
+    headChapter(document, contents.get(href) ?? []);
+    for (const link of Array.from(document.querySelectorAll("a[href]")))
+      linked.add(resolvePath(href, link.getAttribute("href") ?? ""));
     // Each chapter counts its notes from one, and all stand in one text.
-    const places = `${entry.href}#`.replace(/\s/g, "_");
-    blocks.push(
-      ...clean(htmlToBlocks(document.body, { baseUrl: BOOK + entry.href, places }), imageAt),
-    );
-  }
+    const places = `${href}#`.replace(/\s/g, "_");
+    const read = clean(htmlToBlocks(document.body, { baseUrl: BOOK + href, places }), imageAt);
+    if (title && read.length && read[0]?.type !== "heading")
+      blocks.push({ type: "heading", level: 1, content: [{ text: title }] });
+    blocks.push(...read);
+  };
+  for (const { href, aside } of spine) if (!aside) addChapter(href);
+  // Notes kept in a file of their own, out of the way of reading: at the end, when a chapter leads
+  // to them.
+  let title: string | undefined = "Notes";
+  for (const { href, aside } of spine)
+    if (aside && href !== nav && linked.has(href)) {
+      addChapter(href, title);
+      title = undefined;
+    }
+  const authors = byLocalName(opf, "creator")
+    .filter((el) => /^(?:aut)?$/.test(el.getAttribute("opf:role") ?? ""))
+    .flatMap((el) => el.textContent?.replace(/\s+/g, " ").trim() || []);
   return {
     blocks: withRoomForDrawings(blocks),
     images: [...images.values()],
     chaptersLeftOut,
     imagesLeftOut: imagesPast.size,
     title: text("title"),
-    author: text("creator"),
+    author: [...new Set(authors)].join(", ") || null,
     language: text("language"),
   };
+}
+
+/** A chapter as a page, or null for a file that is none: an empty one, or one that is damaged. */
+function chapterDocument(file: (path: string) => Uint8Array | null, href: string): Document | null {
+  try {
+    const bytes = file(href);
+    const document = bytes ? parseDocument(decoded(bytes)) : null;
+    // Without a root element there is not even a body to ask for.
+    return document?.documentElement && document.body ? document : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The archive path of an address inside the book; a bad escape is kept as written (then not found). */

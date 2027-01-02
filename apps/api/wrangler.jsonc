@@ -32,6 +32,10 @@
     "redact_query_string": true,
     "issues": { "enabled": true }
   },
+  // CPU for one request, one run of the schedule or one batch of the queue. The default is half a
+  // minute; a long PDF with fonts of its own takes longer, and a batch can hold several (decision
+  // 1883). The environments below inherit it.
+  "limits": { "cpu_ms": 120000 },
   // Feeds: queues due source checks and expires entries (decision 150).
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
