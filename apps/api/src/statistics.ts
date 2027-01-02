@@ -498,15 +498,25 @@ export function upkeepRead(
   costMicroEur: number,
   at = now(),
 ): D1PreparedStatement[] {
-  const day = dayStart(at);
-  const figures: [string, number][] = [
+  return upkeep(db, at, [
     [STAT_UPKEEP.reads, 1],
     [STAT_UPKEEP.posts, posts],
     [STAT_UPKEEP.spend, costMicroEur],
-  ];
+  ]);
+}
+
+/** And a model call of the app's own, for the batch that books it (`UpkeepLedger`). */
+export function upkeepCall(db: D1Database, costMicroEur: number, at = now()) {
+  return upkeep(db, at, [
+    [STAT_UPKEEP.recipes, 1],
+    [STAT_UPKEEP.recipeSpend, costMicroEur],
+  ]);
+}
+
+function upkeep(db: D1Database, at: number, figures: [string, number][]): D1PreparedStatement[] {
   return figures
     .filter(([, value]) => value > 0)
-    .map(([metric, value]) => db.prepare(ADD_SQL).bind(day, metric, value));
+    .map(([metric, value]) => db.prepare(ADD_SQL).bind(dayStart(at), metric, value));
 }
 
 /** The figures of the last `days` days through today, for the portal. */

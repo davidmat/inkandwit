@@ -288,7 +288,8 @@ describe("short English summaries (decision 550)", () => {
     const calls = gateway.callsFor("summarise").length;
     await runJob(testEnv, "summaries", true);
     expect(gateway.callsFor("summarise")).toHaveLength(calls);
-  });
+    // The step runs three times over every library the test files before this one left.
+  }, 60_000);
 
   async function oldSummary(cookie: string, url: string) {
     const id = await saveAndProcess(cookie, url, PAGE);

@@ -8,7 +8,7 @@ import type { LibrarianAnswer } from "@library/schema";
 import { modelsFor } from "../../ai";
 import { type Asker, Chat, history, partialText } from "../../chat";
 import { restingNow } from "../../fair-use";
-import { search } from "../../search";
+import { search, TYPING_PATIENCE } from "../../search";
 import { OUTSIDE_MARK } from "../answer";
 import { expireAnswers } from "../answering";
 import { agentHost, MAX_TURNS, type TaskHost } from "../host";
@@ -156,7 +156,8 @@ async function hitsFor(host: TaskHost, question: string): Promise<string> {
       userId,
       question.slice(0, 300),
       // An item marked "do not process" sends none of its content to a model (decision 285).
-      { skipWithheld: true },
+      // The owner waits for these words, as when they type in the search box.
+      { skipWithheld: true, patience: TYPING_PATIENCE },
       HITS_IN_PROMPT,
     );
     const lines = results
@@ -365,8 +366,6 @@ export function stepOf(name: string, args: Record<string, unknown>): string {
       return "Kept something about you";
     case "complete_task":
       return "Marked a task done";
-    case "post_recall":
-      return "Asked you a recall question";
     case "post_card":
     case "suggest_source":
     case "suggest_collection":

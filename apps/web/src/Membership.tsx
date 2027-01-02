@@ -34,6 +34,7 @@ import { setShortcuts, useShortcuts } from "./keys";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
+import { READER_SHORTCUTS } from "./reader-keys";
 import { restingLine } from "./rest";
 import { ConnectionsSection } from "./Setup";
 import { SignInWaysSection } from "./SignInWays";
@@ -553,8 +554,9 @@ const SHORTCUTS: [string, string][] = [
   ["Enter", "Open the focused row"],
   ["e", "Mark the focused Reading row as read"],
   ["a", "Archive the focused row"],
+  ["x", "Select the focused row in the Library, for doing one thing to several"],
   ["z", "Undo a move or a delete, while its notice shows"],
-  ["Escape", "Close a menu or dialog"],
+  ["Escape", "Close a menu or dialog, or end selecting"],
 ];
 
 /** Feeds' own keys, Feedbin's (handled in `Periodicals.tsx`, decision 439). */
@@ -592,6 +594,8 @@ function ShortcutsSection() {
         </span>
       </label>
       <ShortcutList shortcuts={SHORTCUTS} />
+      <h3>In the reader</h3>
+      <ShortcutList shortcuts={READER_SHORTCUTS} />
       <h3>In Feeds</h3>
       <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
     </section>

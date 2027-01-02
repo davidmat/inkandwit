@@ -223,6 +223,13 @@ nonisolated struct CardRef: Codable, Hashable, Sendable, Identifiable {
     var type: String
     var id: String
     var label: String?
+    var quote: String?
+    var from: CardRefFrom?
+}
+
+nonisolated struct CardRefFrom: Codable, Hashable, Sendable {
+    var itemId: String
+    var title: String
 }
 
 nonisolated struct CardState: RawRepresentable, Codable, Hashable, Sendable {
@@ -361,6 +368,13 @@ nonisolated struct LibraryCollection: Codable, Hashable, Sendable, Identifiable 
 nonisolated struct CollectionDetail: Codable, Hashable, Sendable {
     var collection: LibraryCollection
     var items: [Item]
+}
+
+nonisolated struct CollectionItem: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var collectionId: String
+    var itemId: String
+    var createdAt: Double
 }
 
 nonisolated struct CollectionList: Codable, Hashable, Sendable {
@@ -555,6 +569,8 @@ nonisolated struct Enclosure: Codable, Hashable, Sendable {
     var url: String
     var type: String?
     var length: Double?
+    var duration: Double?
+    var transcript: String?
 }
 
 nonisolated struct EncyclopediaIndex: Codable, Hashable, Sendable {
@@ -732,6 +748,7 @@ nonisolated struct Item: Codable, Hashable, Sendable, Identifiable {
     var enrichment: EnrichmentStatus
     var createdAt: Double
     var updatedAt: Double
+    var deletedAt: Double?
 }
 
 nonisolated struct ItemCollections: Codable, Hashable, Sendable {
@@ -1427,6 +1444,7 @@ nonisolated struct SearchResult: Codable, Hashable, Sendable, Identifiable {
     var title: String?
     var snippet: String
     var pageKind: String?
+    var pageId: String?
     var matchedBy: [String]
     var score: Double
     var withheld: Bool?
@@ -1552,6 +1570,8 @@ nonisolated struct SyncPage: Codable, Hashable, Sendable {
     var texts: [SyncText]
     var highlights: [Highlight]
     var notes: [Note]
+    var collections: [LibraryCollection]
+    var collectionItems: [CollectionItem]
     var sources: [SyncSource]
     var entries: [Entry]
     var gone: [SyncGone]

@@ -179,7 +179,8 @@ private struct EntryReader: View {
         .navigationTitle(isTitleAway ? model.entry?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bars }
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .putsTabBarAway()
+        .keys(keys, follows: [steps.before?.id, steps.after?.id])
         .toolbarVisibility(isReadingOn ? .hidden : .automatic, for: .bottomBar)
         .fullScreenCover(item: $picture) { PictureScreen(picture: $0, page: page) }
         .task {
@@ -230,6 +231,26 @@ private struct EntryReader: View {
         } else {
             ProgressView("Loading…")
         }
+    }
+
+    private var keys: [Key: Keys.Act] {
+        var keys = steps.keys
+        if model.text != nil { keys.merge(page.keys(finds: true)) { $1 } }
+        keys.merge(page.keys(of: url, openURL)) { $1 }
+        if let entry = model.entry {
+            keys[.read] = .init(words: entry.isRead ? "Mark as Unread" : nil) {
+                app.mark(entry, read: !entry.isRead)
+            }
+            keys[.save] = .init(isOn: !entry.isSaved) { app.save(entry) }
+        }
+        if let said = model.said {
+            let isPage = said.origin == .page
+            keys[.other] = .init(
+                words: isPage ? "Show What the Feed Sent" : "Show the Full Page",
+                isOn: isPage ? said.feed : said.page != "failed"
+            ) { Task { await model.change(to: isPage ? .feed : .page) } }
+        }
+        return keys
     }
 
     private func close() {

@@ -144,13 +144,15 @@ export const JOBS: Record<
   },
   summaries: {
     name: "Summaries",
-    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Stops for an account at its allowance.",
+    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Also indexes the passages of long texts that have none yet, so search finds them by meaning. Stops for an account at its allowance.",
     counts: {
       stores: STORES_ASKED,
       storesLeft: STORES_LEFT,
       rewritten: ["summary rewritten", "summaries rewritten"],
       left: ["still to rewrite", "still to rewrite"],
       failed: ["rewrite failed", "rewrites failed"],
+      passages: ["text indexed by passage", "texts indexed by passage"],
+      passagesFailed: ["text not indexed", "texts not indexed"],
       refused: ["account at its allowance", "accounts at their allowance"],
     },
   },
@@ -176,6 +178,15 @@ export const JOBS: Record<
       edits: ["post reported as edited", "posts reported as edited"],
       edited: ["edited post read again", "edited posts read again"],
       recaptured: ["item captured again", "items captured again"],
+    },
+  },
+  "made-feeds": {
+    name: "Made feeds",
+    does: "Looks at the feeds made from pages that have none. When a page was laid out anew and its feed has found nothing for three days, a model writes a new recipe, which is kept only when it finds a piece the feed already holds: once a week for a feed, five a day at most. Counts the feeds that have failed for a week, which the Health page then tells.",
+    counts: {
+      failing: ["feed failing for a week", "feeds failing for a week"],
+      mended: ["feed mended", "feeds mended"],
+      unmended: ["feed that could not be mended", "feeds that could not be mended"],
     },
   },
   storage: {

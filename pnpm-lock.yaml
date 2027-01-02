@@ -103,6 +103,9 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: ^1.10.4
         version: 1.10.4(@types/node@22.20.7)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@napi-rs/canvas@1.2.1))(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -589,9 +592,15 @@ importers:
       '@library/schema':
         specifier: workspace:*
         version: link:../schema
+      css-what:
+        specifier: ^8.1.0
+        version: 8.1.0
       entities:
         specifier: ^7.0.1
         version: 7.0.1
+      htmlparser2:
+        specifier: ^10.1.0
+        version: 10.1.0
       linkedom:
         specifier: ^0.18.15
         version: 0.18.15

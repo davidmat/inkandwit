@@ -156,6 +156,13 @@ final class BulletinModel {
     func saw(_ card: Card) {
         guard card.state == .new, seen.insert(card.id).inserted else { return }
         untold.insert(card.id)
+        // What is kept says so as well: the widgets count from it.
+        if var list = library.kept.last(name, as: CardList.self),
+            let at = list.cards.firstIndex(where: { $0.id == card.id && $0.state == .new })
+        {
+            list.cards[at].state = .seen
+            try? library.kept.keep(list, as: name)
+        }
         tell()
     }
 

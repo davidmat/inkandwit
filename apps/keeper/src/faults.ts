@@ -89,9 +89,9 @@ const STAGES = new Set(["snapshot", "extract", "transcribe", "enrich", "connect"
 
 /**
  * The events the API writes in its log for the keeper to count (`packages/schema/src/logs.ts`): a
- * stage of a save or a run of an agent role that failed through a fault of ours, a member's store
- * whose look failed (by the part, never whose) or that stopped looking, and what the web app and
- * the iPhone app met.
+ * stage of a save or a run of an agent role that failed through a fault of ours, a search without
+ * its meaning half, a member's store whose look failed (by the part, never whose) or that stopped
+ * looking, and what the web app and the iPhone app met.
  * Each field is checked again here, because what a browser or a phone sent is a stranger's word.
  */
 function eventFaults(item: TraceItem, base: { at: number; release: string }): Fault[] {
@@ -105,6 +105,10 @@ function eventFaults(item: TraceItem, base: { at: number; release: string }): Fa
     const { run, reason } = event;
     if (event["event.name"] === "run.failed" && RUNS.has(run as string) && isRunFault(reason))
       faults.push({ ...base, worker: "api", place: `run ${run}`, kind: reason, frame: "" });
+    // A search that had to do without its matches by meaning (decision 1851).
+    const kind = event.kind;
+    if (event["event.name"] === "search.meaning" && (kind === "failed" || kind === "slow"))
+      faults.push({ ...base, worker: "api", place: "search by meaning", kind, frame: "" });
     const part = event.part;
     if (event["event.name"] === "store.failed" && typeof part === "string" && PART.test(part))
       faults.push({ ...base, worker: "api", place: `store ${part}`, kind: "failed", frame: "" });

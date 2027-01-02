@@ -50,6 +50,7 @@ export const TROUBLES = [
   "letters",
   "saves",
   "runs",
+  "made-feeds",
   "stores",
   "files",
   "data-request",

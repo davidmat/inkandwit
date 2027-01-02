@@ -1538,7 +1538,8 @@ describe("what the portal can see", () => {
     };
     const everyAnswer = async (): Promise<Record<string, unknown>> => ({
       overview: await api.overview(token),
-      members: await api.members(token, 0, { text: "Alice" }),
+      // By her address: the files before this one can leave more than a page of members named Alice.
+      members: await api.members(token, 0, { text: addressOf(library) }),
       member: await api.member(token, alice.id),
       limits: await api.limits(token),
       fairUse: await api.fairUse(token),

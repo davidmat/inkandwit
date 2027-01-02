@@ -121,7 +121,7 @@ Every tool, and the most it can do. `agent-tools.test.ts` fails when an agent ha
 | Reads the member's library | `search_library`, `read_item`, `list_reading`, `list_topics`, `find_duplicates`, `link_catalogue`, `read_page`, `list_page_kinds` | `search_library`, `read_item` |
 | Sends words to the web search | `search_web` | |
 | Adds to it | `add_relation_type`, `create_page`, `link_pages`, `add_page_kind`, `answer_comment` | `propose_pitch` |
-| Puts a card or a suggestion before the member | `propose_acquisition`, `post_card`, `suggest_source`, `suggest_collection`, `post_recall` | |
+| Puts a card or a suggestion before the member | `propose_acquisition`, `post_card`, `suggest_source`, `suggest_collection` | |
 | Changes it, to be undone | `set_tags`, `set_topics`, `merge_topics`, `rename_topic`, `merge_items`, `resurface_item`, `adjust_interest`, `write_section`, `split_page`, `merge_pages`, `retire_page`, `change_collection` | `write_draft` |
 | Only on the member's own words | `archive_item`, `mark_done`, `move_to_deleted`, `remember_instruction`, `remember_about_owner`, `complete_task` | |
 | Starts another run | `compile_now` | |
@@ -180,7 +180,7 @@ A secret of the repository is given to a workflow on any branch, so whoever can 
 | `X_API_BEARER_TOKEN` | both | [X's developer console](https://console.x.com) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | both | [Google's clients](https://console.developers.google.com/auth/clients) ([Accounts](accounts.md#turn-signing-in-with-google-on)) |
 | `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID` | both | [Apple's keys](https://developer.apple.com/account/resources/authkeys/list) ([Notifications](operations.md#notifications-to-the-iphone-app)) |
-| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)) |
+| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)); also puts the pictures on the [App Store](app-store.md) page |
 | `CHROME_WEB_STORE_SERVICE_ACCOUNT` | `production` | [Google Cloud, service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts) ([Chrome Web Store](chrome-web-store.md)) |
 | `STAGING_PASSKEY` | `staging` | The test account's passkey file, in the project's private files ([Testing on staging](staging-testing.md#what-every-deploy-does-with-it)). It opens staging's test account and nothing else |
 | `RESTORE_MEMBER`, `INVITE_ACCOUNT` | the one it is for, and only while it is needed | The portal, under Members |

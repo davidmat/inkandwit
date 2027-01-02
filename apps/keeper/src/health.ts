@@ -149,6 +149,12 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
         throw error;
       });
     if (stuck) found.push({ what: "letters" });
+    // The feeds Worker's database is its own: the API's step counts there and its run says it.
+    const feeds = await env.LIBRARY_DB.prepare(
+      `SELECT result ->> '$.failing' AS n FROM job_runs
+       WHERE job = 'made-feeds' AND status = 'ok' ORDER BY queued_at DESC LIMIT 1`,
+    ).first<{ n: number | null }>();
+    if ((feeds?.n ?? 0) > 0) found.push({ what: "made-feeds" });
     found.push(...(await waiting(env, now)));
   } catch {
     found.push({ what: "database" });
@@ -186,13 +192,14 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
   // Any hour of the last day, since the Watch may look hours after a burst (#838): six rows of ten
   // minutes, by the moment each begins, so that no two errors in it are more than an hour apart.
   // The web app's are left out, since a member's browser sends them and could send many; a failed
-  // save, a failed run and a failed store have an alert of their own.
+  // save, a failed run and a failed store have an alert of their own, and a search without its
+  // meaning half was still answered.
   const errors = await env.KEEPER.prepare(
     `SELECT 1 AS there FROM (
        SELECT SUM(SUM(count)) OVER (ORDER BY slot
          RANGE BETWEEN ${HOUR_MS - SLOT_MS} PRECEDING AND CURRENT ROW) AS n
        FROM faults WHERE slot > ? AND worker NOT IN ('web', 'iphone') AND place NOT GLOB 'stage *'
-         AND place NOT GLOB 'store *' AND place NOT GLOB 'run *'
+         AND place NOT GLOB 'store *' AND place NOT GLOB 'run *' AND place <> 'search by meaning'
        GROUP BY slot)
      WHERE n >= ? LIMIT 1`,
   )

@@ -58,6 +58,7 @@
         "$TURBO_ROOT$/apps/*/src/**",
         "$TURBO_ROOT$/apps/*/wrangler.jsonc",
         "$TURBO_ROOT$/apps/apple/InkAndWit/AppIcon.icon/**",
+        "$TURBO_ROOT$/apps/apple/screenshots/store/**",
         "$TURBO_ROOT$/apps/site/*.html",
         "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/docs/.vitepress/*.ts",
@@ -97,6 +98,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/sources/test/fixtures/**",
+        "$TURBO_ROOT$/feed-corpus/podcast-oxide/source.xml",
         "$TURBO_ROOT$/docs/retention.md",
         "$TURBO_ROOT$/docs/security.md"
       ]
@@ -131,7 +133,8 @@
         "$TURBO_ROOT$/.github/workflows/deploy-environment.yml",
         "$TURBO_ROOT$/docs/*.md",
         "$TURBO_ROOT$/apps/api/wrangler.jsonc",
-        "$TURBO_ROOT$/apps/api/src/invite-requests.ts"
+        "$TURBO_ROOT$/apps/api/src/invite-requests.ts",
+        "$TURBO_ROOT$/packages/schema/src/robot.ts"
       ],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
     },

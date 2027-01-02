@@ -16,7 +16,7 @@ enum LibraryPlace: Hashable, Codable {
 extension View {
     /// Says what a stack opens for each place.
     func libraryPlaces() -> some View {
-        navigationDestination(for: LibraryPlace.self) { $0.screen }
+        navigationDestination(for: LibraryPlace.self) { $0.screen.environment(\.closes, nil) }
     }
 }
 

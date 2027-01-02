@@ -552,6 +552,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deleted/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deletes for good what waits in Deleted, a part at a time, and says how many are left */
+        post: operations["emptyDeleted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/items/{id}/report": {
         parameters: {
             query?: never;
@@ -948,6 +965,23 @@ export interface paths {
         head?: never;
         /** Renames a Collection or sets its flag */
         patch: operations["updateCollection"];
+        trace?: never;
+    };
+    "/collections/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Brings back a Collection that was removed, with the items it held */
+        post: operations["restoreCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/collections/{id}/items": {
@@ -3198,6 +3232,11 @@ export interface components {
             type: "item" | "highlight" | "topic" | "acquisition" | "activity" | "entry" | "page" | "collection";
             id: string;
             label?: string | null;
+            quote?: string | null;
+            from?: {
+                itemId: string;
+                title: string;
+            };
         };
         CardsMarkedSeen: {
             seen: number;
@@ -3308,6 +3347,12 @@ export interface components {
         CollectionDetail: {
             collection: components["schemas"]["Collection"];
             items: components["schemas"]["Item"][];
+        };
+        CollectionItem: {
+            id: string;
+            collectionId: string;
+            itemId: string;
+            createdAt: number;
         };
         CollectionList: {
             collections: components["schemas"]["ListedCollection"][];
@@ -3516,10 +3561,18 @@ export interface components {
         EmailConfirmed: {
             email: string;
         };
+        EmptiedDeleted: {
+            left: number;
+        };
+        EmptyDeleted: {
+            upTo: number;
+        };
         Enclosure: {
             url: string;
             type: string | null;
             length: number | null;
+            duration?: number;
+            transcript?: string;
         };
         EncyclopediaIndex: {
             kinds: {
@@ -3795,6 +3848,7 @@ export interface components {
             enrichment: components["schemas"]["EnrichmentStatus"];
             createdAt: number;
             updatedAt: number;
+            deletedAt?: number;
         };
         ItemCollections: {
             collectionIds: string[];
@@ -3870,7 +3924,7 @@ export interface components {
             doNotProcess?: boolean;
         };
         /** @enum {string} */
-        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "retention" | "removals" | "moves";
+        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "made-feeds" | "storage" | "statistics" | "retention" | "removals" | "moves";
         JobRun: {
             id: string;
             job: components["schemas"]["JobName"];
@@ -3965,6 +4019,11 @@ export interface components {
                 };
                 self: boolean;
             } | null;
+            kept?: {
+                id: string;
+                title: string | null;
+                shelf: components["schemas"]["Shelf"];
+            };
         };
         LinkCheckRequest: {
             urls: string[];
@@ -4540,6 +4599,7 @@ export interface components {
             title: string | null;
             snippet: string;
             pageKind?: string | null;
+            pageId?: string;
             matchedBy: ("keyword" | "meaning")[];
             score: number;
             withheld?: boolean;
@@ -4670,7 +4730,7 @@ export interface components {
         SyncedEntity: "item" | "snapshot" | "content" | "highlight" | "note" | "collection" | "collection_item" | "rendition" | "tag" | "item_tag" | "topic" | "item_topic" | "link" | "relation_type" | "concept_page" | "page" | "page_kind" | "page_link" | "page_comment" | "source" | "entry" | "activity" | "bulletin_entry" | "card" | "acquisition" | "membership" | "interest" | "pitch" | "draft" | "memory";
         SyncGone: {
             /** @enum {string} */
-            entity: "item" | "highlight" | "note" | "source" | "entry";
+            entity: "item" | "highlight" | "note" | "collection" | "collection_item" | "source" | "entry";
             id: string;
         };
         SyncPage: {
@@ -4678,6 +4738,10 @@ export interface components {
             texts: components["schemas"]["SyncText"][];
             highlights: components["schemas"]["Highlight"][];
             notes: components["schemas"]["Note"][];
+            /** @default [] */
+            collections: components["schemas"]["Collection"][];
+            /** @default [] */
+            collectionItems: components["schemas"]["CollectionItem"][];
             sources: components["schemas"]["SyncSource"][];
             entries: components["schemas"]["Entry"][];
             gone: components["schemas"]["SyncGone"][];
@@ -6009,6 +6073,41 @@ export interface operations {
             };
         };
     };
+    emptyDeleted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    upTo: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptiedDeleted"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getItemReport: {
         parameters: {
             query?: never;
@@ -7027,6 +7126,37 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    restoreCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK. */
             200: {

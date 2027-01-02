@@ -7,10 +7,11 @@
  * model and whose inside is not model text. Separators between blocks are in the model only.
  */
 import type { AudioBlock, Block, Inline, Mark, VideoBlock } from "@library/schema";
-import hljs from "highlight.js/lib/common";
-import katex from "katex";
+import { paintCode, paintMath } from "./painters";
 import { audioPlayer, embedCard, safeMediaSrc, videoPlayer } from "./players";
 import { blockText, contentText, inlinesText } from "./text";
+import { formatTime } from "./time";
+import { offerPlaces } from "./within";
 
 const MARK_TAGS: Record<Mark, string> = {
   bold: "strong",
@@ -25,19 +26,6 @@ const MARK_TAGS: Record<Mark, string> = {
 const STRONG = /\p{L}/u;
 const RIGHT_TO_LEFT =
   /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
-
-/** Languages the highlighter knows, by any of their names. */
-export function knownLanguage(language: string | null): string | null {
-  if (!language) return null;
-  return hljs.getLanguage(language) ? language : null;
-}
-
-/** Highlighted HTML for code whose text content is exactly `text`. */
-export function highlightCode(text: string, language: string | null): string | null {
-  const known = knownLanguage(language);
-  if (!known) return null;
-  return hljs.highlight(text, { language: known, ignoreIllegals: true }).value;
-}
 
 export interface RenderOptions {
   /** Copies a code block's text. Defaults to the async clipboard API. */
@@ -125,6 +113,7 @@ class Renderer {
         // A picture its page says nothing about is heard by its description (decision 1065).
         img.alt = block.alt.trim() ? block.alt : (block.description ?? "");
         img.loading = "lazy";
+        keepPlace(img, block);
         figure.appendChild(img);
         this.caption(block.caption, figure);
         return figure;
@@ -182,6 +171,8 @@ class Renderer {
           row.cells.forEach((cell, c) => {
             if (c > 0) this.pos += 1; // "\t"
             const td = this.el(cell.header ? "th" : "td");
+            // What a heading is of: its column in the first row, its row below that.
+            if (cell.header) (td as HTMLTableCellElement).scope = r === 0 ? "col" : "row";
             td.dir = "auto";
             if (cell.colspan) td.colSpan = cell.colspan;
             if (cell.rowspan) td.rowSpan = cell.rowspan;
@@ -282,9 +273,7 @@ class Renderer {
       // A label such as "shell script" is kept, but only a single word can be a class name.
       if (/^[\w+#.-]+$/.test(language)) code.classList.add(`language-${language}`);
     }
-    const html = highlightCode(text, language);
-    if (html === null) code.textContent = text;
-    else code.innerHTML = html;
+    paintCode(code, text, language);
     pre.appendChild(this.leaf(code, text.length));
     figure.append(bar, pre);
     // Its diagram is drawn once the text is on the page (diagrams.ts).
@@ -296,18 +285,7 @@ class Renderer {
     element.dataset.l = String(latex.length);
     element.title = latex;
     element.dir = "ltr";
-    try {
-      // `maxSize` caps what `\rule` and sizing commands may draw, in em (#252).
-      katex.render(latex, element, {
-        displayMode,
-        throwOnError: false,
-        output: "htmlAndMathml",
-        maxSize: 20,
-        maxExpand: 500,
-      });
-    } catch {
-      element.textContent = latex;
-    }
+    paintMath(element, latex, displayMode);
   }
 
   inlines(content: Inline[], parent: HTMLElement): void {
@@ -327,7 +305,11 @@ class Renderer {
       a.href = href;
       a.rel = "noopener noreferrer";
       outer = a;
+    } else if (part.to) {
+      outer = this.el("a");
+      outer.dataset.leads = part.to;
     } else outer = this.el("span");
+    if (part.id) outer.dataset.here = part.id;
     let inner = outer;
     for (const mark of part.marks ?? []) {
       const element = this.el(MARK_TAGS[mark] as "span");
@@ -347,13 +329,14 @@ class Renderer {
   }
 }
 
-/** A time in seconds as m:ss, or h:mm:ss from an hour. */
-export function formatTime(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = String(total % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+/** A side shorter than this is a ratio written as a size (`16` by `9`), or an icon. */
+const LEAST_SIDE = 32;
+
+/** Gives a picture the size its page gave, so what is under it stays where it is as it loads. */
+function keepPlace(img: HTMLImageElement, { width, height }: { width?: number; height?: number }) {
+  if (!width || !height || width < LEAST_SIDE || height < LEAST_SIDE) return;
+  img.setAttribute("width", String(Math.round(width)));
+  img.setAttribute("height", String(Math.round(height)));
 }
 
 /** Renders blocks into a fragment of `doc`. Returns it with the length of its text model. */
@@ -365,6 +348,7 @@ export function renderBlocks(
   const renderer = new Renderer(doc, options);
   const fragment = doc.createDocumentFragment();
   renderer.blocks(blocks, fragment);
+  offerPlaces(fragment);
   return { fragment, length: renderer.pos };
 }
 

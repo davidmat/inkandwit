@@ -66,7 +66,7 @@ const HELD_ELSEWHERE: Record<string, Limit> = {
  * mail: what they cost is the database's work, which `load/` holds to its size.
  */
 const FREE = new Set(
-  `me setup listItems shelves upNext getItem updateItem deleteItem restoreItem getItemReport
+  `me setup listItems shelves upNext getItem updateItem deleteItem restoreItem emptyDeleted restoreCollection getItemReport
   reportItem endItemReport moveToShelf saveProgress savePlace opened openedPage getContent getFile getAsset
   getLayout getMedia getEnrichment listHighlights getCaptureMedia deleteHighlight deleteNote
   listCollections createCollection getCollection updateCollection deleteCollection addToCollection

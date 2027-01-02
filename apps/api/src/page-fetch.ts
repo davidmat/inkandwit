@@ -6,6 +6,7 @@ import {
   publicFetch,
   readCapped,
 } from "@library/schema/fetch";
+import { USER_AGENT } from "@library/schema/robot";
 import { IntegrationOff } from "./integrations/gateway";
 import { renderPage } from "./integrations/rendering";
 import { StageSkipped } from "./media";
@@ -79,7 +80,7 @@ export async function fetchPage(
   try {
     const answer = await publicFetch(url, {
       headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)",
+        "User-Agent": USER_AGENT,
         Accept: "text/html,*/*",
       },
       timeoutMs: PAGE_TIMEOUT_MS,

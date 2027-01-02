@@ -90,6 +90,8 @@ describe("counting errors", () => {
     const items = [
       said(
         { message: SECRET, "event.name": "stage.failed", stage: "snapshot" },
+        { message: SECRET, "event.name": "search.meaning", kind: "failed" },
+        { message: SECRET, "event.name": "search.meaning", kind: SECRET },
         { message: SECRET, "event.name": "web.error", ...seen },
         // None of these is a name of the program's.
         { "event.name": "stage.failed", stage: "diary" },
@@ -105,9 +107,10 @@ describe("counting errors", () => {
     expect(await troubles(env, now)).toEqual([]);
     await countFaults(env.KEEPER, faultsIn(items, now));
     const { results } = await env.KEEPER.prepare(
-      "SELECT worker, place, kind, frame, count FROM faults ORDER BY worker",
+      "SELECT worker, place, kind, frame, count FROM faults ORDER BY worker, place",
     ).all();
     expect(results).toEqual([
+      { worker: "api", place: "search by meaning", kind: "failed", frame: "", count: 1 },
       { worker: "api", place: "stage snapshot", kind: "failed", frame: "", count: 1 },
       { worker: "web", ...seen, count: 1 },
     ]);
@@ -146,6 +149,20 @@ describe("counting errors", () => {
     await countFaults(env.KEEPER, faultsIn([said(failed("pitches"))], now));
     expect(await troubles(env, now)).toEqual([{ what: "runs" }]);
     expect(await troubles(env, now + 25 * HOUR)).toEqual([]);
+  });
+
+  it("tells of a made feed that has failed for a week, by the last run that counted", async () => {
+    const ran = (at: number, failing: number) =>
+      env.LIBRARY_DB.prepare(
+        `INSERT INTO job_runs (id, job, trigger, status, result, queued_at, started_at)
+         VALUES (?, 'made-feeds', 'cron', 'ok', ?, ?, ?)`,
+      )
+        .bind(`feeds-${at}`, JSON.stringify({ failing }), at, at)
+        .run();
+    await ran(now - 2000, 2);
+    expect(await troubles(env, now)).toEqual([{ what: "made-feeds" }]);
+    await ran(now - 1000, 0);
+    expect(await troubles(env, now)).toEqual([]);
   });
 
   it("counts a member's store that fails, and alerts when it goes on or the store gave up (#837)", async () => {

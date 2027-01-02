@@ -469,3 +469,42 @@ describe("the Library's small things (#391)", () => {
     }
   });
 });
+
+describe("Back from an item returns to the row that was opened (#870)", () => {
+  for (const size of ["desktop", "phone"] as const)
+    it(`with the browser's Back and with the reader's own, on a ${size}`, async ({ expect }) => {
+      const page = await harness.open(named("library-reading"), size, "light", "ready");
+      try {
+        await page.evaluate(() => localStorage.setItem("screens.library", "long"));
+        await page.reload();
+        const rows = page.getByRole("list", { name: "Saved items" }).getByRole("listitem");
+        await expect.poll(() => rows.count(), { timeout: 10_000 }).toBe(50);
+        for (const shown of [100, 150]) {
+          await page.getByRole("button", { name: /^Show \d+ more/ }).click();
+          await expect.poll(() => rows.count(), { timeout: 10_000 }).toBe(shown);
+        }
+        const row = page.getByRole("link", { name: "Saved page 120", exact: true });
+        await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        const top = () => row.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+        const was = await top();
+        for (const back of ["browser", "reader"]) {
+          await row.click();
+          await page.waitForURL("**/items/long-120");
+          const out = page.getByRole("link", { name: "Back to the Library" });
+          await out.waitFor();
+          if (back === "browser") await page.goBack();
+          else await out.click();
+          await page.waitForURL((url) => url.pathname === "/");
+          await expect.poll(() => rows.count(), { timeout: 10_000 }).toBe(150);
+          expect(Math.abs((await top()) - was), `${back}'s Back`).toBeLessThanOrEqual(4);
+        }
+        // Away from the list the reader's Back is the link it was: nothing is stepped back to.
+        await page.goto(new URL("/items/long-120", page.url()).href);
+        await page.getByRole("link", { name: "Back to the Library" }).click();
+        await page.waitForURL((url) => url.pathname === "/");
+        await expect.poll(() => rows.count(), { timeout: 10_000 }).toBe(50);
+      } finally {
+        await page.close();
+      }
+    });
+});

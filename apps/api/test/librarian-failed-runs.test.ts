@@ -7,6 +7,7 @@ import { env } from "cloudflare:test";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { questionOnly } from "../src/agent/gate";
+import { noteFeedsRead } from "../src/agent/idle";
 import { contextSections, material } from "../src/agent/prompts";
 import { agentRuntime } from "../src/agent/runtime";
 import { librarianTools } from "../src/agent/tools";
@@ -53,6 +54,9 @@ async function entryOf(userId: string, title = "Idempotent consumers"): Promise<
   return entry;
 }
 
+const dueAt = (id: string, what: "librarian_feeds_at" | "publicist_pitch_at") =>
+  env.DB.prepare(`SELECT ${what} AS at FROM users WHERE id = ?`).bind(id).first<number>("at");
+
 const stateOf = (id: string) =>
   env.DB.prepare("SELECT state FROM entries WHERE id = ?").bind(id).first<string>("state");
 
@@ -79,10 +83,13 @@ describe("a run that fails", () => {
     const entry = await entryOf(id);
     faux.setResponses(Array.from({ length: 8 }, () => broken));
     await runtime.run(id, { kind: "periodicals" }, "p:1");
+    await noteFeedsRead(env.DB, id, Date.now());
     await settleAll(id);
     expect(await stateOf(entry)).toBe("unread");
+    // The next reading was six hours away, and is due at the next tick.
+    expect(await dueAt(id, "librarian_feeds_at")).toBeLessThanOrEqual(Date.now());
     faux.setResponses([fauxAssistantMessage("Nothing.")]);
-    // The hour's operation was given up once, so the next tick starts one more.
+    // The reading's operation was given up once, so the next tick starts one more.
     expect((await runtime.run(id, { kind: "periodicals" }, "p:1")).status).toBe("submitted");
     await settleAll(id);
     expect(await stateOf(entry)).toBe("read");
@@ -119,6 +126,32 @@ describe("a run that fails", () => {
       runId: second.runId,
       reason: "already submitted",
     });
+  });
+
+  it("looks for pitches once more in the same material", async () => {
+    const { id, cookie } = await createUser();
+    const words = [1, 2, 3, 4, 5].map((n) => `Slow consumers need bounded queues, lesson ${n}.`);
+    const item = await saveAndProcess(cookie, "https://blog.example/p", article("Queues", words));
+    await env.DB.batch(
+      words.map((quote) =>
+        env.DB.prepare(
+          `INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, start_offset, end_offset, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, '', '', 0, ?5, ?6, ?6)`,
+        ).bind(crypto.randomUUID(), id, item, quote, quote.length, Date.now() - 1000),
+      ),
+    );
+    faux.setResponses(Array.from({ length: 8 }, () => broken));
+    expect(await runtime.run(id, { kind: "pitches" }, "pitches:d")).toMatchObject({
+      status: "submitted",
+    });
+    await settleAll(id);
+    expect(await dueAt(id, "publicist_pitch_at")).toBeLessThanOrEqual(Date.now());
+    faux.setResponses([fauxAssistantMessage("Nothing.")]);
+    expect(await runtime.run(id, { kind: "pitches" }, "pitches:d")).toMatchObject({
+      status: "submitted",
+    });
+    await settleAll(id);
+    expect((await runtime.run(id, { kind: "pitches" }, "pitches:e")).reason).toMatch(/nothing new/);
   });
 
   it("is not started again when it ran out of turns", async () => {

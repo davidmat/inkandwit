@@ -189,7 +189,7 @@ describe("a note on the source page of an item in Deleted (#261)", () => {
     expect((await call(`/items/${itemId}`, { method: "DELETE", cookie })).status).toBe(204);
     expect(await found()).toBe(0);
     // Left out of the keyword pool itself, so it never takes a place a live match needs.
-    expect(await keywordHits(env.DB, userId, "cormorant", undefined, 50)).toEqual([]);
+    expect(await keywordHits(env.DB, userId, "cormorant", {}, 50, 50)).toEqual([]);
     expect((await call(`/items/${itemId}/restore`, { method: "POST", cookie })).status).toBe(200);
     expect(await found()).toBe(1);
   });

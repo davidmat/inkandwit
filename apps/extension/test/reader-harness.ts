@@ -3,6 +3,7 @@
  * packages/reader, shows its highlights, and makes highlights from selections as the web app does.
  */
 import { ReaderView } from "@library/reader";
+import "@library/reader/painted";
 import type { Highlight, ItemContent } from "@library/schema";
 
 const root = document.getElementById("reader") as HTMLElement;

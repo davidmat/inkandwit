@@ -30,10 +30,11 @@ export interface LogEvent {
     | "stage.failed"
     | "run.failed"
     | "answer.timing"
-    | "store.failed"
-    | "store.asleep"
+    | "search.meaning"
     | "web.error"
-    | "app.error";
+    | "app.error"
+    | "store.failed"
+    | "store.asleep";
   [field: string]: string;
 }
 const isEvent = (value: object): value is LogEvent => "event.name" in value;
