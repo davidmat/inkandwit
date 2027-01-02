@@ -593,6 +593,14 @@ describe("stalled stages", () => {
     expect(told).toEqual([]);
     const item = await new Library(env.DB, user.id).getItem(itemId);
     expect(item?.enrichment).toBe("skipped");
+
+    // One that has its summary already, and was to get another, still has it.
+    await stall(itemId, "queued", 0);
+    await env.DB.prepare("UPDATE items SET enrichment = 'done' WHERE id = ?").bind(itemId).run();
+    queued.push({ stage: "enrich", userId: user.id, itemId });
+    await drainQueue(noFetch);
+    expect(await job(itemId)).toMatchObject({ status: "done" });
+    expect((await new Library(env.DB, user.id).getItem(itemId))?.enrichment).toBe("done");
   });
 
   it("leaves no stage it claimed running, for an item in Deleted or marked (#822)", async () => {

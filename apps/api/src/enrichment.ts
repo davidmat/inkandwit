@@ -155,7 +155,10 @@ export async function enrichItem(
   if (item.doNotProcess) {
     const at = now();
     await db.batch([
-      ...library.itemUpdate(itemId, { enrichment: "skipped" }, at),
+      // One that has its summary keeps it, and keeps saying so.
+      ...(item.enrichment === "pending"
+        ? library.itemUpdate(itemId, { enrichment: "skipped" }, at)
+        : []),
       library.jobDone(itemId, "enrich", at),
     ]);
     return;
