@@ -2,7 +2,7 @@
 
 Read widely. Think for yourself.
 
-Ink & Wit is a personal library with a reader, highlights, a Librarian that maintains it and a Publicist that encourages writing from it. Runs on Cloudflare at `members.inkandwit.app`; the public landing page is `inkandwit.app`.
+Ink & Wit is a library with a Librarian. You save what you read (articles, videos, podcasts, posts, PDFs and feeds), and the Librarian compiles it into an encyclopedia with a source for every sentence, shows where your sources disagree, and suggests what to read next. Your AI assistants can use all of it, and a Publicist encourages writing from it. Runs on Cloudflare at `members.inkandwit.app`; the public landing page is `inkandwit.app`. How it is positioned, and beside what, is in `docs/brand.md` ("Positioning").
 
 Status: the web app, the Chrome extension, the connector for assistants, the admin portal and the landing page are in use. The iPhone app is in TestFlight, on its way to the App Store; a Mac app comes after it. Anybody can make an account while the admin has sign-up open, and members can invite others. Milestones 1 to 19 are done. Milestone 20 (GDPR compliance) waits for facts only the owner can give, listed in `docs/privacy-records.md`; hardening (21) and scaling (22) are largely built beside it. The roadmap is on GitHub, one issue per milestone with the label `roadmap`; `docs/roadmap.md` has the rules and the order.
 
@@ -10,7 +10,7 @@ Status: the web app, the Chrome extension, the connector for assistants, the adm
 
 `CLAUDE.md` holds the standing instructions for coding agents. Everything else is in `docs/`, also published as a site, https://docs.inkandwit.app/, rebuilt on every merge that changes it (`pnpm --filter @library/docs dev` previews it). Its home page lists every page by section:
 
-- **Guides** for members: `docs/getting-started.md`, `docs/extension.md`, `docs/link-or-extension.md`, `docs/iphone-app.md`, `docs/highlights.md`, `docs/feeds.md`, `docs/librarian.md`, `docs/encyclopedia.md`, `docs/keyboard.md`, `docs/assistants.md` (the Ink & Wit connector and its Agent Skill), `docs/your-data.md`, `docs/accounts.md` (sign-up, invitations, requests for one, passkeys, signing in with Google, limits on calls, fair use, pausing and deleting an account).
+- **Guides** for members: `docs/getting-started.md`, `docs/extension.md`, `docs/link-or-extension.md`, `docs/iphone-app.md`, `docs/highlights.md`, `docs/feeds.md`, `docs/librarian.md`, `docs/encyclopedia.md`, `docs/keyboard.md`, `docs/assistants.md` (the Ink & Wit connector and its Agent Skill), `docs/your-data.md`, `docs/accounts.md` (sign-up, invitations, requests for one, passkeys, signing in with Google, limits on calls, fair use, pausing and deleting an account), and three for who comes from another app: `docs/from-read-later.md`, `docs/from-readwise.md`, `docs/from-notebooklm.md`.
 - **Migration guides:** `docs/inkandwit-move.md`.
 - **Product:** `docs/product-spec.md` (what the product does, vocabulary, scope), `docs/brand.md`, `docs/design-system.md`, `docs/design-review.md`.
 - **Feature specs:** `docs/periodicals-reader.md`, `docs/web-standards.md`, `docs/mixed-media.md`.

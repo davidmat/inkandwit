@@ -9,6 +9,7 @@
 import {
   BudgetRefused,
   type Cue,
+  faultStatus,
   type Models,
   type Priority,
   parseVtt,
@@ -348,6 +349,9 @@ export async function transcriptFor(
       // What the video model answers for a video nobody but its owner can watch, or that is gone.
       if (error instanceof Error && /permission denied/i.test(error.message))
         throw new StageSkipped(NOT_WATCHED);
+      // It answers the same however often it is asked (seen four times in a row on staging).
+      if (faultStatus(error) === 422 && /moderation/i.test((error as Error).message))
+        throw new StageSkipped(NOT_ANSWERED);
       throw error;
     });
     // Kept, though lines may be missing: the video model's JSON broke part way (decision 611).
@@ -389,6 +393,7 @@ export async function transcriptFor(
 
 /** How long a page that says its video is on air is believed. */
 const LIVE_MS = 6 * 60 * 60 * 1000;
+const NOT_ANSWERED = "The model that watches videos gives no answer about this one";
 const NOT_WATCHED =
   "YouTube does not show this video to the app: it is private, restricted or gone";
 

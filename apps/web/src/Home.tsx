@@ -18,6 +18,7 @@ import { Loading, Said } from "./Layout";
 import { type AllFilter, Library, type LibraryView } from "./Library";
 import { notify } from "./notify";
 import { WaitingHere } from "./OutboxNotice";
+import { ONE_LINE } from "./one-line";
 import { TermsLinks } from "./Terms";
 
 /**
@@ -310,7 +311,7 @@ export function SignIn({
           : closedOn
             ? `Your account is closed and will be deleted for good on ${closedOn}. To keep it, sign in before then.`
             : (next && handOff(next)?.signIn) ||
-              "Everything you want to come back to. Sign in the way you made your account."}
+              `${ONE_LINE} Sign in the way you made your account.`}
       </p>
       <WaitingHere api={api} />
       {passkeys ? (

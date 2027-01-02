@@ -308,6 +308,13 @@ mark {
   right: -10px;
 }
 
+/* On a narrow sheet the descriptor runs under the stamp, so the lockup starts below it. */
+@media (max-width: 599px) {
+  .sheet {
+    padding-top: 106px;
+  }
+}
+
 @media (min-width: 720px) {
   .cover {
     min-height: calc(min(100svh, 1040px) - var(--ticker));
@@ -474,7 +481,18 @@ mark {
   text-wrap: balance;
 }
 
-/* The running band: the places in the building, in ink on paper. */
+/* What it does, in the words a stranger would look for, and who is behind it (decisions 1955 and 1958). */
+.entrance-how {
+  margin-inline: auto;
+  max-width: 44em;
+  text-wrap: balance;
+}
+
+.entrance p + p {
+  margin-top: 4px;
+}
+
+/* The running band: what goes into a library, in ink on paper. */
 
 .ticker {
   align-items: center;
@@ -512,7 +530,7 @@ mark {
 
 .band {
   overflow-x: clip;
-  padding-block: clamp(48px, 5.6vw, 80px);
+  padding-block: clamp(40px, 5.6vw, 80px);
   position: relative;
 }
 
@@ -525,7 +543,7 @@ mark {
   border-top: 2px solid var(--ink-line);
   content: "";
   display: block;
-  margin-bottom: clamp(28px, 3.4vw, 48px);
+  margin-bottom: clamp(24px, 3.4vw, 48px);
 }
 
 .ruled {
@@ -588,16 +606,16 @@ mark {
   }
 }
 
-/* What a member does: four steps, the words beside the picture of them. */
+/* What the Librarian makes, and what a member does: the words beside the picture of them. */
 
 .steps {
   display: grid;
-  gap: clamp(44px, 5vw, 72px);
+  gap: clamp(36px, 5vw, 72px);
 }
 
 .step {
   display: grid;
-  gap: 24px clamp(32px, 4.5vw, 64px);
+  gap: clamp(20px, 2.8vw, 24px) clamp(32px, 4.5vw, 64px);
 }
 
 .step-words {
@@ -644,6 +662,33 @@ mark {
   .step {
     grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
   }
+
+  .step .shot {
+    align-self: center;
+  }
+}
+
+/* In one column a picture follows the part it shows, and the part beside it comes after. */
+@media (max-width: 859px) {
+  .step-words {
+    display: contents;
+  }
+
+  .step-part {
+    order: 3;
+  }
+
+  .step-part:first-child {
+    order: 1;
+  }
+
+  .shot {
+    order: 2;
+  }
+
+  .step-plain .shot {
+    order: 4;
+  }
 }
 
 /* Screenshots: flat, with a thin line around them. */
@@ -675,8 +720,9 @@ mark {
     width: min(100%, 310px);
   }
 
+  /* Cut between two paragraphs of the Encyclopedia's page, so that no line is halved. */
   .shot img {
-    aspect-ratio: 390 / 500;
+    aspect-ratio: 390 / 486;
     object-fit: cover;
     object-position: top;
   }
@@ -684,9 +730,19 @@ mark {
   .shot figcaption {
     text-align: center;
   }
+
+  /* The Bulletin's picture is of one card, which says nothing cut in half. */
+  .shot-card img {
+    aspect-ratio: 390 / 650;
+  }
+
+  /* The reader is what every such place has: a phone's page shows what only this one makes. */
+  .step-plain .shot {
+    display: none;
+  }
 }
 
-/* Who does what, and the two inks beside it. */
+/* Who does what, and what the Librarian is beside it. */
 
 .labour {
   display: grid;
@@ -716,69 +772,9 @@ mark {
   line-height: 1.2;
 }
 
-.inks h3 {
-  margin-bottom: 18px;
-}
-
-.proofs {
-  display: grid;
-  gap: 16px;
-}
-
-.proof {
-  align-items: center;
-  display: grid;
-  gap: 20px;
-  grid-template-columns: 104px minmax(0, 1fr);
-}
-
-.swatch {
-  align-items: center;
-  border: 1.5px solid var(--ink-line);
-  border-radius: 10px;
-  display: flex;
-  font-size: 30px;
-  font-variation-settings: "opsz" 96;
-  font-weight: 800;
-  height: 76px;
-  justify-content: center;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-
-.swatch-ink {
-  background: var(--plate);
-  color: var(--on-plate);
-}
-
-.swatch-wit {
-  background: var(--pink);
-  color: var(--on-pink);
-}
-
-/* The two words in another language are longer than Ink and Wit. */
-:root:not(:lang(en)) .swatch {
-  font-size: 18px;
-  letter-spacing: 0;
-  line-height: 1.15;
-  padding: 4px;
-  text-align: center;
-}
-
-/* The ampersand has no ink of its own, so it is drawn as an outline. */
-.swatch-amp svg {
-  fill: none;
-  height: 44px;
-  stroke: var(--ink-line);
-  stroke-width: 2px;
-  width: auto;
-}
-
-.proof dd {
-  color: var(--ink-reading);
-  font-family: var(--font-reading);
-  font-size: 17px;
-  line-height: 1.45;
+/* What the Librarian is: said once, in plain words, beside who does what (decision 1958). */
+.librarian-is h3 {
+  margin-bottom: 14px;
 }
 
 @media (min-width: 860px) {
@@ -829,9 +825,67 @@ mark {
   }
 }
 
-@media (min-width: 1000px) {
-  .catalogue {
-    grid-template-columns: repeat(3, 1fr);
+/* Plain answers: what a newcomer asks before trusting a library run by one person (decision
+   1958). Each question opens its answer in place, with no script; two stacks on a wide screen, so
+   that an answer that opens moves only what is under it. */
+
+.answers {
+  display: grid;
+  gap: 0 clamp(28px, 3vw, 44px);
+}
+
+.answers details {
+  border-top: 1px solid var(--hairline);
+}
+
+.answers summary {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: 20px;
+  font-variation-settings: "opsz" 48;
+  font-weight: 800;
+  gap: 16px;
+  justify-content: space-between;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  list-style: none;
+  min-height: 56px;
+  padding-block: 12px;
+}
+
+.answers summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Open or shut, said by a sign at the end of the line. */
+.answers summary::after {
+  content: "+";
+  flex: none;
+  font-weight: 500;
+}
+
+.answers details[open] summary::after {
+  content: "\2212";
+}
+
+.answers p {
+  color: var(--ink-reading);
+  font-family: var(--font-reading);
+  font-size: 17px;
+  line-height: 1.5;
+  max-width: var(--measure);
+  padding-bottom: 18px;
+}
+
+.answers p a {
+  color: inherit;
+}
+
+@media (min-width: 860px) {
+  .answers {
+    align-items: start;
+    grid-template-columns: 1fr 1fr;
   }
 }
 
@@ -840,7 +894,7 @@ mark {
 .ask-grid {
   align-items: start;
   display: grid;
-  gap: 48px clamp(32px, 5vw, 72px);
+  gap: clamp(40px, 5.6vw, 48px) clamp(32px, 5vw, 72px);
 }
 
 .ask-terms .standfirst {

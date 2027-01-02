@@ -98,7 +98,7 @@ async function measured(what: string, measure: () => Promise<number>): Promise<n
  * `force` is the admin's "Run now", which weighs the tables again whatever the day.
  */
 export async function measureCapacity(
-  env: Pick<Env, "DB" | "VECTORS" | "INGEST" | "FEEDS">,
+  env: Pick<Env, "DB" | "VECTORS" | "INGEST" | "SLOW" | "FEEDS">,
   at = now(),
   force = false,
   weeklyFrom = WEIGH_WEEKLY_FROM,
@@ -114,7 +114,7 @@ export async function measureCapacity(
 }
 
 async function measure(
-  env: Pick<Env, "DB" | "VECTORS" | "INGEST" | "FEEDS">,
+  env: Pick<Env, "DB" | "VECTORS" | "INGEST" | "SLOW" | "FEEDS">,
   at: number,
   force: boolean,
   weeklyFrom: number,
@@ -136,7 +136,10 @@ async function measure(
         return new Set(results.filter((row) => row.day >= since).map((row) => row.metric));
       }),
     measured("the vectors", () => vectorCount(env.VECTORS)),
-    measured("the queue", async () => (await env.INGEST.metrics()).backlogCount),
+    measured("the queues", async () => {
+      const [first, slow] = await Promise.all([env.INGEST.metrics(), env.SLOW.metrics()]);
+      return first.backlogCount + slow.backlogCount;
+    }),
     measured("the feeds' database", () => feedsApi(env).size()),
   ]);
 

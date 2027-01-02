@@ -42,7 +42,7 @@ From then on, a version that changes the extension goes to the store after each 
 
 **Name:** Ink & Wit (from the manifest)
 
-**Summary** (from the manifest, 132 characters at most): Save the page you are on to Ink & Wit, highlight it where you read it, and capture its images.
+**Summary** (from the manifest, 132 characters at most, decision 1961): Save any page to your Ink & Wit library, highlight it where you read it, and capture its images. It reads only the tab you act on.
 
 **Category:** Productivity, Tools
 
@@ -50,7 +50,7 @@ From then on, a version that changes the extension goes to the store after each 
 
 **Description:**
 
-> Ink & Wit is a private reading library for the articles, videos, threads, PDFs and tools you want to come back to. Read widely. Think for yourself. This extension is how pages get into it from Chrome.
+> Ink & Wit is a library with a Librarian. You save what you read, and the Librarian compiles it into an encyclopedia with a source for every sentence, shows where your sources disagree and suggests what to read next. This extension is how pages get into it from Chrome.
 >
 > Save: click the toolbar button or press Alt+Shift+S. The page is saved as you see it, including pages you are signed in to. A card confirms the save and lets you choose its shelf, file it in Collections and add a note.
 >
@@ -58,9 +58,11 @@ From then on, a version that changes the extension goes to the store after each 
 >
 > Capture images: right-click an image and choose "Capture image to Ink & Wit".
 >
-> The extension needs an Ink & Wit membership: connect it once to your library from the page it opens after installing. An account is free, at inkandwit.app.
+> What it can see: the extension reads a page only when you act on it, by its button, a shortcut or its menu. It asks for access to no site, runs on no page by itself, and sends what you save to your own library and nowhere else.
+>
+> The extension needs an Ink & Wit membership: connect it once to your library from the page it opens after installing. An account is free while Ink & Wit is small, at inkandwit.app. Ink & Wit is run by one person. Read widely. Think for yourself.
 
-The last sentence is true once anybody can make an account on production (decision 1254). Until the owner has opened sign-up, it reads: "Membership is by invitation for now; you can ask for one at inkandwit.app."
+The sentence on the account is true once anybody can make an account on production (decision 1254). Until the owner has opened sign-up, it reads: "Membership is by invitation for now; you can ask for one at inkandwit.app." The summary reaches the store with the next version by itself, because it is the manifest's; the description is pasted into the dashboard's **Store listing** tab by the owner (decision 1961).
 
 **Images:**
 

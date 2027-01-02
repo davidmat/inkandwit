@@ -42,7 +42,7 @@ export function captureKey(userId: string, itemId: string, highlightId: string):
   return `captures/${userId}/${itemId}/${highlightId}`;
 }
 
-/** Where an EPUB's image is stored, and the address its content block points to. */
+/** Where a picture of an EPUB, or one written into a page, is stored, and the address its content block points to. */
 export function assetKey(userId: string, itemId: string, name: string): string {
   return `renditions/${userId}/${itemId}/assets/${name}`;
 }

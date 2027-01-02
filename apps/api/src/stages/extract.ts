@@ -17,6 +17,7 @@ import { extractFile, titleFromName } from "../documents";
 import type { Library } from "../library";
 import { blockedMessage } from "../page-fetch";
 import { canBeHeard, pageMedia } from "../page-media";
+import { keepPictures, takePictures } from "../page-pictures";
 import { textBlocks } from "../periodicals";
 import { Missing, StageSkipped } from "../reasons";
 import { dropFetched, workedOnce } from "../shared-work";
@@ -79,7 +80,7 @@ export async function extractStage(
   // never runs for an item marked "do not process" (decision 33).
   // A resting account's page is extracted without it: reading goes on, at no cost.
   const repair = item.doNotProcess || resting ? undefined : (deps.repair ?? meteredRepair(models));
-  const html = await object.text();
+  const { html, taken } = takePictures(await object.text());
   // A page our server was refused is nobody's page: the next to ask reads the address again.
   const refused = async (by: string) => {
     if (snapshot.captureMethod === "server") await dropFetched(env, asked);
@@ -108,14 +109,21 @@ export async function extractStage(
   // A block page set inside the site's own menus: only what was extracted shows it (decision 1380).
   const blocked = blockedText(contentText(result.blocks));
   if (blocked) throw await refused(blocked);
+  const { blocks, leftOut } = await keepPictures(
+    env.SNAPSHOTS,
+    library.userId,
+    item.id,
+    result.blocks,
+    taken,
+  );
   // A page whose metadata says it is an audio file (a podcast episode) or a video is one.
   const media = await pageMedia(env.SNAPSHOTS, library.userId, item, snapshot, { html, address });
   const type = result.type ?? (item.type === "article" ? (media?.kind ?? null) : null);
   const { enrich } = await library.recordContent(item.id, {
-    blocks: result.blocks,
+    blocks,
     extractor: result.extractor,
     quality: result.quality,
-    trace: result.trace,
+    trace: leftOut ? { ...result.trace, picturesLeftOut: leftOut } : result.trace,
     title: result.title,
     author: result.author,
     published: result.published,
@@ -126,9 +134,9 @@ export async function extractStage(
   const final = type ?? item.type;
   // A thread's linked articles become items of their own (decision 14).
   if (final === "tweet")
-    await saveThreadArticles(env, library, item.id, result.blocks, result.links, deps.followLink);
+    await saveThreadArticles(env, library, item.id, blocks, result.links, deps.followLink);
   // One that plays nothing the app can hear has no transcript to wait for (decision 1894).
-  if ((final === "video" || final === "audio") && canBeHeard(item, snapshot, media, result.blocks))
+  if ((final === "video" || final === "audio") && canBeHeard(item, snapshot, media, blocks))
     await sendTranscribe(env, library, item.id);
   await queueBodyWork(env, library, item.id);
   if (enrich) await enrichWhenHeard(env, library, item.id);
