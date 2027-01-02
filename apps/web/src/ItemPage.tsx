@@ -39,6 +39,7 @@ import { type MediaHandle, MediaPanel, RecordingMoves } from "./Media";
 import { useNeighbours } from "./neighbours";
 import { notify } from "./notify";
 import { pdfRenderer } from "./PdfView";
+import { stepBack } from "./place";
 import { ReaderMenu } from "./ReaderMenu";
 import {
   HighlightPanel,
@@ -650,6 +651,7 @@ export function ItemPage({
       ref={backRef}
       className="icon-button"
       href={libraryPlace()}
+      onClick={stepBack}
       aria-label="Back to the Library"
       aria-keyshortcuts="u"
     >

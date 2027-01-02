@@ -329,6 +329,7 @@ async function describeHit(
         kind: hit.kind,
         id: hit.id,
         itemId: null,
+        pageId: row.target_id,
         title: page.title,
         snippet: snippet(row.body, q),
       };

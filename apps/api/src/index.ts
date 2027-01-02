@@ -34,6 +34,8 @@ import {
   type DownloadRefusal,
   type DraftList,
   DraftUpdate,
+  type EmptiedDeleted,
+  EmptyDeleted,
   type EncyclopediaIndex,
   EntriesRead,
   EntryContentQuery,
@@ -165,7 +167,7 @@ import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
 import { Knowledge } from "./knowledge";
 import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
-import { checkLinks } from "./link-check";
+import { checkLinks, keptAs } from "./link-check";
 import { makeSource } from "./made-feeds";
 import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
@@ -362,14 +364,22 @@ api.get("/setup", (c) => c.json(setup(c.env)));
 
 /**
  * What each link pasted into Add is (decision 851), so the dialog can offer to subscribe to a feed
- * instead of saving it. Reads the links and keeps nothing.
+ * instead of saving it, and the member's own item for a page they keep already (#881), so Add can
+ * say so. Reads the links and keeps nothing.
  */
 api.post("/links/check", async (c) => {
   const body = LinkCheckRequest.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   // It reads public pages on the member's behalf: each link counts against a limit of its own.
   if (!(await checksWithin(c.env, c.var.userId, body.data.urls.length))) return tooMany(c);
-  return c.json({ links: await checkLinks(body.data.urls) } satisfies LinkChecks);
+  const library = new Library(c.env.DB, c.var.userId);
+  const [links, kept] = await Promise.all([
+    checkLinks(body.data.urls),
+    Promise.all(body.data.urls.map((url) => keptAs(c.env.DB, library, url))),
+  ]);
+  return c.json({
+    links: links.map((link, i) => ({ ...link, ...(kept[i] ? { kept: kept[i] } : {}) })),
+  } satisfies LinkChecks);
 });
 
 /**
@@ -537,12 +547,11 @@ api.get("/items", async (c) => {
   const query = ItemQuery.safeParse(c.req.query());
   if (!query.success) return c.json({ error: "invalid request", issues: query.error.issues }, 400);
   const { limit = 100, before, shelf, type, collection, view } = query.data;
-  if (view === "deleted")
-    return c.json({
-      items: await new Deletion(c.env.DB, c.var.userId).listDeleted(limit),
-      next: null,
-    } satisfies ItemList);
   try {
+    if (view === "deleted")
+      return c.json(
+        (await new Deletion(c.env.DB, c.var.userId).listDeleted(limit, before)) satisfies ItemList,
+      );
     const list = await new Library(c.env.DB, c.var.userId).listItems(limit, before, {
       shelf,
       type,
@@ -628,6 +637,18 @@ api.post("/items/:id/restore", async (c) => {
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if (result === "not deleted") return c.json({ error: "the item is not in Deleted" }, 409);
   return c.json(result);
+});
+
+/**
+ * Empty Deleted (#875): everything deleted up to the time the member was shown goes for good, as
+ * many in one request as it has time for. The page asks again until none is left; a request that
+ * is never followed by another loses nothing, and the rest waits in Deleted.
+ */
+api.post("/deleted/empty", async (c) => {
+  const body = EmptyDeleted.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const left = await new Deletion(c.env.DB, c.var.userId).empty(c.env, body.data.upTo);
+  return c.json({ left } satisfies EmptiedDeleted);
 });
 
 /** Whether the item is shared with the admin (Report a problem, decision 763). */
@@ -1094,6 +1115,14 @@ api.patch("/collections/:id", async (c) => {
 api.delete("/collections/:id", async (c) => {
   const removed = await new Collections(c.env.DB, c.var.userId).remove(c.req.param("id"));
   return removed ? c.body(null, 204) : c.json({ error: "not found" }, 404);
+});
+
+/** Undo of a removal: the Collection and what it held come back together (#876). */
+api.post("/collections/:id/restore", async (c) => {
+  const result = await new Collections(c.env.DB, c.var.userId).restore(c.req.param("id"));
+  if (result === "missing") return c.json({ error: "not found" }, 404);
+  if (result === "taken") return c.json({ error: "another Collection has that name" }, 409);
+  return c.json(result);
 });
 
 api.post("/collections/:id/items", async (c) => {

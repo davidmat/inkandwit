@@ -85,6 +85,8 @@ export function emptyApi(): Api {
     captureMediaUrl: (id: string) => `https://api.test/highlights/${id}/media`,
     deleteItem: vi.fn(async () => {}),
     restoreItem: fail("restoreItem"),
+    emptyDeleted: fail("emptyDeleted"),
+    restoreCollection: fail("restoreCollection"),
     deleteItemPermanently: vi.fn(async () => {}),
     itemReport: vi.fn(async () => null),
     reportItem: fail("reportItem"),

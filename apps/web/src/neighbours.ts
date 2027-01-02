@@ -8,7 +8,8 @@ import { WORDS_A_MINUTE, wordsToRead } from "@library/reader";
 import type { Item } from "@library/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
-import { filterFrom, libraryPlace, PAGE_SIZE, viewFrom } from "./Library";
+import { filterFrom, libraryPlace, viewFrom } from "./Library";
+import { PAGE_SIZE } from "./library-list";
 
 export interface Neighbours {
   next: Item | null;

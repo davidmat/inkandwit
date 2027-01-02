@@ -554,8 +554,9 @@ const SHORTCUTS: [string, string][] = [
   ["Enter", "Open the focused row"],
   ["e", "Mark the focused Reading row as read"],
   ["a", "Archive the focused row"],
+  ["x", "Select the focused row in the Library, for doing one thing to several"],
   ["z", "Undo a move or a delete, while its notice shows"],
-  ["Escape", "Close a menu or dialog"],
+  ["Escape", "Close a menu or dialog, or end selecting"],
 ];
 
 /** Feeds' own keys, Feedbin's (handled in `Periodicals.tsx`, decision 439). */
