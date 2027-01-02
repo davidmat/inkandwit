@@ -310,7 +310,6 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
   });
   // The rest of what a library holds, which no route names by id but lists and runs read.
   const tag = newId();
-  const oldPage = newId();
   await insert("tags", { id: tag, name: `${CANARY} tag`, ...own });
   await insert("item_tags", { id: newId(), item_id: item, tag_id: tag, ...own });
   await insert("interests", {
@@ -320,31 +319,6 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     learned: 0.5,
     correction: 0,
     ...own,
-  });
-  await insert("bulletin_entries", {
-    id: newId(),
-    kind: "insight",
-    body: `${CANARY} bulletin`,
-    refs: "[]",
-    reply: null,
-    ...own,
-  });
-  await insert("concept_pages", {
-    id: oldPage,
-    title: `${CANARY} concept`,
-    description: `${CANARY} description`,
-    body: `${CANARY} concept body`,
-    version: 1,
-    generated_at: at,
-    ...own,
-  });
-  await insert("concept_page_versions", {
-    id: newId(),
-    user_id: alice.id,
-    concept_page_id: oldPage,
-    version: 1,
-    body: `${CANARY} concept version`,
-    created_at: at,
   });
   await insert("page_revisions", {
     id: newId(),

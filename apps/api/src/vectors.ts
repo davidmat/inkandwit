@@ -14,7 +14,6 @@ export type VectorKind = "item" | "highlight" | "note" | "page" | "concept_page"
 export const VECTOR_KINDS = {
   notes: ["note"],
   highlights: ["highlight"],
-  concept_pages: ["concept_page", "page"],
   pages: ["page", "concept_page"],
   items: ["item"],
 } as const satisfies Record<string, readonly VectorKind[]>;

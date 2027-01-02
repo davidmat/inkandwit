@@ -20,6 +20,7 @@ import {
   runRetention,
   X_UNHELD_DAYS,
 } from "../src/retention";
+import { LEAVING } from "../src/store/places";
 import { libraryOf } from "../src/store/remote";
 import { newId } from "../src/util";
 import { call, createUser, resetModels, testEnv, vectors } from "./helpers";
@@ -69,7 +70,9 @@ describe("a period for every kind of data", () => {
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
          AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' AND name NOT LIKE 'search_index_%'`,
     ).all<{ name: string }>();
-    expect(Object.keys(KEPT).sort()).toEqual(results.map((row) => row.name).sort());
+    expect([...Object.keys(KEPT), ...LEAVING].sort()).toEqual(
+      results.map((row) => row.name).sort(),
+    );
   });
 
   it("is what docs/retention.md says", () => {
@@ -86,11 +89,9 @@ describe("a period for every kind of data", () => {
     expect(
       results
         .map((row) => row.name)
-        .filter((name) => !erasable.has(name))
+        .filter((name) => !erasable.has(name) && !LEAVING.includes(name))
         .sort(),
     ).toEqual([
-      // Unused since milestone 12: nothing marks one.
-      "concept_pages",
       // These three only ever go with their item.
       "contents",
       // An item waits in Deleted for its member.
