@@ -37,6 +37,18 @@ export const encyclopediaDemo: EncyclopediaApi = {
       links: [],
       comments: [],
     }),
+  // The latest one is what the page says now; any other can be put back.
+  pageVersion: (_id, revision) =>
+    data(revision === F.PAGE.revision ? F.PAGE_NOW : F.PAGE_BEFORE, {
+      ...F.PAGE_BEFORE,
+      revision,
+      body: "",
+      citations: [],
+      added: [],
+      removed: [],
+      withheld: true,
+    }),
+  restorePageVersion: () => ok(F.PAGE),
   // What was sent is kept, for the test that asks whether its passage is found again (#928).
   commentOnPage: (_id, comment) => {
     localStorage.setItem("screens.comment", JSON.stringify(comment));

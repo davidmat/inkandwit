@@ -372,6 +372,7 @@ export function ItemPage({
     passage,
     ready: viewReady,
     viewRef,
+    text: () => contentText(drawn?.blocks ?? []),
     highlights,
     notes,
     openAt,

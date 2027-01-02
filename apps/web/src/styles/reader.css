@@ -127,6 +127,15 @@
   color: var(--mark-ink);
 }
 
+/* The words a link opened the text at (#1025): pointed out, and plainly no highlight. */
+.content .reader mark.linked-words {
+  background: none;
+  color: inherit;
+  cursor: inherit;
+  text-decoration: underline 2px var(--focus);
+  text-underline-offset: 4px;
+}
+
 .content .reader mark.reader-highlight.has-note {
   text-decoration: underline dotted var(--mark-ink);
   text-underline-offset: 4px;

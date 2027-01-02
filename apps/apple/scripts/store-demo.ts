@@ -327,6 +327,7 @@ const cited = (
 const PAGE: Page = {
   ...F.PAGE,
   ...trees,
+  doubts: null,
   body: [
     "## What they do",
     "A street tree gives shade, holds rain and slows a street down. [item:a1] It is also the one thing there that gains value with age. [highlight:h1]",
