@@ -136,7 +136,7 @@ final class API {
     }
 
     /// The largest file the API takes (`MAX_UPLOAD_BYTES` in packages/schema).
-    static let maxUpload = 95 * 1024 * 1024
+    nonisolated static let maxUpload = 95 * 1024 * 1024
 
     func upload(_ file: URL, as kind: UploadKind) async throws -> SaveResponse {
         let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
