@@ -13,6 +13,7 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import { STAT_DAYS_MAX } from "@library/schema";
 import { describe, expect, it } from "vitest";
+import { runJob } from "../../src/jobs";
 import { rollUp } from "../../src/statistics";
 import { call, createUser, testEnv } from "../helpers";
 import { seed } from "../isolation-seed";
@@ -298,6 +299,66 @@ describe.skipIf(LOAD)("growth with the library", () => {
     for (const name of ["step stalled", "step librarian", "step bulletin"])
       expect((large.find((cost) => cost.name === name) as Cost).rowsRead, name).toBeLessThan(100);
   }, 240_000);
+  it("deletes what is due without reading the libraries", async () => {
+    const db = env.LOAD_DB;
+    await applyD1Migrations(db, env.TEST_MIGRATIONS);
+    const at = Date.now();
+    const id = "load-due";
+    await db.batch([
+      db
+        .prepare(
+          "INSERT INTO invites (id, token_hash, created_at, expires_at, used_at, used_by) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(`invite-${id}`, `hash-${id}`, at, at + 1, at, id),
+      db
+        .prepare(
+          "INSERT INTO users (id, name, invite_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(id, id, `invite-${id}`, at, at),
+    ]);
+    /** What went to Deleted long ago: a highlight, a Collection, a pitch and a topic. */
+    const due = async (key: string) => {
+      const gone = at - 400 * 86_400_000;
+      await db.batch([
+        db.prepare("UPDATE highlights SET deleted_at = ? WHERE id = ?").bind(gone, `${key}-h1`),
+        db
+          .prepare(
+            "INSERT INTO collections (id, user_id, name, used_at, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          )
+          .bind(`${key}-c`, id, key, gone, gone, gone, gone),
+        db
+          .prepare(
+            "INSERT INTO topics (id, user_id, name, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?)",
+          )
+          .bind(`${key}-t`, id, key, gone, gone, gone),
+      ]);
+    };
+    const statements: string[] = [];
+    const counted = counting(db, (sql, rows) => {
+      if (rows > 20) statements.push(`${rows}: ${sql.replace(/\s+/g, " ").slice(0, 200)}`);
+    });
+    const run = async () => {
+      counted.take();
+      statements.length = 0;
+      const done = await runJob({ ...testEnv, DB: counted.db }, "retention", false);
+      return { done, rows: counted.take().rowsRead };
+    };
+    await fill(db, id, "due1", 100);
+    await run();
+    await due("due1");
+    const small = await run();
+    await fill(db, id, "due2", 1000);
+    await due("due2");
+    const large = await run();
+    const left = await db
+      .prepare(
+        "SELECT (SELECT COUNT(*) FROM highlights WHERE deleted_at IS NOT NULL) + (SELECT COUNT(*) FROM collections) AS n",
+      )
+      .first("n");
+    expect(left).toBe(0);
+    expect(large.rows, statements.join("\n")).toBeLessThan(small.rows + 40);
+  }, 120_000);
+
   it("the statistics count a day from that day's rows, and what there is from a row each", async () => {
     const db = env.LOAD_DB;
     await applyD1Migrations(db, env.TEST_MIGRATIONS);

@@ -11,7 +11,7 @@ import { Deletion } from "../src/deletion";
 import { restoreItem } from "../src/encyclopedia/items";
 import { OwnerMemories } from "../src/memories";
 import { now } from "../src/util";
-import { call, createUser, resetModels, testEnv } from "./helpers";
+import { call, createUser, resetModels, testEnv, vectors } from "./helpers";
 import { article, clearQueue, saveAndProcess } from "./intelligence";
 
 beforeEach(() => {
@@ -19,11 +19,30 @@ beforeEach(() => {
   clearQueue();
 });
 
-/** The database, running `before` once just ahead of the first batch. */
-function racing(before: () => Promise<unknown>): D1Database {
+/**
+ * The database, running `before` once just ahead of the first batch, or of the first statement
+ * run by itself that matches `at`.
+ */
+function racing(before: () => Promise<unknown>, at?: RegExp): D1Database {
   let ran = false;
   return new Proxy(env.DB, {
     get(target, key) {
+      if (at && key === "prepare")
+        return (sql: string) => {
+          const statement = target.prepare(sql);
+          if (!at.test(sql)) return statement;
+          return {
+            bind: (...values: unknown[]) => ({
+              run: async () => {
+                if (!ran) {
+                  ran = true;
+                  await before();
+                }
+                return statement.bind(...values).run();
+              },
+            }),
+          };
+        };
       if (key === "batch")
         return async (statements: D1PreparedStatement[]) => {
           if (!ran) {
@@ -73,15 +92,33 @@ describe("writes at the same time", () => {
     const { id: user, cookie } = await createUser();
     const itemId = await savedItem(cookie, "restored-meanwhile");
     await call(`/items/${itemId}`, { method: "DELETE", cookie });
+    const files = () => env.SNAPSHOTS.list({ prefix: `snapshots/${user}/${itemId}/` });
+    const before = (await files()).objects.length;
+    expect(before).toBeGreaterThan(0);
     const purge = new Deletion(
-      racing(() => new Deletion(env.DB, user).restore(itemId)),
+      racing(() => new Deletion(env.DB, user).restore(itemId), /SET purging_at/),
       user,
     ).purge(testEnv, itemId);
     expect(await purge).toBe("not deleted");
+    // Its files and its vector are still there.
+    expect((await files()).objects).toHaveLength(before);
+    expect([...vectors.vectors.keys()].some((key) => key.endsWith(`|item:${itemId}`))).toBe(true);
     const row = await env.DB.prepare("SELECT deleted_at FROM items WHERE id = ?")
       .bind(itemId)
       .first<{ deleted_at: number | null }>();
     expect(row).toEqual({ deleted_at: null });
+
+    // Once it is on its way out it is the restore that comes too late (decision 1516).
+    await call(`/items/${itemId}`, { method: "DELETE", cookie });
+    let restored: unknown;
+    const second = new Deletion(
+      racing(async () => {
+        restored = await new Deletion(env.DB, user).restore(itemId);
+      }),
+      user,
+    ).purge(testEnv, itemId);
+    expect(await second).toBe("done");
+    expect(restored).toBe("missing");
   });
 
   it("applies an undo once when two arrive together", async () => {

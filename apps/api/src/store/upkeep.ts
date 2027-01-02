@@ -12,6 +12,7 @@ import { SEEN_WITHIN_MS } from "../agent/idle";
 import { modelsFor } from "../ai";
 import { fadeCards, reportChanges, usersWithUnreported } from "../cards";
 import { pruneChat } from "../chat";
+import { finishPurges } from "../deletion";
 import { askAgain } from "../encyclopedia/ask";
 import { askAgainAt } from "../encyclopedia/comments";
 import { backfillPending } from "../encyclopedia/pending";
@@ -83,8 +84,14 @@ export async function memberUpkeep(
     const took = Object.values(gone).some((count) => count > 0);
     leaves = took ? at + TICK_MS : Math.max(due, at + DAY_MS);
   });
+  // And what deleting for good began and did not end, looked at again until it has (decision 1516).
+  let purges: number | null = at + TICK_MS;
+  await part("purges", async () => {
+    if (!(await finishPurges(env, at)).left) purges = null;
+  });
   // A closed account's library is otherwise left as it is.
-  if (account.paused_at !== null) return leaves;
+  if (account.paused_at !== null)
+    return leaves === null || purges === null ? (leaves ?? purges) : Math.min(leaves, purges);
 
   await part("stalled", () => stalledStages(env, at));
   await part("again", () => stagesAgain(env, at));
@@ -115,12 +122,14 @@ export async function memberUpkeep(
   // Items saved before the Encyclopedia existed, a batch a look.
   if (seen) await part("backfill", () => backfillPending(library, at));
 
-  // The stages `stagesAgain` takes, and no other: one it leaves (its item is in Deleted, its page
-  // waits for rendering) has a time that stays in the past, and would wake the store for good.
+  // The stages `stalledStages` and `stagesAgain` take, and no other: one they leave (its item is in
+  // Deleted, its page waits for rendering) has a time that stays in the past, and would wake the store for good.
   const waits = await library
     .prepare(
       `SELECT
-         (SELECT 1 FROM jobs WHERE user_id = ?1 AND status IN ('queued', 'running') LIMIT 1) AS working,
+         (SELECT 1 FROM jobs j
+            JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
+            WHERE j.user_id = ?1 AND j.status IN ('queued', 'running') LIMIT 1) AS working,
          (SELECT MIN(j.again_at) FROM jobs j
             JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
             WHERE j.user_id = ?1 AND j.again_at IS NOT NULL AND j.status = 'failed'
@@ -152,6 +161,7 @@ export async function memberUpkeep(
     waits?.shares ?? null,
     waits?.comments ?? null,
     leaves,
+    purges,
     tells,
   ].filter((time): time is number => time !== null);
   // Never sooner than the schedule's step: what was due and is still there is tried then.

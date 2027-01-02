@@ -163,6 +163,30 @@
     {
       "id": "wikipedia-nl-dijkstra",
       "text": "# Edsger Dijkstra\n\n**Edsger Wybe Dijkstra** (Rotterdam, 11 mei 1930 – Nuenen, 6 augustus 2002) was een Nederlandse wiskundige en informaticus. Zijn werk was van groot belang voor de ontwikkeling van de informatica, met name op het gebied van gestructureerd programmeren. In 1972 werd hij onderscheiden met de A.M. Turing Award en in 2002 met de daarna naar hem vernoemde Dijkstraprijs.\n\n## Biografie\n\nDijkstra studeerde na het Gymnasium Erasmianum aan de Leidse universiteit, waar hij in 1951 zijn kandidaats haalde in wiskunde en natuurkunde, en in 1956 afstudeerde in de theoretische natuurkunde.\n\nVan 1952 tot 1962 werkte Dijkstra bij het mathematisch centrum (thans Centrum Wiskunde & Informatica) te Amsterdam als wetenschappelijk programmeur, waar hij was aangenomen om de ARRA I te programmeren. Later ontwikkelde hij ook de programmatuur voor de ARMAC. In zijn tijd bij het CWI werkte hij onder meer aan een compiler voor de programmeertaal Algol-60. Tijdens dit project ontstond zijn baard: Dijkstra en zijn medeprogrammeur Jaap Zonneveld hadden afgesproken zich niet te scheren tot het werk klaar was. Hij schreef zijn proefschrift in 1958. Een jaar later ontwikkelde hij het naar hem vernoemde *kortstepad-algoritme*, de routeplanner van nagenoeg alle navigatiesystemen.\n\nVanwege de diepe indruk die hij als wetenschappelijk programmeur maakte, werd Dijkstra in 1962 benoemd tot hoogleraar aan de technische hogeschool Eindhoven, waar hij tot 1984 bleef werken. In deze tijd ging zijn aand"
+    },
+    {
+      "id": "title-sourdough",
+      "text": "Why your sourdough starter smells like acetone"
+    },
+    {
+      "id": "title-tax-freelancers",
+      "text": "Belastingaangifte voor zzp'ers: zo werkt het in 2026"
+    },
+    {
+      "id": "title-sleep-athletes",
+      "text": "How much sleep do endurance athletes need?"
+    },
+    {
+      "id": "title-rss-comeback",
+      "text": "The quiet return of RSS"
+    },
+    {
+      "id": "title-heat-pump",
+      "text": "Heat pumps in old houses: what nobody tells you"
+    },
+    {
+      "id": "title-css-has",
+      "text": "Five things you can do with the CSS :has() selector"
     }
   ],
   "queries": [
@@ -349,6 +373,90 @@
     {
       "text": "Fehlerbehandlung in Go ohne Ausnahmen",
       "relevant": ["go-errors-are-values", "go-defer-panic-recover"]
+    },
+    {
+      "text": "that piece about why software is always broken and everyone is tired",
+      "relevant": ["programming-sucks"]
+    },
+    {
+      "text": "the one where somebody said Dropbox was pointless because of FTP",
+      "relevant": ["hn-dropbox-launch"]
+    },
+    {
+      "text": "how do I stop one broken service from taking down everything that calls it",
+      "relevant": ["martinfowler-circuit-breaker"]
+    },
+    {
+      "text": "why does the browser block my request to another domain",
+      "relevant": ["mdn-cors"]
+    },
+    {
+      "text": "what was that checklist for judging a software team",
+      "relevant": ["joel-test"]
+    },
+    {
+      "text": "my bread culture smells like nail polish remover",
+      "relevant": ["title-sourdough"]
+    },
+    {
+      "text": "rest and recovery for marathon runners",
+      "relevant": ["title-sleep-athletes"]
+    },
+    {
+      "text": "following websites without social media",
+      "relevant": ["title-rss-comeback"]
+    },
+    {
+      "text": "is it worth replacing the gas boiler in a 1920s home",
+      "relevant": ["title-heat-pump"]
+    },
+    {
+      "text": "styling a parent element based on its children",
+      "relevant": ["title-css-has"]
+    },
+    {
+      "text": "hoe doe ik als zelfstandige aangifte",
+      "relevant": ["title-tax-freelancers"]
+    },
+    {
+      "text": "best time of year to visit Patagonia",
+      "relevant": []
+    },
+    {
+      "text": "how to tune a guitar by ear",
+      "relevant": []
+    },
+    {
+      "text": "what did the Treaty of Westphalia settle",
+      "relevant": []
+    },
+    {
+      "text": "symptoms of iron deficiency",
+      "relevant": []
+    },
+    {
+      "text": "recept voor pompoensoep",
+      "relevant": []
+    },
+    {
+      "text": "how do penguins stay warm in winter",
+      "relevant": []
+    },
+    {
+      "text": "who won the 2022 women's European Championship",
+      "relevant": []
+    },
+    {
+      "text": "watering schedule for a fiddle leaf fig",
+      "relevant": []
+    },
+    {
+      "text": "the rules of cricket explained",
+      "relevant": []
+    },
+    {
+      "text": "comment changer une roue de vélo",
+      "relevant": []
     }
   ]
 }

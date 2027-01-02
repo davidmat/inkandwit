@@ -139,12 +139,12 @@ describe("the daily roll-up", () => {
          VALUES (?, ?, 'compile', 'done', ?, ?, 5), (?, ?, 'chat', 'failed', ?, ?, 2)`,
       ).bind(newId(), ann.id, noon - 60_000, noon, newId(), bob.id, noon - 30_000, noon),
       env.DB.prepare(
-        `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at)
-         VALUES (?1, ?6, 'summarise', 'essential', 900, 100, 1500, ?8),
-                (?2, ?7, 'summarise', 'essential', 800, 90, 2500, ?8),
-                (?3, ?7, 'x', 'essential', 7, 0, 35000, ?8),
-                (?4, ?6, 'transcribe', 'essential', 754, 0, 2000, ?8),
-                (?5, ?6, 'save', 'essential', 1, 0, 0, ?8)`,
+        `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at, model, duration_ms, fallback)
+         VALUES (?1, ?6, 'summarise', 'essential', 900, 100, 1500, ?8, 'first', 1200, 0),
+                (?2, ?7, 'summarise', 'essential', 800, 90, 2500, ?8, 'second', 3000, 1),
+                (?3, ?7, 'x', 'essential', 7, 0, 35000, ?8, NULL, NULL, 0),
+                (?4, ?6, 'transcribe', 'essential', 754, 0, 2000, ?8, NULL, NULL, 0),
+                (?5, ?6, 'save', 'essential', 1, 0, 0, ?8, NULL, NULL, 0)`,
       ).bind(newId(), newId(), newId(), newId(), newId(), ann.id, bob.id, noon),
       env.DB.prepare(
         `INSERT INTO job_runs (id, job, trigger, status, queued_at, started_at, finished_at)
@@ -209,6 +209,11 @@ describe("the daily roll-up", () => {
       "runs.all.calls": 7,
       "calls.summarise": 2,
       "spend.summarise": 4000,
+      // How long the two took together, and that the fallback wrote one (decision 1803). A row
+      // with no time, as one booked before it was kept, is in no mean.
+      "timed.summarise": 2,
+      "ms.summarise": 4200,
+      "fallback.summarise": 1,
       "calls.x": 1,
       "spend.x": 35_000,
       "x.posts": 7,

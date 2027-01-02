@@ -40,6 +40,8 @@ extension Font {
     static let meta: Font = .footnote
     static let label: Font = .subheadline
     static let heading = display(20, .extraBold, relativeTo: .title3)
+    /// The name of a place, as large as a bar's own title (`Theme.apply`).
+    static let placeTitle = display(28, .extraBold, relativeTo: .title)
     static let prose = system(.body, design: .serif)
     static let quote = prose.italic()
 }
@@ -53,6 +55,8 @@ nonisolated enum DisplayWeight: String {
 enum Theme {
     /// The system's margin on a phone, where a large title starts.
     static let margin: CGFloat = 16
+    /// As wide as rows and words are read well, where an iPad has more room (decision 1574).
+    static let readable: CGFloat = 720
 
     /// The bars' titles are Bricolage. A tab's stands large at the start of its bar (decision 1128).
     static func apply() {

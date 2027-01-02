@@ -138,7 +138,7 @@ describe("the integrations gateway's boundary", () => {
     for (const path of BENCH.models) expect(SOURCES[path], path).toMatch(/\bnew Models\(/);
     const ai = SOURCES["apps/api/src/ai.ts"] ?? "";
     expect(ai.match(/\bnew Models\(/g)).toHaveLength(1);
-    expect(ai).toMatch(/new Models\(config, serviceRunner\(env, runner\), ledger\)/);
+    expect(ai).toMatch(/new Models\(config, serviceRunner\(env, runner\), gate\)/);
     // Nothing but that place and the gateway holds the AI binding (the Librarian's own model
     // is reached by its session's adapter, which calls no service of the registry).
     expect(outside(/\bAI\s*\.\s*run\s*\(/, BENCH.binding)).toEqual(["apps/api/src/ai.ts"]);

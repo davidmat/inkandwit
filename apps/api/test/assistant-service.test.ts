@@ -467,7 +467,7 @@ describe("the assistant's library", () => {
     await given(library.tag(caller, { itemId: oldest, tags: ["Winter", "ice"] }));
     expect(await ids({ tag: "winter" })).toEqual([newest, oldest]);
     expect(await library.listTags(owner.id, { limit: 1 })).toEqual({
-      tags: [{ name: "Winter", items: 2 }],
+      tags: [{ name: "winter", items: 2 }],
       next: "1",
     });
     expect(await library.listTags(owner.id, { limit: 1, cursor: "1" })).toEqual({
@@ -518,7 +518,7 @@ describe("the assistant's library", () => {
     expect(await ids({ tag: "winter" })).toEqual([oldest]);
     expect(await ids({ topic: "ponds" })).toEqual([second]);
     expect((await given(library.listTags(owner.id, {}))).tags).toContainEqual({
-      name: "Winter",
+      name: "winter",
       items: 1,
     });
   });

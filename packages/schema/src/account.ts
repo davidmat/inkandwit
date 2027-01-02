@@ -198,6 +198,9 @@ export const PASSKEYS_MAX = 20;
  */
 export const PASSKEYS_BY_LINK = 5;
 
+/** The longest name an account can have; the forms that ask for it share it. */
+export const ACCOUNT_NAME_MAX = 100;
+
 /** A passkey of the account, as Membership lists it. */
 export const Passkey = z.object({
   /** The credential's id, as the browser knows it. */
@@ -206,6 +209,8 @@ export const Passkey = z.object({
   lastUsedAt: z.number().nullable(),
   /** Whether its maker says it is kept in a passkey manager and so reaches other devices. */
   synced: z.boolean(),
+  /** Whether the session that asks began with it, so its member can tell it from the others. */
+  current: z.boolean().default(false),
 });
 export type Passkey = z.infer<typeof Passkey>;
 
@@ -334,3 +339,19 @@ export const GOOGLE_OUTCOMES = [
   "failed",
 ] as const;
 export type GoogleOutcome = (typeof GOOGLE_OUTCOMES)[number];
+
+/**
+ * What a member is told at the door of an account that is not open. One place for the API, which
+ * answers a passkey with it, and the web app, which says it after a round trip to Google (#942).
+ * `until` is the day its deletion is for, in words; `help` the page that says whom to ask, since
+ * only whoever looks after Ink & Wit can open an account again.
+ */
+export function notOpenWords(
+  how: "paused" | "closed" | "deleted",
+  { until, help }: { until: string | null; help: string },
+): string {
+  if (how === "paused") return `This account is paused. Get help at ${help}.`;
+  if (how === "closed")
+    return `This account was closed${until ? ` and will be deleted on ${until}` : ""}. If that is a mistake, get help at ${help}.`;
+  return `You deleted this account. ${until ? `It will be gone for good on ${until}. ` : ""}Until then you can keep it.`;
+}

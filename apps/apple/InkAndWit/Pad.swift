@@ -49,13 +49,36 @@ extension View {
 
     /// The title of a tab's first page: beside what the list offers, and on a line of its own where the
     /// tabs are at the top too, which leave it no room. Not over a switch (`switchBar`): the hard edge
-    /// over the switch would lie over such a title too.
+    /// over the switch would lie over such a title too, so a place with a switch and no second column has
+    /// a `heading`.
     func tabTitle(isInline: Bool = false, hasSwitch: Bool = false) -> some View {
         modifier(TabTitle(isInline: isInline, hasSwitch: hasSwitch))
     }
 
-    /// The title of a page that is in the account's sheet and in the sidebar.
-    func placeTitle() -> some View { modifier(PlaceTitle()) }
+    /// The title of a page that is in the account's sheet and in the sidebar, where it is a heading.
+    func placeTitle(_ words: String) -> some View { modifier(PlaceTitle(words: words)) }
+
+    /// The name of a place that has an iPad's whole window to itself, in line with its rows
+    /// (`readableRows`). The bar's own title starts at the edge of the window, and goes missing
+    /// where the tabs are at the top. Over a switch it goes into the switch's bar (`switchBar`).
+    @ViewBuilder func heading(_ words: String, isShown: Bool) -> some View {
+        if ThisDevice.isPad {
+            withoutBarTitle(isShown)
+                .safeAreaBar(edge: .top, spacing: 0) { if isShown { Heading(words: words) } }
+        } else {
+            self
+        }
+    }
+
+    /// For a page that has a heading. Only a title in the middle of the bar is taken away.
+    @ViewBuilder func withoutBarTitle(_ isRemoved: Bool) -> some View {
+        if ThisDevice.isPad { toolbar(removing: isRemoved ? .title : nil) } else { self }
+    }
+
+    /// The account's sheet is a list as long as the screen, and a sheet of the usual height shows half.
+    @ViewBuilder func tallSheet() -> some View {
+        if ThisDevice.isPad { presentationSizing(TallSheet()) } else { self }
+    }
 
     /// Rows and words as wide as they are read well, in the middle of a wide window.
     func readableRows() -> some View { modifier(ReadableRows()) }
@@ -106,8 +129,31 @@ private struct Room: ViewModifier {
     }
 #endif
 
+struct Heading: View {
+    let words: String
+
+    var body: some View {
+        Text(words)
+            .font(.placeTitle)
+            .foregroundStyle(Ink.ink)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, Theme.margin)
+            .padding(.vertical, 4)
+            .frame(maxWidth: Theme.readable, alignment: .leading)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// As wide as the system's own, and as high as the screen lets it be.
+private struct TallSheet: PresentationSizing {
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext)
+        -> ProposedViewSize
+    {
+        ProposedViewSize(width: 580, height: 1100)
+    }
+}
+
 private struct ReadableRows: ViewModifier {
-    static let widest: CGFloat = 720
     @State private var side: CGFloat = 0
 
     func body(content: Content) -> some View {
@@ -117,7 +163,7 @@ private struct ReadableRows: ViewModifier {
             content
                 .safeAreaPadding(.horizontal, side)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                    side = max(0, (width - Self.widest) / 2)
+                    side = max(0, (width - Theme.readable) / 2)
                 }
         } else {
             content
@@ -136,11 +182,15 @@ private struct TabTitle: ViewModifier {
 }
 
 private struct PlaceTitle: ViewModifier {
+    let words: String
     @Environment(\.hasRoom) private var hasRoom
     @Environment(\.isFirstPage) private var isFirstPage
 
     func body(content: Content) -> some View {
-        content.navigationBarTitleDisplayMode(hasRoom && isFirstPage ? .large : .inline)
+        content
+            .navigationTitle(words)
+            .navigationBarTitleDisplayMode(.inline)
+            .heading(words, isShown: hasRoom && isFirstPage)
     }
 }
 

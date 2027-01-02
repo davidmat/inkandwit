@@ -185,7 +185,12 @@
     },
     "@library/bench#test": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/listing-corpus/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/listing-corpus/**",
+        "$TURBO_ROOT$/apps/api/src/**",
+        "$TURBO_ROOT$/packages/ai/src/**"
+      ]
     }
   }
 }

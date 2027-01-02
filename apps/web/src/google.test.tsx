@@ -9,8 +9,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EmailSection } from "./AccountEmail";
 import { ApiError } from "./api";
 import { googleReturn } from "./google";
-import { SignIn } from "./Home";
+import { ASK_FOR_INVITATION, SignIn } from "./Home";
 import { Register } from "./Register";
+import { PRIVACY, TERMS } from "./Terms";
 import { emptyApi } from "./testing";
 
 afterEach(() => {
@@ -26,10 +27,14 @@ const offered = (over: object = {}) => ({
   googleStart: vi.fn(async () => AT_GOOGLE),
   ...over,
 });
-const press = (name: string) =>
-  act(async () => {
-    fireEvent.click(screen.getByRole("button", { name }));
+/** Presses a button once it can be: one that keeps its room for an answer is there before it. */
+const press = async (name: string) => {
+  const button = () => screen.getByRole<HTMLButtonElement>("button", { name });
+  await waitFor(() => expect(button().disabled).toBe(false));
+  await act(async () => {
+    fireEvent.click(button());
   });
+};
 
 describe("what a round trip left in the address", () => {
   it("is read as one of the app's own words, with a day only when it is one", () => {
@@ -67,6 +72,46 @@ describe("the sign-in card", () => {
     await waitFor(() => expect(failing.signInOffer).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps its first line and the room of its buttons while the offer is on its way (#948)", async () => {
+    let answer: (offer: { google: boolean; password: boolean; signUp: boolean }) => void = () => {};
+    const signInOffer = () =>
+      new Promise<{ google: boolean; password: boolean; signUp: boolean }>((resolve) => {
+        answer = resolve;
+      });
+    const { container } = render(<SignIn api={{ ...emptyApi(), signInOffer }} next={null} />);
+    const first = () => container.querySelector(".welcome-line")?.textContent;
+    const before = first();
+    const room = container.querySelector<HTMLButtonElement>(".with-google.not-yet");
+    expect(room?.disabled).toBe(true);
+    await act(async () => answer({ google: true, password: false, signUp: true }));
+    expect(first()).toBe(before);
+    expect(container.querySelector(".not-yet")).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toBe(room);
+  });
+
+  it("tells a newcomer how to get in, one way at a time (#941)", async () => {
+    const card = async (signUp: boolean) => {
+      const api = {
+        ...emptyApi(),
+        signInOffer: vi.fn(async () => ({ google: false, password: false, signUp })),
+      };
+      render(<SignIn api={api} next={null} />);
+      // The terms and the policy are there either way.
+      expect(screen.getByRole("link", { name: "Terms of use" }).getAttribute("href")).toBe(TERMS);
+      expect(screen.getByRole("link", { name: "Privacy policy" }).getAttribute("href")).toBe(
+        PRIVACY,
+      );
+    };
+    await card(false);
+    const ask = await screen.findByRole("link", { name: /^ask for one at/ });
+    expect(ask.getAttribute("href")).toBe(ASK_FOR_INVITATION);
+    expect(screen.queryByRole("link", { name: "Create an account" })).toBeNull();
+    cleanup();
+    await card(true);
+    expect(await screen.findByRole("link", { name: "Create an account" })).toBeTruthy();
+    expect(screen.queryByText(/by invitation/)).toBeNull();
   });
 
   it("has the reviewer's password form only while it is offered (decision 1252)", async () => {
@@ -128,8 +173,11 @@ describe("the sign-in card", () => {
   it("says in its own words what a round trip came to, and takes it out of the address", async () => {
     for (const [query, words] of [
       ["google=unknown", "No account opens with that Google account."],
-      ["google=paused", "This account is paused."],
-      ["google=closed&until=2027-01-18", "This account was closed and will be deleted on"],
+      ["google=paused", "This account is paused. Get help at http://localhost:5175/support."],
+      [
+        "google=closed&until=2027-01-18",
+        "This account was closed and will be deleted on 18 January 2027. If that is a mistake, get help at http://localhost:5175/support.",
+      ],
       ["google=invite", "That invitation no longer works"],
       ["google=off", "Signing in with Google is not available."],
       ["google=failed", "did not finish"],

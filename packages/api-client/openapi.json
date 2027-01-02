@@ -385,9 +385,7 @@
               ]
             },
             "additionalProperties": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
+              "$ref": "#/components/schemas/AiScore"
             }
           },
           "note": {
@@ -415,6 +413,16 @@
           },
           "minSimilarity": {
             "type": "number"
+          },
+          "queryInstruction": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "queryMinSimilarity": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
           },
           "chunkBytes": {
             "type": "integer",
@@ -513,6 +521,60 @@
         ],
         "additionalProperties": false
       },
+      "AiScore": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "cases": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "run": {
+            "type": "string",
+            "minLength": 6
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "effort": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "older": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "score",
+          "cases",
+          "run",
+          "date",
+          "version"
+        ],
+        "additionalProperties": false
+      },
       "AiSetting": {
         "oneOf": [
           {
@@ -531,6 +593,26 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
+              },
+              "effort": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              "chatEffort": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
               },
               "price": {
                 "$ref": "#/components/schemas/AiPrice"
@@ -599,6 +681,16 @@
                 "maximum": 9007199254740991
               },
               "minSimilarity": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              },
+              "queryInstruction": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "queryMinSimilarity": {
                 "type": "number",
                 "minimum": -1,
                 "maximum": 1
@@ -6122,6 +6214,9 @@
           },
           "quality": {
             "type": "number"
+          },
+          "missing": {
+            "type": "string"
           }
         },
         "required": [
@@ -8753,13 +8848,18 @@
           },
           "synced": {
             "type": "boolean"
+          },
+          "current": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "createdAt",
           "lastUsedAt",
-          "synced"
+          "synced",
+          "current"
         ],
         "additionalProperties": false
       },
@@ -8829,6 +8929,12 @@
                   "items": {
                     "$ref": "#/components/schemas/PdfSpan"
                   }
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PdfLink"
+                  }
                 }
               },
               "required": [
@@ -8842,6 +8948,34 @@
         },
         "required": [
           "pages"
+        ],
+        "additionalProperties": false
+      },
+      "PdfLink": {
+        "type": "object",
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "href",
+          "x",
+          "y",
+          "w",
+          "h"
         ],
         "additionalProperties": false
       },

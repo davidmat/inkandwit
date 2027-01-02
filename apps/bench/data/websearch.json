@@ -1,0 +1,127 @@
+{
+  "description": "Questions about a subject, as the Librarian's discovery asks them, with sites that answer each well (#1055). Two of a question's sites among the results are enough. Written by hand on 01/01/2027.",
+  "cases": [
+    {
+      "id": "topic-spaced-repetition",
+      "query": "does spaced repetition improve long-term memory, evidence",
+      "sites": [
+        "wikipedia.org",
+        "gwern.net",
+        "ncbi.nlm.nih.gov",
+        "nih.gov",
+        "augmentingcognition.com",
+        "apa.org",
+        "sciencedirect.com",
+        "frontiersin.org"
+      ]
+    },
+    {
+      "id": "topic-offline-web-apps",
+      "query": "how to make a web app work offline with a service worker",
+      "sites": ["developer.mozilla.org", "web.dev", "developer.chrome.com", "w3.org"]
+    },
+    {
+      "id": "topic-sqlite-at-the-edge",
+      "query": "running SQLite close to users in edge databases",
+      "sites": ["sqlite.org", "cloudflare.com", "turso.tech", "fly.io"]
+    },
+    {
+      "id": "topic-embeddings",
+      "query": "how text embeddings are used for semantic search",
+      "sites": [
+        "openai.com",
+        "huggingface.co",
+        "cohere.com",
+        "sbert.net",
+        "pinecone.io",
+        "google.com",
+        "cloudflare.com",
+        "elastic.co"
+      ]
+    },
+    {
+      "id": "topic-passkeys",
+      "query": "how passkeys replace passwords",
+      "sites": [
+        "fidoalliance.org",
+        "passkeys.dev",
+        "developer.apple.com",
+        "apple.com",
+        "google.com",
+        "microsoft.com",
+        "web.dev",
+        "wikipedia.org",
+        "1password.com"
+      ]
+    },
+    {
+      "id": "topic-crdt",
+      "query": "conflict-free replicated data types for local-first software",
+      "sites": [
+        "inkandswitch.com",
+        "crdt.tech",
+        "wikipedia.org",
+        "automerge.org",
+        "yjs.dev",
+        "martin.kleppmann.com",
+        "arxiv.org"
+      ]
+    },
+    {
+      "id": "topic-urban-heat",
+      "query": "how trees cool cities, research on urban heat",
+      "sites": [
+        "epa.gov",
+        "nature.com",
+        "nasa.gov",
+        "who.int",
+        "unep.org",
+        "wri.org",
+        "nih.gov",
+        "theguardian.com",
+        "sciencedirect.com",
+        "mdpi.com"
+      ]
+    },
+    {
+      "id": "topic-typography",
+      "query": "best line length for reading text on screens",
+      "sites": [
+        "baymard.com",
+        "practicaltypography.com",
+        "smashingmagazine.com",
+        "w3.org",
+        "nngroup.com",
+        "wikipedia.org",
+        "uxpin.com",
+        "webtypography.net"
+      ]
+    },
+    {
+      "id": "topic-postgres-indexes",
+      "query": "when a database index makes a query slower",
+      "sites": [
+        "use-the-index-luke.com",
+        "postgresql.org",
+        "percona.com",
+        "mysql.com",
+        "microsoft.com",
+        "stackoverflow.com"
+      ]
+    },
+    {
+      "id": "topic-dutch-cycling",
+      "query": "why the Netherlands has so many cyclists, history of cycle paths",
+      "sites": [
+        "bbc.com",
+        "bbc.co.uk",
+        "bicycledutch.wordpress.com",
+        "dutchcycling.nl",
+        "wikipedia.org",
+        "theguardian.com",
+        "bloomberg.com",
+        "citylab.com"
+      ]
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { EPUB_LIMITS, type EpubLimits, extractEpub } from "../src/epub";
-import { makeEpub, sampleBook } from "./make-epub";
+import { UnreadableFile } from "../src/file-faults";
+import { type EpubChapter, makeEpub, sampleBook } from "./make-epub";
 
 describe("EPUB extraction", () => {
   it("reads the chapters in spine order as content blocks, with the book's metadata", () => {
@@ -329,5 +330,137 @@ describe("EPUB limits (#251)", () => {
       },
     ]);
     expect(book.images).toEqual([]);
+  });
+});
+
+/** Each block as a line: its kind, or a heading's level, and its text. */
+const shown = (bytes: Uint8Array) =>
+  extractEpub(bytes).blocks.map((block) =>
+    block.type === "heading" || block.type === "paragraph"
+      ? `${block.type === "heading" ? `h${block.level}` : "p"} ${block.content.map((i) => ("text" in i ? i.text : "")).join("")}`
+      : block.type,
+  );
+const book = (chapters: EpubChapter[], extra?: Record<string, Uint8Array>) =>
+  makeEpub(chapters, { title: "T", author: "A", language: "en" }, extra);
+const fault = (bytes: Uint8Array) => {
+  try {
+    extractEpub(bytes);
+    return null;
+  } catch (error) {
+    return error instanceof UnreadableFile ? error.fault : error;
+  }
+};
+
+describe("a chapter that is no page (#1108)", () => {
+  const good = { file: "one.xhtml", html: "<p>The good chapter.</p>" };
+
+  it.each([
+    ["empty", ""],
+    ["white space", " \n "],
+    ["a declaration alone", '<?xml version="1.0"?>'],
+  ])("is left out and counted, and the book kept: %s", (_, text) => {
+    const bytes = book([good, { file: "two.xhtml", raw: strToU8(text) }]);
+    expect(shown(bytes)).toEqual(["p The good chapter."]);
+    expect(extractEpub(bytes).chaptersLeftOut).toBe(1);
+  });
+
+  const page = (encoding: string, text: string) =>
+    `<?xml version="1.0" encoding="${encoding}"?><html xmlns="http://www.w3.org/1999/xhtml"><body><p>${text}</p></body></html>`;
+  const utf16 = (text: string, marked: boolean) => {
+    const units = Uint16Array.from(`${marked ? "\ufeff" : ""}${text}`, (c) => c.charCodeAt(0));
+    return new Uint8Array(units.buffer);
+  };
+
+  it("reads a chapter in UTF-16 and in Latin-1", () => {
+    for (const marked of [true, false])
+      expect(
+        shown(
+          book([{ file: "one.xhtml", raw: utf16(page("UTF-16", "Sixteen caf\u00e9"), marked) }]),
+        ),
+      ).toEqual(["p Sixteen caf\u00e9"]);
+    const latin = Uint8Array.from(page("ISO-8859-1", "Caf\u00e9"), (c) => c.charCodeAt(0));
+    expect(shown(book([{ file: "one.xhtml", raw: latin }]))).toEqual(["p Caf\u00e9"]);
+  });
+
+  it("tells a book with DRM, and not one whose fonts alone are scrambled", () => {
+    const encryption = (path: string) => ({
+      "META-INF/encryption.xml": strToU8(
+        `<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData><enc:CipherData><enc:CipherReference URI="${path}"/></enc:CipherData></enc:EncryptedData></encryption>`,
+      ),
+    });
+    const cipher = { file: "two.xhtml", raw: new Uint8Array([1, 2, 0x3c, 0x78, 200, 7]) };
+    expect(fault(book([good, cipher], encryption("OEBPS/text/two.xhtml")))).toBe("protected");
+    expect(fault(book([good], encryption("OEBPS/fonts/a.otf")))).toBeNull();
+  });
+
+  it("tells a file that is no book from one that is damaged", () => {
+    expect(fault(new Uint8Array([1, 2, 3]))).toBe("not-a-book");
+    expect(fault(zipSync({ "a.txt": strToU8("a") }))).toBe("not-a-book");
+    expect(fault(sampleBook().slice(0, 500))).toBe("not-a-book");
+  });
+});
+
+describe("a book's contents, notes and authors (#1115)", () => {
+  const ncx = (points: string) => ({
+    "OEBPS/toc.ncx": strToU8(
+      `<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>${points}</navMap></ncx>`,
+    ),
+  });
+  const point = (title: string, src: string, inner = "") =>
+    `<navPoint><navLabel><text>${title}</text></navLabel><content src="text/${src}"/>${inner}</navPoint>`;
+
+  it("names a chapter by the contents where its file does not", () => {
+    const bytes = book(
+      [
+        { file: "one.xhtml", html: "<h1>Chapter 1</h1><p>It began.</p>" },
+        { file: "two.xhtml", html: '<p>It went on.</p><p id="b">The night fell.</p>' },
+        { file: "three.xhtml", html: '<div><p class="t">CHAPTER 3</p><p>It ended.</p></div>' },
+        { file: "cover.xhtml", html: '<img src="../images/cover.jpg" alt="cover"/>' },
+      ],
+      ncx(
+        point("Chapter 1", "one.xhtml") +
+          point("Chapter 2", "two.xhtml", point("Night", "two.xhtml#b")) +
+          point("Chapter 3", "three.xhtml") +
+          point("Cover", "cover.xhtml"),
+      ),
+    );
+    expect(shown(bytes)).toEqual([
+      "h1 Chapter 1",
+      "p It began.",
+      "h1 Chapter 2",
+      "p It went on.",
+      "h2 Night",
+      "p The night fell.",
+      "h1 Chapter 3",
+      "p It ended.",
+      "image",
+    ]);
+  });
+
+  it("reads the contents of an EPUB 3", () => {
+    const bytes = book([{ file: "one.xhtml", html: "<p>It began.</p>" }], {
+      "OEBPS/nav.xhtml": strToU8(
+        `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="text/one.xhtml">The <i>First</i></a></li></ol></nav></body></html>`,
+      ),
+    });
+    expect(shown(bytes)).toEqual(["h1 The First", "p It began."]);
+  });
+
+  it("puts notes kept in a file of their own at the end, when a chapter leads to them", () => {
+    const chapters = [
+      { file: "notes.xhtml", html: '<p id="n1">1. The note.</p>', aside: true },
+      { file: "ad.xhtml", html: "<p>Buy more books.</p>", aside: true },
+      { file: "one.xhtml", html: '<p>It began<a href="notes.xhtml#n1">1</a>.</p>' },
+    ];
+    expect(shown(book(chapters))).toEqual(["p It began1.", "h1 Notes", "p 1. The note."]);
+  });
+
+  it("leaves out what a style hides, and names every author", () => {
+    const bytes = makeEpub(
+      [{ file: "one.xhtml", html: '<p>Seen.</p><p style="color:red; display: none">Not.</p>' }],
+      { title: "T", author: ["A One", "B Two"], language: "en" },
+    );
+    expect(shown(bytes)).toEqual(["p Seen."]);
+    expect(extractEpub(bytes).author).toBe("A One, B Two");
   });
 });

@@ -144,8 +144,7 @@ private struct DeskPage: View {
             .onPaper()
             .refreshable { await model.load() }
         }
-        .navigationTitle("Writing desk")
-        .placeTitle()
+        .placeTitle("Writing desk")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New draft", systemImage: "square.and.pencil") { isStarting = true }

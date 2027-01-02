@@ -96,6 +96,8 @@ final class AccessTests: XCTestCase {
         }
         // The button in the system's search field.
         if element.label == "Clear text" { return true }
+        // A line of code in an answer is read as it is written.
+        if issue.auditType == .sufficientElementDescription, element.label == "undo(change.before)" { return true }
         // A title in the demo library ends in the word "button".
         return issue.auditType == .trait && element.label.contains("undo button")
     }

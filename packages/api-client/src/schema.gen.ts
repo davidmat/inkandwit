@@ -2666,7 +2666,7 @@ export interface components {
             kind: components["schemas"]["AiModelKind"];
             price: components["schemas"]["AiPrice"];
             scores?: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["AiScore"];
             };
             note?: string;
             /** @enum {string} */
@@ -2675,6 +2675,8 @@ export interface components {
             protocol?: "workers-ai" | "openai" | "gemini";
             dimensions?: number;
             minSimilarity?: number;
+            queryInstruction?: string;
+            queryMinSimilarity?: number;
             chunkBytes?: number;
             limit?: number;
         };
@@ -2693,11 +2695,27 @@ export interface components {
                 tokens: number;
             };
         };
+        AiScore: {
+            score: number;
+            cases: number;
+            failed?: number;
+            run: string;
+            /** Format: date */
+            date: string;
+            version: string;
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
+            older?: boolean;
+        };
         AiSetting: {
             /** @constant */
             kind: "chat";
             model: string;
             fallback?: string;
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
+            /** @enum {string} */
+            chatEffort?: "low" | "medium" | "high" | "xhigh" | "max";
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */
@@ -2714,6 +2732,8 @@ export interface components {
             protocol: "workers-ai" | "openai";
             dimensions: number;
             minSimilarity: number;
+            queryInstruction?: string;
+            queryMinSimilarity?: number;
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */
@@ -3898,6 +3918,7 @@ export interface components {
             blocks: components["schemas"]["Block"][];
             extractor: components["schemas"]["ExtractorInfo"];
             quality: number;
+            missing?: string;
         };
         ItemEnrichment: {
             itemId: string;
@@ -4451,6 +4472,8 @@ export interface components {
             createdAt: number;
             lastUsedAt: number | null;
             synced: boolean;
+            /** @default false */
+            current: boolean;
         };
         PasskeyChallenge: {
             challengeId: string;
@@ -4470,7 +4493,15 @@ export interface components {
                 width: number;
                 height: number;
                 spans: components["schemas"]["PdfSpan"][];
+                links?: components["schemas"]["PdfLink"][];
             }[];
+        };
+        PdfLink: {
+            href: string;
+            x: number;
+            y: number;
+            w: number;
+            h: number;
         };
         PdfSpan: {
             o: number;

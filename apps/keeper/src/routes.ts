@@ -15,7 +15,7 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
     "requests reset revoke run signed-out statistics stores try websearch"
   ).split(" "),
   // The test bench's.
-  ..."c default new stop w workloads".split(" "),
+  ..."c compare default new stop w workloads".split(" "),
   // The MCP server's and the keeper's.
   ..."authorize mcp oauth register status token".split(" "),
 ]);

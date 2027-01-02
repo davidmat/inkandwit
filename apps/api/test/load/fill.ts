@@ -36,10 +36,10 @@ export interface Filled {
 
 /**
  * Adds `items` items to the member's library, and what a library of that size holds beside them.
- * `key` makes the ids, so it is unique to the member. For each item: its text, a search entry,
- * two tags, four pipeline jobs, ten changes, three events, an activity and two ledger rows; a
- * highlight for every fifth, an Encyclopedia page with four revisions for every tenth, and an
- * entry of Feeds for every second, over twenty sources.
+ * `key` makes the ids, so it is unique to the member. For each item: its text, its saved copy, a
+ * search entry, two tags, four pipeline jobs, ten changes, three events, an activity and two
+ * ledger rows; a highlight for every fifth, an Encyclopedia page with four revisions for every
+ * tenth, and an entry of Feeds for every second, over twenty sources.
  */
 export async function fill(
   db: D1Database,
@@ -82,6 +82,15 @@ export async function fill(
       ),
     ],
     [
+      "snapshots",
+      made(
+        `INSERT INTO snapshots (id, user_id, item_id, r2_key, capture_method, content_hash, content_type, size, created_at, updated_at)
+         SELECT ?1 || '-f' || i, ?2, ?1 || '-i' || i, 'snapshots/' || ?2 || '/' || ?1 || '-f' || i, 'server',
+           ?1 || '-h' || i, 'text/html', 20000, ?4 - i * ${MIN}, ?4 - i * ${MIN} FROM n`,
+        items,
+      ),
+    ],
+    [
       "search",
       made(
         `INSERT INTO search_index (title, body, user_id, kind, target_id, item_id)
@@ -90,6 +99,16 @@ export async function fill(
         TITLES,
         BODIES,
       ),
+    ],
+    [
+      "search entries",
+      db
+        .prepare(
+          `INSERT INTO search_entries (entry, user_id, kind, target_id, item_id)
+         SELECT rowid, user_id, kind, target_id, item_id FROM search_index
+         WHERE user_id = ?2 AND target_id >= ?1 || '-i' AND target_id < ?1 || '-j'`,
+        )
+        .bind(key, userId),
     ],
     [
       "tags",

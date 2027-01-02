@@ -7,7 +7,7 @@ The lists below are the code's own: `KEPT` and `STORES` in `apps/api/src/retenti
 ## How a thing is deleted
 
 1. **Deleting something in the app** marks it. For 30 days Undo can bring it back, and nothing shows it any more.
-2. **An item** goes to Deleted with its highlights, notes and links. It waits there for its member, however long: Restore brings all of it back, and deleting it permanently, or emptying Deleted, removes all of it at once.
+2. **An item** goes to Deleted with its highlights, notes and links. It waits there for its member, however long: Restore brings all of it back, and deleting it permanently, or emptying Deleted, removes all of it at once. From that moment it cannot be restored. Its vectors and files go first and its rows last; when a part of that fails, the **Retention** step finishes it, at the earliest five minutes later, and a library in a store of its own does so itself (decision 1516). A file that a stage still at work put there afterwards goes with the next daily measurement of files, once it is a day old.
 3. **After the 30 days** the job **Retention** (`retention`, a step of the 15-minute schedule; for a library in its member's own store, the store's own alarm, which is set for the day the thirty days are over, decision 1150) deletes the thing itself, with its rows in the change log, its search entry, its vector, its file, the lines of the activity log about it and the Bulletin's cards that show it. In the change log one row stays, with the thing's number and that it is gone, so that a device that was offline hears of it.
 4. **An account** goes 30 days after it was closed, with everything it has, by the job **Account removals** ([Accounts](accounts.md#what-deletion-removes)).
 
@@ -75,6 +75,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `links` | Links between highlights, items and pages | Until its member deletes it, then 30 days; at most as long as the account |
 | `relation_types` | The kinds of link | As long as the account |
 | `search_index` | Search by keyword | As long as what it finds |
+| `search_entries` | Where each entry of that search is | As long as what it finds |
 | `data_requests` | What a member asked about the data kept about them, and the answer | Until a year after its answer; at most as long as the account |
 | `reports` | A page shared with the admin with Report a problem | 30 days, or until its member stops sharing |
 | `store_moves` | How the move of a library into its member's own store went: how far, and how it ended | As long as the account |

@@ -3,7 +3,7 @@ import { Me, SearchResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as changes from "../src/admin";
 import { actorOf } from "../src/admin-audit";
-import { forgetSettings, workloadConfig } from "../src/ai";
+import { effectiveConfig, forgetSettings, workloadConfig } from "../src/ai";
 import { forgetSessions } from "../src/auth";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { STALLED_AFTER_MS } from "../src/pipeline";
@@ -81,6 +81,27 @@ function viewOf(answer: Awaited<ReturnType<typeof put>>) {
 const CHAT_PRICE = { input: 2, output: 10 };
 
 describe("the admin's AI settings", () => {
+  it("gives a stored setting of the default's model the default's levels (decision 1981)", async () => {
+    const { id } = await createAdmin();
+    const standard = workloadConfig(testEnv).agent;
+    const store = async (setting: object) => {
+      await env.DB.prepare(
+        "INSERT OR REPLACE INTO ai_settings (workload, setting, updated_by, updated_at) VALUES ('agent', ?, ?, 1)",
+      )
+        .bind(JSON.stringify({ kind: "chat", price: CHAT_PRICE, ...setting }), id)
+        .run();
+      return (await effectiveConfig(testEnv, { fresh: true })).agent;
+    };
+    expect(standard?.chatEffort).toBeDefined();
+    expect(await store({ model: standard?.model })).toMatchObject({
+      effort: standard?.effort,
+      chatEffort: standard?.chatEffort,
+    });
+    // A level that was chosen stands, and another model keeps its own.
+    expect(await store({ model: standard?.model, effort: "max" })).not.toHaveProperty("chatEffort");
+    expect(await store({ model: "anthropic/another" })).not.toHaveProperty("effort");
+  });
+
   it("/me says who is an admin", async () => {
     const member = await createUser();
     expect(Me.parse(await (await call("/me", { cookie: member.cookie })).json()).admin).toBe(false);
@@ -202,6 +223,14 @@ describe("the admin's AI settings", () => {
     });
     expect(summarise?.changed).toMatchObject({ by: expect.any(String) });
 
+    // Both were tried with one small call each before they were saved, booked to no member.
+    const tried = gateway.callsFor("summarise");
+    expect(tried.map((c) => c.model)).toEqual(["provider/new-model", "provider/backup"]);
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM usage WHERE user_id = ?").bind(id).first(),
+    ).toEqual({ n: 0 });
+    gateway.calls = [];
+
     // Another account's next save is summarised by the new model.
     await saveAndProcess(
       member.cookie,
@@ -224,6 +253,71 @@ describe("the admin's AI settings", () => {
     );
     expect(after?.current).toEqual(after?.default);
     expect(after?.changed).toBeNull();
+  });
+
+  it("saves no model that cannot be called, and says why in its own words (#989)", async () => {
+    const { id } = await createAdmin();
+    const changesMade = async () =>
+      (
+        await env.DB.prepare(
+          "SELECT (SELECT COUNT(*) FROM ai_settings_changes) + (SELECT COUNT(*) FROM admin_audit) AS n",
+        ).first<{ n: number }>()
+      )?.n;
+    const before = await changesMade();
+    const typed = (model: string) => ({ kind: "chat", model, price: CHAT_PRICE });
+
+    // The harness does not know the name: no model is called to find out.
+    expect(await put(id, "agent", typed("anthropic/claude-sonnet-99"))).toMatchObject({
+      status: 400,
+      error: expect.stringContaining("Librarian cannot run this model"),
+    });
+    expect(gateway.calls).toEqual([]);
+
+    const runner = gateway.runner;
+    const refuse = (status: number) => {
+      gateway.runner = async (model, body, workload, route) => {
+        if (model === "provider/no-such")
+          return Response.json({ errors: [{ message: "key sk-12345 is bad" }] }, { status });
+        return runner(model, body, workload, route);
+      };
+    };
+    for (const [status, words] of [
+      [404, "does not know this model"],
+      [401, "may not use this model"],
+      [503, "did not answer"],
+    ] as const) {
+      refuse(status);
+      const refused = await put(id, "summarise", typed("provider/no-such"));
+      expect(refused).toMatchObject({ status: 400, error: expect.stringContaining(words) });
+      expect(JSON.stringify(refused)).not.toContain("sk-12345");
+    }
+    // A fallback that cannot be called is refused as well.
+    const model = workloadConfig(env).summarise?.model ?? "";
+    expect(
+      await put(id, "summarise", { ...typed(model), fallback: "provider/no-such" }),
+    ).toMatchObject({ status: 400 });
+
+    expect(await changesMade()).toBe(before);
+    for (const state of (await settings()).workloads) expect(state.changed).toBeNull();
+  });
+
+  it("tries every kind of workload the way it is called, and books the trials to no member", async () => {
+    const { id } = await createAdmin();
+    const figure = async (name: string) =>
+      (
+        await env.DB.prepare("SELECT COALESCE(SUM(value), 0) AS n FROM stat_days WHERE metric = ?")
+          .bind(name)
+          .first<{ n: number }>()
+      )?.n ?? 0;
+    const calls = await figure("upkeep.trials.calls");
+    const spent = await figure("upkeep.trials.spend");
+    for (const state of (await settings()).workloads) {
+      if (state.workload === "embed") continue;
+      expect((await put(id, state.workload, state.default)).status, state.workload).toBe(200);
+      expect(gateway.callsFor(state.workload).length, state.workload).toBeGreaterThan(0);
+    }
+    expect(await figure("upkeep.trials.calls")).toBe(calls + gateway.calls.length);
+    expect(await figure("upkeep.trials.spend")).toBeGreaterThan(spent);
   });
 
   it("refuses a setting of the wrong kind, an embedding of the wrong size, and a fallback for the Librarian", async () => {

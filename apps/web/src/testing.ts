@@ -105,6 +105,7 @@ export function emptyApi(): Api {
       topics: [],
     })),
     itemLinks: vi.fn(async () => ({ links: [] })),
+    enrich: vi.fn(async () => {}),
     dismissLink: vi.fn(async () => {}),
     listCollections: vi.fn(async () => ({ collections: [] })),
     createCollection: fail("createCollection"),
