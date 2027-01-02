@@ -10,7 +10,7 @@ import { type Item, STARTED_FRACTION, type UpNextEntry } from "@library/schema";
 import { reportChanges } from "./cards";
 import { itemLabel, LibrarianActions } from "./librarian";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
-import { interestWeight, Members, siteOf } from "./membership";
+import { authorKey, interestWeight, Members, siteOf } from "./membership";
 import { registerOf } from "./store/database";
 import { now } from "./util";
 
@@ -176,7 +176,10 @@ function score(
   const topics = row.topics?.split("\u001f") ?? [];
   const signals = [
     ...topics.map((t) => ({ label: `your Topic ${t}`, w: weight("topic", t) })),
-    { label: item.author ? `${item.author}'s writing` : "", w: weight("author", item.author) },
+    {
+      label: item.author ? `${item.author}'s writing` : "",
+      w: weight("author", authorKey(item.author)),
+    },
     { label: `what you read on ${siteOf(item.url)}`, w: weight("site", siteOf(item.url)) },
   ].filter((s): s is { label: string; w: number } => s.w !== undefined);
   const interest = signals.length ? signals.reduce((a, s) => a + s.w, 0) / signals.length : 0;

@@ -11,6 +11,7 @@
       "id": "pausch-last-lecture",
       "title": "Randy Pausch, The Last Lecture (2007)",
       "url": "https://www.youtube.com/watch?v=ji5_MqicxSo",
+      "seconds": 4586,
       "mentions": ["childhood dreams", "brick wall", "Carnegie Mellon", "Disney"]
     },
     {
@@ -23,36 +24,42 @@
       "id": "robinson-schools-creativity",
       "title": "Ken Robinson, Do schools kill creativity? (TED 2006)",
       "url": "https://www.youtube.com/watch?v=iG9CE55wbtY",
+      "seconds": 1151,
       "mentions": ["creativity", "education", "literacy", "Gillian Lynne"]
     },
     {
       "id": "sinek-golden-circle",
       "title": "Simon Sinek, How great leaders inspire action (TEDx 2009)",
       "url": "https://www.youtube.com/watch?v=qp0HIF3SfI4",
+      "seconds": 1067,
       "mentions": ["why", "Apple", "Wright brothers", "Martin Luther King"]
     },
     {
       "id": "brown-vulnerability",
       "title": "Brené Brown, The power of vulnerability (TEDx 2010)",
       "url": "https://www.youtube.com/watch?v=iCvmsMzlF7o",
+      "seconds": 1202,
       "mentions": ["vulnerability", "connection", "shame", "worthy"]
     },
     {
       "id": "cuddy-body-language",
       "title": "Amy Cuddy, Your body language may shape who you are (TED 2012)",
       "url": "https://www.youtube.com/watch?v=Ks-_Mh1QhMc",
+      "seconds": 1245,
       "mentions": ["power poses", "testosterone", "cortisol", "fake it"]
     },
     {
       "id": "urban-procrastinator",
       "title": "Tim Urban, Inside the mind of a master procrastinator (TED 2016)",
       "url": "https://www.youtube.com/watch?v=arj7oStGLkU",
+      "seconds": 834,
       "mentions": ["Instant Gratification Monkey", "Panic Monster", "thesis", "deadline"]
     },
     {
       "id": "treasure-speak",
       "title": "Julian Treasure, How to speak so that people want to listen (TED 2013)",
       "url": "https://www.youtube.com/watch?v=eIho2S0ZahI",
+      "seconds": 584,
       "mentions": ["gossip", "HAIL", "honesty", "register"]
     },
     {
@@ -65,6 +72,7 @@
       "id": "gates-outbreak",
       "title": "Bill Gates, The next outbreak? We're not ready (TED 2015)",
       "url": "https://www.youtube.com/watch?v=6Af6b_wyiwI",
+      "seconds": 503,
       "mentions": ["Ebola", "virus", "epidemic", "not ready"]
     },
     {

@@ -3,7 +3,7 @@ import type { FeedPageEntry, FeedRecipe } from "@library/schema";
 import { parseFeed } from "@library/sources";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { FeedsService } from "../src";
-import { useWeb } from "../src/page";
+import { MAX_ROBOTS, ROBOTS_LIFETIME_MS, useWeb } from "../src/page";
 import { runDue } from "../src/run";
 import {
   feedById,
@@ -200,6 +200,58 @@ describe("opening a page", () => {
     expect(await service().open("https://b.example/news")).toEqual({ problem: "unreachable" });
   });
 
+  it("keeps of a long robots.txt what is about this robot, and obeys it (#823)", async () => {
+    const kept = () =>
+      env.DB.prepare("SELECT body FROM robots WHERE origin = 'https://a.example'").first<string>(
+        "body",
+      );
+    const others = "User-agent: other\nDisallow: /a-path-for-another-robot\n".repeat(9_000);
+    expect(others.length).toBeGreaterThan(450_000);
+    site["https://a.example/robots.txt"] = () =>
+      new Response(`${others}User-agent: *\nDisallow: /private\n`);
+    site["https://a.example/news"] = () => html([["/1", "One"]]);
+    expect(await service().open("https://a.example/private")).toEqual({ problem: "robots" });
+    expect(await service().open("https://a.example/news")).toHaveProperty("page");
+    expect((await kept())?.length).toBeLessThan(100);
+
+    // More rules for everybody than are kept: taken to allow nothing, for a day.
+    vi.setSystemTime(T0 + ROBOTS_LIFETIME_MS);
+    const many = Array.from({ length: 2_000 }, (_, i) => `Disallow: /closed-${i}`).join("\n");
+    site["https://a.example/robots.txt"] = () => new Response(`User-agent: *\n${many}`);
+    expect(await service().open("https://a.example/news")).toEqual({ problem: "robots" });
+    expect((await kept())?.length).toBeLessThan(100);
+  });
+
+  it("lets a robots.txt go after its day, and keeps no more sites than it may (#823)", async () => {
+    const count = () => env.DB.prepare("SELECT COUNT(*) AS n FROM robots").first<number>("n");
+    await env.DB.prepare(
+      `INSERT INTO robots (origin, body, read_at)
+       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+       SELECT 'https://' || i || '.example', '', ?2 - i FROM n`,
+    )
+      .bind(MAX_ROBOTS, T0)
+      .run();
+    for (const name of ["a", "b"]) {
+      site[`https://${name}.example/news`] = () => html([["/1", "One"]]);
+      expect(await service().open(`https://${name}.example/news`)).toHaveProperty("page");
+    }
+    expect(await count()).toBe(MAX_ROBOTS);
+    const gone = await env.DB.prepare("SELECT 1 FROM robots WHERE origin IN (?, ?)")
+      .bind(`https://${MAX_ROBOTS}.example`, `https://${MAX_ROBOTS - 1}.example`)
+      .all();
+    expect(gone.results).toEqual([]);
+
+    // All but the two just read are a day old by now.
+    await runDue(env.DB, T0 + ROBOTS_LIFETIME_MS - 1);
+    expect(await count()).toBe(2);
+    await runDue(env.DB, T0 + ROBOTS_LIFETIME_MS);
+    expect(await count()).toBe(0);
+  });
+
+  it("tells the size of its database", async () => {
+    expect(await service().size()).toBeGreaterThan(0);
+  });
+
   it("asks the robots.txt of the site a page moved to, before the page itself", async () => {
     site["https://a.example/news"] = () => Response.redirect("https://c.example/closed", 301);
     site["https://c.example/closed"] = () => html([["/1", "One"]]);
@@ -372,6 +424,158 @@ describe("the scheduled run", () => {
     expect(await runDue(env.DB, late)).toMatchObject({ read: 1 });
     expect((await service().list())[0]?.state).toBe("active");
     expect(UNREAD_LIFETIME_MS).toBeLessThan(REST_AFTER_MS);
+  });
+});
+
+describe("what a feed holds (#1171, #1172, #1174)", () => {
+  const page = "https://a.example/news";
+  const rows = (...given: [string, string, string?][]) => {
+    site[page] = () => html(given);
+  };
+
+  it("serves a piece that is new on the page however old its date is", async () => {
+    const old = Array.from({ length: 50 }, (_, i) =>
+      entry(`https://a.example/${i}`, `Paper ${i}`, T0 - (i + 1) * 24 * HOUR),
+    );
+    const { id } = await make(page, old);
+    vi.setSystemTime(T0 + 5 * HOUR);
+    rows(["/late", "A late one", "October 1, 2026"], ["/0", "Paper 0"]);
+    await service().run(id);
+    const served = await items(id);
+    expect(served).toHaveLength(50);
+    expect(served.at(-1)).toEqual(["https://a.example/late", "A late one", Date.UTC(2026, 9, 1)]);
+  });
+
+  it("keeps the page's order among pieces of one day", async () => {
+    const day = "December 20, 2026";
+    const { id } = await make(page, []);
+    rows(["/b", "First", day], ["/a", "Second", day], ["/c", "Third", day]);
+    await service().run(id);
+    expect((await items(id)).map((i) => i[1])).toEqual(["First", "Second", "Third"]);
+  });
+
+  it("knows a piece again when only its address was dressed differently", async () => {
+    const { id } = await make(page, []);
+    rows(
+      ["/a?utm_source=home&utm_medium=list", "A"],
+      ["/b/", "B"],
+      ["http://a.example/c", "C"],
+      ["/d?ref=slot1", "D"],
+    );
+    await service().run(id);
+    const first = await items(id);
+    expect(first).toHaveLength(4);
+    vi.setSystemTime(T0 + 5 * HOUR);
+    rows(
+      ["/a?utm_source=front", "A"],
+      ["/b", "B"],
+      ["https://a.example/c", "C"],
+      ["/d?ref=slot2", "D"],
+    );
+    await service().run(id);
+    expect(await items(id)).toEqual(first);
+  });
+
+  it("has one feed for a page, however its address is written", async () => {
+    const { id } = await make(page, []);
+    for (const other of [`${page}?utm_source=mail`, `${page}/`, "http://a.example/news"]) {
+      expect(await service().known(other), other).toMatchObject({ feed: { id } });
+      expect((await make(other, [])).id, other).toBe(id);
+    }
+    expect(await service().known(`${page}?page=2`)).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it("drops what only the recipe before found, and keeps what has left the page", async () => {
+    const { id } = await make(page, [
+      entry("https://a.example/1", "One"),
+      entry("https://a.example/about", "About"),
+      entry("https://a.example/gone", "An older piece"),
+    ]);
+    site[page] = () =>
+      new Response(
+        `<html><body><nav><a href="/about">About</a></nav><ul><li class="p"><a href="/1">One</a></li>
+         <li class="p"><a href="/2">Two</a></li></ul></body></html>`,
+        { headers: { "Content-Type": "text/html" } },
+      );
+    await service().change(id, { title: "", recipe: { ...RECIPE, entry: "li.p" } });
+    expect((await items(id)).map((i) => i[1]).sort()).toEqual(["An older piece", "One", "Two"]);
+  });
+
+  it("lets a resting feed make room, and forgets one nobody has read for a year", async () => {
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+       INSERT INTO feeds (id, page_url, title, recipe, created_at, changed_at, interval_ms, next_run_at, last_read_at)
+       SELECT 'f' || i, 'https://many.example/' || i, 'Many', '{}', ?2, ?2, 1, ?2, ?2 FROM n`,
+    )
+      .bind(MAX_FEEDS, T0 - 330 * 24 * HOUR)
+      .run();
+    rows(["/1", "One"]);
+    expect(await service().open(page)).toHaveProperty("page");
+    await make(page, []);
+    expect(await runDue(env.DB, T0)).toEqual({ read: 0, dropped: 0 });
+    expect(await runDue(env.DB, T0 + 36 * 24 * HOUR)).toMatchObject({ dropped: MAX_FEEDS + 1 });
+  });
+});
+
+describe("a feed whose page was laid out anew (#1167)", () => {
+  const page = "https://a.example/news";
+  const DAY = 24 * HOUR;
+  const anew = `<html><body><article><h2><a href="/1">One</a></h2></article>
+    <article><h2><a href="/2">Two</a></h2></article></body></html>`;
+  const NEW: FeedRecipe = { entry: "article", link: "a", title: null, date: null, summary: null };
+  /** A feed somebody reads, whose recipe has found nothing since the first scheduled run. */
+  async function lost() {
+    const { id } = await make(page, [entry("https://a.example/1", "One", T0 - DAY)]);
+    await get(`/${id}.atom`);
+    site[page] = () => new Response(anew, { headers: { "Content-Type": "text/html" } });
+    vi.setSystemTime(T0 + 3 * HOUR);
+    await runDue(env.DB, Date.now());
+    expect(await feedById(env.DB, id)).toMatchObject({ problem: "empty" });
+    return id;
+  }
+
+  it("is mended for who asks next: the same address, and the dates it had", async () => {
+    const id = await lost();
+    // A page may be down for a day: the feed is given as it is until the recipe is surely broken.
+    expect(await service().known(page)).toMatchObject({ feed: { id } });
+    vi.setSystemTime(T0 + 4 * DAY);
+    expect(await service().known(page)).toBeNull();
+    const opened = await service().open(page);
+    expect(opened).toMatchObject({ page: { url: page }, repairs: id });
+    const mended = await service().make({
+      pageUrl: page,
+      title: "Another name",
+      recipe: NEW,
+      entries: [entry("https://a.example/1", "One"), entry("https://a.example/2", "Two")],
+      repairs: id,
+    });
+    expect(mended).toMatchObject({ id, title: "News" });
+    expect(await items(id)).toEqual([
+      ["https://a.example/2", "Two", T0 + 4 * DAY - 1000],
+      ["https://a.example/1", "One", T0 - DAY],
+    ]);
+    expect(await service().feed(id)).toMatchObject({ problem: null, recipe: NEW, lastFound: 2 });
+    expect(await service().known(page)).toMatchObject({ feed: { id } });
+    // And it goes on being read with the new recipe.
+    await runDue(env.DB, T0 + 5 * DAY);
+    expect(await feedById(env.DB, id)).toMatchObject({ problem: null, last_found: 2 });
+  });
+
+  it("is named once a week for the app to mend, and told once it has failed for a week", async () => {
+    const id = await lost();
+    expect(await service().ailing()).toEqual({ failing: 0, repair: null });
+    vi.setSystemTime(T0 + 4 * DAY);
+    expect(await service().ailing()).toEqual({ failing: 0, repair: id });
+    expect(await service().ailing()).toEqual({ failing: 0, repair: null });
+    vi.setSystemTime(T0 + 12 * DAY);
+    expect(await service().ailing()).toEqual({ failing: 1, repair: id });
+    // One that is paused, or that nobody reads, is nobody's trouble.
+    await service().setPaused(id, true);
+    vi.setSystemTime(T0 + 25 * DAY);
+    expect(await service().ailing()).toEqual({ failing: 0, repair: null });
+    expect(await service().known(page)).toEqual({ problem: "paused" });
+    expect(await service().open(page)).toEqual({ problem: "paused" });
   });
 });
 

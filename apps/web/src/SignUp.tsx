@@ -1,14 +1,15 @@
 /**
  * An account without an invitation (decision 1254; docs/accounts.md): a person types an e-mail
  * address and is sent a link that makes one. The answer is the same for every address, so this
- * page never says whether an account has it. While sign-up is closed or full, the API says so.
+ * page never says whether an account has it. While sign-up is closed the page says so before anything
+ * is typed (#785), since the landing page's button leads here either way; while it is full, the API does.
  * The link opens in the browser, so whoever came from the iPhone app or another hand-off comes
  * back to this page and goes on from it (decision 1365).
  */
 import { SIGN_UP_MINUTES } from "@library/schema";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import type { Api } from "./api";
-import { continueTo, onTheWayTo } from "./Home";
+import { ASK_FOR_INVITATION, continueTo, onTheWayTo } from "./Home";
 import { TermsLine } from "./Terms";
 
 const LASTS = SIGN_UP_MINUTES === 60 ? "an hour" : `${SIGN_UP_MINUTES} minutes`;
@@ -25,6 +26,19 @@ export function SignUp({
   const [busy, setBusy] = useState(false);
   const [askedFor, setAskedFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [closed, setClosed] = useState(false);
+
+  // An offer that could not be read closes nothing: the form stays, and its answer says the rest.
+  useEffect(() => {
+    let here = true;
+    api.signInOffer().then(
+      (offer) => here && setClosed(!offer.signUp),
+      () => undefined,
+    );
+    return () => {
+      here = false;
+    };
+  }, [api]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -65,6 +79,23 @@ export function SignUp({
         </p>
         <p className="sign-in-help">
           <a href={onTheWayTo("/", next)}>Back to sign in</a>
+        </p>
+      </section>
+    );
+  if (closed)
+    return (
+      <section className="sign-in" aria-label="Create an account">
+        <p className="welcome-line" role="status">
+          No new accounts can be made just now.
+        </p>
+        <p className="welcome-line">
+          You can ask for an invitation instead. One person reads every request.
+        </p>
+        <a className="button primary large" href={ASK_FOR_INVITATION}>
+          Ask for an invitation
+        </a>
+        <p className="sign-in-help">
+          <a href={onTheWayTo("/", next)}>I have an account</a>
         </p>
       </section>
     );

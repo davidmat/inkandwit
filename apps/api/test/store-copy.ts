@@ -20,7 +20,9 @@ export async function moveToStore(userId: string): Promise<number> {
   const store = storeOf(env, userId);
   let copied = 0;
   for (const table of [...ordered, ...rest]) {
-    const { results } = await env.DB.prepare(`SELECT * FROM ${table} WHERE user_id = ?`)
+    // An entry of the search index is found by its row number, which the mover keeps for every table.
+    const all = table === "search_index" ? "rowid, *" : "*";
+    const { results } = await env.DB.prepare(`SELECT ${all} FROM ${table} WHERE user_id = ?`)
       .bind(userId)
       .all<Record<string, unknown>>();
     for (let from = 0; from < results.length; from += 50) {

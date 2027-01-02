@@ -30,6 +30,8 @@ export type Checked<Raw> =
   | {
       /** Nothing has changed since the cursor (a conditional request answered 304, say). */
       unchanged: true;
+      /** As below: where the source was found when it moved for good. */
+      address?: string;
     }
   | {
       unchanged: false;
@@ -57,6 +59,10 @@ export interface EntryEnclosure {
   url: string;
   type: string | null;
   length: number | null;
+  /** How long a recording plays, in seconds, when the source says. */
+  duration?: number;
+  /** A recording's finished transcript, when the source names one. */
+  transcript?: string;
 }
 
 /** An address a connector recognised: the settings to subscribe with, and what it is called. */
@@ -211,6 +217,8 @@ export class SourceError extends Error {
     message: string,
     /** False when checking again later cannot help (the source is gone). */
     readonly retry = true,
+    /** How long the source asked to be left alone, in milliseconds. */
+    readonly waitMs?: number,
   ) {
     super(message);
   }

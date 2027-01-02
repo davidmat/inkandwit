@@ -55,10 +55,10 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest();
 
 function wrangler(args: string[], state: string): string {
   return execFileSync("pnpm", ["exec", "wrangler", ...args, "--local", "--persist-to", state], {
+    // Wrangler prints a table for each migration: together more than Node's default of 1 MB.
+    maxBuffer: 64 * 1024 * 1024,
     cwd: apiDir,
     encoding: "utf8",
-    // Wrangler prints each migration's statements: more than Node's one megabyte by now.
-    maxBuffer: 64 * 1024 * 1024,
   });
 }
 

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
-import { canSave, describe, dropped, saveAll } from "./capture";
+import { canSave, describe, dropped, onlyItem, saveAll, stepLine } from "./capture";
 import { notify } from "./notify";
 
 /** The notice of a drop: its result takes the place of "Saving…". */
@@ -52,12 +52,24 @@ export function DropZone({
       // One notice (decision 827): "Saving…" while it goes, then what came of it in its place.
       // What could not be saved stays to be read; the rest leaves by itself.
       notify({ name: DROP, text: "Saving…", stays: true });
-      const outcome = await saveAll(api, what.links, what.files, collection?.id);
+      const outcome = await saveAll(
+        api,
+        what.links,
+        what.files,
+        collection?.id,
+        undefined,
+        (...step) => void notify({ name: DROP, text: stepLine(...step), stays: true }),
+      );
+      const item = onlyItem(outcome);
       notify({
         name: DROP,
         text: describe(outcome),
         stays:
-          outcome.saved.length === 0 || outcome.failed.length > 0 || outcome.skipped.length > 0,
+          outcome.saved.length + outcome.kept.length === 0 ||
+          outcome.failed.length > 0 ||
+          outcome.skipped.length > 0 ||
+          outcome.tooLarge.length > 0,
+        ...(item ? { link: { label: "Open it", href: item } } : {}),
       });
       onSaved?.();
     };

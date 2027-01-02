@@ -5,7 +5,11 @@
  * calls in a file of its own in `api/`; what they share is `api/core.ts`.
  */
 import { ApiError } from "@library/api-client";
-import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import {
+  browserSupportsWebAuthn,
+  startAuthentication,
+  startRegistration,
+} from "@simplewebauthn/browser";
 import { type AddApi, addApi } from "./api/add";
 import { createCore, type WebAuthn } from "./api/core";
 import { type DeskApi, deskApi } from "./api/desk";
@@ -15,8 +19,10 @@ import { type FeedsApi, feedsApi } from "./api/feeds";
 import { type LibrarianApi, librarianApi } from "./api/librarian";
 import { type LibraryApi, libraryApi } from "./api/library";
 import { type MembershipApi, membershipApi } from "./api/membership";
+import { readable } from "./api/readable";
 import { type ReaderApi, readerApi } from "./api/reader";
 import { type SessionApi, sessionApi } from "./api/session";
+import { shelfAt, shelfPage } from "./first-reads";
 import type { OutboxControl } from "./outbox-api";
 
 export { OFFLINE_CHANGE } from "./api/core";
@@ -37,17 +43,23 @@ export interface Api
     FeedsApi,
     MembershipApi,
     DeviceApi {
+  /** Asks ahead for what the app's first screen needs. Stand-in APIs leave it out. */
+  start?(path: string, search: string): void;
   /** The outbox the changes go through (decision 484); stand-in APIs have none. */
   outbox?: OutboxControl;
 }
 
 export function createApi(
   baseUrl: string,
-  webauthn: WebAuthn = { startRegistration, startAuthentication },
+  webauthn: WebAuthn = {
+    startRegistration,
+    startAuthentication,
+    supported: browserSupportsWebAuthn,
+  },
   fetchImpl: (input: Request) => Promise<Response> = (input) => fetch(input),
 ): Api {
   const core = createCore(baseUrl, webauthn, fetchImpl);
-  return {
+  return readable({
     ...sessionApi(core),
     ...libraryApi(core),
     ...addApi(core),
@@ -58,5 +70,32 @@ export function createApi(
     ...feedsApi(core),
     ...membershipApi(core),
     ...deviceApi(core),
-  };
+    /**
+     * Asks for the account and the first screen's own reads as the app starts, together and
+     * before the screen's code has come (#857). The shell and the screen then take the answers.
+     * Nobody signed in: the answers are refusals that nobody takes.
+     */
+    start(path: string, search: string) {
+      const ahead = { fetch: core.askAtStart };
+      const calls: Promise<unknown>[] = [core.client.GET("/me", ahead)];
+      const shelf = shelfAt(path, search);
+      if (shelf) {
+        calls.push(
+          core.client.GET("/items", { params: { query: shelfPage(shelf) }, ...ahead }),
+          core.client.GET("/shelves", ahead),
+        );
+        if (shelf === "reading") calls.push(core.client.GET("/up-next", ahead));
+      }
+      const item = path.match(/^\/items\/([^/]+)$/)?.[1];
+      if (item) {
+        const one = { ...core.id(decodeURIComponent(item)), ...ahead };
+        calls.push(
+          core.client.GET("/items/{id}", one),
+          core.client.GET("/items/{id}/content", one),
+          core.client.GET("/items/{id}/highlights", one),
+        );
+      }
+      for (const call of calls) call.catch(() => {});
+    },
+  });
 }

@@ -1,14 +1,18 @@
-/** Members: every account, what can be done to one, and the step before a removal. */
+/** Members: the accounts, what can be done to one, and the step before a removal. */
 import {
   INVITES_LEFT_MAX,
+  type MemberFilter,
+  type MemberSort,
   type PortalMember,
   type PortalMembers,
   type PortalWays,
 } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
 import { Day, When } from "./layout";
+import { MemberLink, memberPath } from "./member-link";
+import { type ListPlace, listHref, type Place, PlaceFields, placeHref } from "./place";
 
-function memberState(member: PortalMember): Child {
+export function memberState(member: PortalMember): Child {
   if (member.state === "open") return "Open";
   if (member.state === "paused") return <span class="chip">Paused</span>;
   return (
@@ -20,19 +24,15 @@ function memberState(member: PortalMember): Child {
   );
 }
 
-/** The page of accounts a form was on, sent back with it so the answer returns there. */
-const FromField: FC<{ from: number }> = ({ from }) =>
-  from ? <input type="hidden" name="from" value={from} /> : null;
-
 const MemberAction: FC<{
   member: PortalMember;
   change: string;
   label: string;
   danger?: boolean;
-  from: number;
-}> = ({ member, change, label, danger, from }) => (
+  place: Place;
+}> = ({ member, change, label, danger, place }) => (
   <form method="post" action={`/members/${encodeURIComponent(member.id)}/${change}`}>
-    <FromField from={from} />
+    <PlaceFields place={place} />
     <button
       type="submit"
       {...(danger ? { class: "danger" } : {})}
@@ -44,7 +44,7 @@ const MemberAction: FC<{
 );
 
 /** The account's address; one its member has not confirmed says so. */
-function memberEmail(member: PortalMember): Child {
+export function memberEmail(member: PortalMember): Child {
   if (!member.email) return "No e-mail address yet";
   return member.emailVerified ? (
     member.email
@@ -56,7 +56,7 @@ function memberEmail(member: PortalMember): Child {
 }
 
 /** What opens the account: its passkeys, and whether a Google account does (never which one). */
-function memberWays(member: PortalMember): Child {
+export function memberWays(member: PortalMember): Child {
   const ways = [
     ...(member.passkeys
       ? [`${member.passkeys} ${member.passkeys === 1 ? "passkey" : "passkeys"}`]
@@ -67,11 +67,16 @@ function memberWays(member: PortalMember): Child {
 }
 
 /** How many invitations the member has left, and behind the number the form that sets it. */
-const MemberInvites: FC<{ member: PortalMember; from: number }> = ({ member, from }) =>
+export const MemberInvites: FC<{
+  member: PortalMember;
+  place: Place;
+  /** What was typed and refused. */
+  typed?: string | undefined;
+}> = ({ member, place, typed }) =>
   member.state === "leaving" ? (
     <span class="muted">None</span>
   ) : (
-    <details class="set">
+    <details class="set" open={typed !== undefined}>
       <summary aria-label={`${member.invitesLeft} left, set invitations: ${member.name}`}>
         {member.invitesLeft} left
       </summary>
@@ -80,13 +85,13 @@ const MemberInvites: FC<{ member: PortalMember; from: number }> = ({ member, fro
         method="post"
         action={`/members/${encodeURIComponent(member.id)}/invites`}
       >
-        <FromField from={from} />
+        <PlaceFields place={place} />
         <input
           type="number"
           name="left"
           min="0"
           max={INVITES_LEFT_MAX}
-          value={member.invitesLeft}
+          value={typed ?? member.invitesLeft}
           required
           aria-label={`Invitations left: ${member.name}`}
         />
@@ -98,24 +103,28 @@ const MemberInvites: FC<{ member: PortalMember; from: number }> = ({ member, fro
   );
 
 /** What the admin can do to this account now. An admin's account is neither paused nor removed. */
-function memberActions(member: PortalMember, at: number, from: number): Child {
+export function memberActions(member: PortalMember, at: number, place: Place): Child {
   if (member.admin) return <span class="muted">An admin's account stays open</span>;
   if (member.state === "leaving")
     return (member.removalAt ?? 0) > at ? (
-      <MemberAction member={member} change="restore" label="Reopen the account" from={from} />
+      <MemberAction member={member} change="restore" label="Reopen the account" place={place} />
     ) : (
       <span class="muted">Being deleted</span>
     );
   return (
     <div class="actions">
       {member.state === "paused" ? (
-        <MemberAction member={member} change="resume" label="Resume" from={from} />
+        <MemberAction member={member} change="resume" label="Resume" place={place} />
       ) : (
-        <MemberAction member={member} change="pause" label="Pause" from={from} />
+        <MemberAction member={member} change="pause" label="Pause" place={place} />
       )}
       <a
         class="button danger"
-        href={`/members/${encodeURIComponent(member.id)}/remove${from ? `?from=${from}` : ""}`}
+        href={
+          place === "account"
+            ? `${memberPath(member.id)}/remove?on=account`
+            : listHref(place, `${memberPath(member.id)}/remove`)
+        }
         aria-label={`Remove: ${member.name}`}
       >
         Remove…
@@ -124,12 +133,77 @@ function memberActions(member: PortalMember, at: number, from: number): Child {
   );
 }
 
+const STATES: Record<MemberFilter, string> = {
+  everyone: "Everyone",
+  open: "Open",
+  paused: "Paused",
+  leaving: "On the way out",
+  unconfirmed: "Address not confirmed",
+  "no-session": "No session now",
+};
+const SORTS: Record<MemberSort, string> = {
+  joined: "Oldest account first",
+  name: "Name",
+  "signed-in": "Last signed in first",
+};
+
+/** Finding an account and narrowing the list: a form that only asks, so it changes nothing. */
+const FindMembers: FC<{ place: ListPlace }> = ({ place }) => (
+  <search aria-label="Find a member">
+    <form method="get" action="/members">
+      <div class="row">
+        <label>
+          Name or address, from its beginning
+          <input type="search" name="find" maxlength={254} autocomplete="off" value={place.text} />
+        </label>
+        <label>
+          Account
+          <select name="state">
+            {Object.entries(STATES).map(([value, words]) => (
+              <option value={value} selected={place.state === value}>
+                {words}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          In the order of
+          <select name="sort">
+            {Object.entries(SORTS).map(([value, words]) => (
+              <option value={value} selected={place.sort === value}>
+                {words}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit">Show</button>
+        {place.text || place.state !== "everyone" ? <a href="/members">Show everyone</a> : null}
+      </div>
+    </form>
+  </search>
+);
+
+const COUNT = new Intl.NumberFormat("en-GB");
+
+/** How many accounts the list holds, of how many there are, and which of them are here. */
+function counted({ members, total, everyone, from }: PortalMembers, narrowed: boolean): string {
+  const all = `${COUNT.format(everyone)} ${everyone === 1 ? "account" : "accounts"}`;
+  const which = narrowed ? `${COUNT.format(total)} of ${all}` : all;
+  if (!total) return `None of ${all}.`;
+  if (!members.length) return `No account from here on: there are ${COUNT.format(total)}.`;
+  if (members.length === total) return `${which}.`;
+  return `${which}, ${COUNT.format(from + 1)} to ${COUNT.format(from + members.length)} here.`;
+}
+
 export const MembersPage: FC<{
   members: PortalMembers;
+  place: ListPlace;
   ways: PortalWays;
   at: number;
   error?: string;
-}> = ({ members, ways, at, error }) => (
+  /** The invitations typed for a member and refused. */
+  typed?: { member: string; left: string };
+}> = ({ members, place, ways, at, error, typed }) => (
   <>
     <header class="head">
       <div>
@@ -153,8 +227,10 @@ export const MembersPage: FC<{
       days later. Until that day it can be reopened. A member invites people from their own supply
       of invitations, in Membership; choose the number in the list to set how many one has left.
     </p>
+    <FindMembers place={place} />
+    <p class="muted">{counted(members, place.text !== "" || place.state !== "everyone")}</p>
     <section class="table-wrap" aria-label="Members" tabindex={0}>
-      <table class="members">
+      <table class="members stacked">
         <thead>
           <tr>
             <th scope="col">Name</th>
@@ -170,28 +246,34 @@ export const MembersPage: FC<{
         </thead>
         <tbody>
           {members.members.map((member) => (
-            <tr>
+            <tr id={`member-${member.id}`}>
               <td class="whose">
-                <strong>{member.name}</strong>{" "}
+                <strong>
+                  <MemberLink id={member.id} name={member.name} />
+                </strong>{" "}
                 {member.admin ? <span class="chip">Admin</span> : null}
                 <div class="muted">{memberEmail(member)}</div>
               </td>
-              <td>{memberState(member)}</td>
-              <td>
+              <td data-label="Account">{memberState(member)}</td>
+              <td data-label="Joined">
                 <Day at={member.joinedAt} />
               </td>
-              <td>{memberWays(member)}</td>
-              <td class="when">
+              <td data-label="Signs in with">{memberWays(member)}</td>
+              <td class="when" data-label="Last signed in">
                 {member.lastSignInAt === null ? (
                   <span class="muted">No session now</span>
                 ) : (
                   <When at={member.lastSignInAt} />
                 )}
               </td>
-              <td>
-                <MemberInvites member={member} from={members.from} />
+              <td data-label="Invitations">
+                <MemberInvites
+                  member={member}
+                  place={place}
+                  typed={typed?.member === member.id ? typed.left : undefined}
+                />
               </td>
-              <td>{memberActions(member, at, members.from)}</td>
+              <td class="actions-cell">{memberActions(member, at, place)}</td>
             </tr>
           ))}
         </tbody>
@@ -199,19 +281,16 @@ export const MembersPage: FC<{
     </section>
     {members.total > members.members.length ? (
       <p class="pager row">
-        <span class="muted">
-          {members.members.length
-            ? `Accounts ${members.from + 1} to ${members.from + members.members.length} of ${members.total}, oldest first.`
-            : `No account from here on: there are ${members.total}.`}
-        </span>
-        {members.from ? <a href="/members">The first accounts</a> : null}
-        {members.from + members.members.length < members.total ? (
-          <a href={`/members?from=${members.from + members.members.length}`}>The next accounts</a>
+        {members.from ? <a href={listHref({ ...place, from: 0 })}>The first accounts</a> : null}
+        {members.from + members.members.length < members.total && members.members.length ? (
+          <a href={listHref({ ...place, from: members.from + members.members.length })}>
+            The next accounts
+          </a>
         ) : null}
       </p>
     ) : null}
     <form method="post" action="/ways/google" id="ways">
-      <FromField from={members.from} />
+      <PlaceFields place={place} />
       <fieldset>
         <legend>Ways to sign in</legend>
         <p>
@@ -254,9 +333,9 @@ export const MembersPage: FC<{
 );
 
 /** The step before a removal: what it does, and the button that does it. */
-export const RemoveMemberPage: FC<{ member: PortalMember; from: number; removalAt: number }> = ({
+export const RemoveMemberPage: FC<{ member: PortalMember; place: Place; removalAt: number }> = ({
   member,
-  from,
+  place,
   removalAt,
 }) => (
   <>
@@ -276,15 +355,15 @@ export const RemoveMemberPage: FC<{ member: PortalMember; from: number; removalA
           On <Day at={removalAt} /> everything of the account is deleted: the library, its files,
           the Encyclopedia, the Librarian's memory and the account itself. That cannot be undone.
         </li>
-        <li>Until that day you can reopen the account from the members page, with all of it.</li>
+        <li>Until that day you can reopen the account from its page, with all of it.</li>
       </ul>
       <form method="post" action={`/members/${encodeURIComponent(member.id)}/remove`}>
-        <FromField from={from} />
+        <PlaceFields place={place} />
         <div class="actions">
           <button type="submit" class="danger">
             Remove {member.name}
           </button>
-          <a class="button" href={from ? `/members?from=${from}` : "/members"}>
+          <a class="button" href={placeHref(place, member.id)}>
             Keep the account
           </a>
         </div>

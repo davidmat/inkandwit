@@ -12,10 +12,21 @@ import type { XPostData } from "@library/extractor/server";
 import type { Block } from "@library/schema";
 import { changeRow } from "../changes";
 import { Library } from "../library";
-import { unindexStatement } from "../search";
+import { removePassages } from "../passages";
+import { unindexStatements } from "../search";
 import { deleteVectors } from "../vectors";
 import { integrationOn } from "./gateway";
-import { captureIds, postOf, replacedCopy, type XApi, XPostUnavailable, xCapture } from "./x-api";
+import {
+  anyCopy,
+  captureIds,
+  postOf,
+  replacedCopy,
+  X_FILE_TIMEOUT_MS,
+  type XApi,
+  XPostUnavailable,
+  xCapture,
+  xCopyFallsShort,
+} from "./x-api";
 import { xUpkeep } from "./x-booking";
 import { noteEdits } from "./x-edits";
 import {
@@ -164,6 +175,7 @@ export async function runXCompliance(
       method: "PUT",
       headers: { "Content-Type": "text/plain", ...api.fileHeaders(created.upload_url) },
       body: `${[...ids].join("\n")}\n`,
+      signal: AbortSignal.timeout(X_FILE_TIMEOUT_MS),
     });
     if (!upload.ok) failure = `X's compliance upload answered ${upload.status}`;
   } catch (error) {
@@ -217,6 +229,7 @@ async function collect(
     new Transient(`X's compliance download failed: ${(error as Error).message}`);
   const download = await fetchImpl(job.download_url, {
     headers: api.fileHeaders(job.download_url),
+    signal: AbortSignal.timeout(X_FILE_TIMEOUT_MS),
   }).catch((error) => {
     throw unreachable(error);
   });
@@ -486,9 +499,10 @@ async function emptyItem(
           endOffset: null,
           updatedAt: now,
         }),
-        unindexStatement(db, userId, "highlight", id),
+        ...unindexStatements(db, userId, "highlight", id),
       ]),
     );
+  await removePassages(db, env.VECTORS, userId, itemId);
   await deleteVectors(env.VECTORS, [
     { kind: "item", id: itemId },
     ...passages.results.map(({ id }) => ({ kind: "highlight" as const, id })),
@@ -525,16 +539,26 @@ export async function readWhatIsLeft(
   return restored ? { restored } : {};
 }
 
-/** Whether an item was emptied by this step: a link saved again may bring back what X still has. */
-export async function emptiedByX(db: D1Database, userId: string, itemId: string): Promise<boolean> {
-  return (
-    (await db
-      .prepare(
-        "SELECT 1 AS found FROM contents WHERE user_id = ? AND item_id = ? AND extractor_name = ?",
-      )
-      .bind(userId, itemId, REMOVER)
-      .first<{ found: number }>()) !== null
-  );
+/**
+ * Whether saving a kept link again reads X again (decisions 1900 and 1908): the kept copy is not
+ * whole or may have grown, or the item was emptied for a post that went and what X still has of
+ * the thread is kept by now. The item is the member's own: whoever asks found it in their library.
+ */
+export async function xHasMore(
+  library: D1Database,
+  userId: string,
+  itemId: string,
+  url: string,
+): Promise<boolean> {
+  if (!postOf(url)) return false;
+  if (await xCopyFallsShort(library, url)) return true;
+  const emptied = await library
+    .prepare(
+      "SELECT 1 AS found FROM contents WHERE user_id = ? AND item_id = ? AND extractor_name = ?",
+    )
+    .bind(userId, itemId, REMOVER)
+    .first<{ found: number }>();
+  return emptied !== null && (await anyCopy(library, url)) !== null;
 }
 
 /** Most items looked into before one check: each costs a read of its snapshot. */

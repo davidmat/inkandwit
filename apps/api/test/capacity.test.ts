@@ -48,6 +48,7 @@ describe("capacity", () => {
     const first = await figuresOn(at);
 
     expect(first[STAT_CAPACITY.database]).toBeGreaterThan(100_000);
+    expect(first[STAT_CAPACITY.feeds]).toBe(40_960);
     expect(first[STAT_CAPACITY.vectors] ?? 0).toBe(vectors.vectors.size);
     expect(first[STAT_CAPACITY.backlog] ?? 0).toBe(queued.length);
     for (const table of CAPACITY_TABLES) {

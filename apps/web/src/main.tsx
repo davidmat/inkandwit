@@ -13,7 +13,6 @@ import { routeTree } from "./routeTree.gen";
 import { registerServiceWorker, removeServiceWorker, startGate } from "./service-worker";
 import { nameApp } from "./title";
 import { screenTransition } from "./transitions";
-import { enableOriginTrial, registerWebMcp } from "./webmcp";
 import "./riso.css";
 
 // Back and forward return to where the page was scrolled; a screen's code (and an item's data)
@@ -64,20 +63,18 @@ watchInstall();
 // PDF and EPUB files opened with the installed app are uploaded (decision 488).
 watchLaunchQueue();
 
-// WebMCP: tools for the browser's own agent, where the browser has the API (decision 323).
-enableOriginTrial(config.webmcpTrialToken);
-registerWebMcp(api, () => router.state.location.pathname);
-
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 
 // A start that asks a new version to take over renders once it has, or a moment later
 // (decision 750): until then nothing the app asks for reaches the old version.
 const started = import.meta.env.PROD && config.serviceWorker ? startGate : Promise.resolve();
-void started.then(() =>
+void started.then(() => {
+  // Asked now, beside the screen's code and not after it (#857).
+  api.start?.(location.pathname, location.search);
   createRoot(root).render(
     <StrictMode>
       <RouterProvider router={router} />
     </StrictMode>,
-  ),
-);
+  );
+});

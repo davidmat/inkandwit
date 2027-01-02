@@ -7,15 +7,8 @@
 import type { Discovered, Discovery, SourceIo } from "../connector";
 import { truncate } from "../text";
 import { hostFeeds, youTubePageFeed } from "./hosts";
-import {
-  type Feed,
-  type FeedFormat,
-  isWebPage,
-  namedFeeds,
-  pageDocument,
-  parseFeed,
-  type XmlDocument,
-} from "./parse";
+import { type PageLink, pageLinks } from "./links";
+import { type Feed, type FeedFormat, isWebPage, parseFeed } from "./parse";
 import { ReadError, readFeedAddress } from "./read";
 
 /** One address may take this long: a slow guess must not hold up the feeds already found. */
@@ -67,15 +60,20 @@ export async function discoverFeeds(address: string, io: SourceIo): Promise<Disc
     return { found: [], problem: "This is not a web address." };
   }
   given.hash = "";
+  const { closed } = hostFeeds(given);
+  if (closed) return { found: [], problem: closed };
   const tried = new Set<string>([given.href]);
   let problem: string | null = null;
   let page: { body: string; url: string } | null = null;
   try {
     const first = await readFeedAddress(given.href, null, io, READ_MS);
-    if (first !== "unchanged") {
+    if (!first.unchanged) {
       const feed = asFeed(first.body, first.url);
       if (feed)
-        return { found: [offer({ address: first.url, url: first.url, feed }, true)], problem };
+        return {
+          found: [offer({ address: lasting(given.href, first), url: first.url, feed }, true)],
+          problem,
+        };
       page = first;
     }
   } catch (error) {
@@ -104,7 +102,7 @@ export async function discoverFeeds(address: string, io: SourceIo): Promise<Disc
     const front = new URL("/", at);
     tried.add(front.href);
     const read = await readFeedAddress(front.href, null, io, READ_MS).catch(() => null);
-    if (read && read !== "unchanged" && isWebPage(read.body)) {
+    if (read && !read.unchanged && isWebPage(read.body)) {
       const named = await readAll(pageFeeds(read.body, new URL(read.url)), tried, io);
       if (named.length) return { found: choose(named), problem };
     }
@@ -120,14 +118,23 @@ export async function discoverFeeds(address: string, io: SourceIo): Promise<Disc
   return { found: [], problem };
 }
 
+/**
+ * The address to subscribe to: the one that was asked, which outlives wherever it points today,
+ * unless it said that it is somewhere else for good.
+ */
+const lasting = (asked: string, read: { url: string; moved: boolean }) =>
+  read.moved ? read.url : asked;
+
 /** Why the address could not be read, for the owner. */
 function problemOf(error: unknown): string {
   const failure = error instanceof ReadError ? error.failure : "network";
   if (failure === "host") return "This address is not on the public web.";
   if (failure === "network") return "The site did not answer.";
   if (failure === "size") return "The page is too large to read.";
-  if (failure === 404 || failure === 410) return `There is no page at this address (${failure}).`;
-  return `The site refused to show this page (${failure}).`;
+  if (failure === 404 || failure === 410) return "There is no page at this address.";
+  if (typeof failure === "number" && failure >= 500)
+    return "The site could not show this page just now.";
+  return "The site refused to show this page.";
 }
 
 /** The feed in a body, or null when it holds a page or anything else. */
@@ -158,8 +165,8 @@ async function readAll(addresses: string[], tried: Set<string>, io: SourceIo): P
       const address = next[i] as string;
       try {
         const read = await readFeedAddress(address, null, io, READ_MS);
-        const feed = read === "unchanged" ? null : asFeed(read.body, read.url);
-        if (feed && read !== "unchanged") reads[i] = { address, url: read.url, feed };
+        const feed = read.unchanged ? null : asFeed(read.body, read.url);
+        if (feed) reads[i] = { address: lasting(address, read), url: read.url, feed };
       } catch {
         // An address that is no feed, or did not answer, is not offered.
       }
@@ -171,30 +178,37 @@ async function readAll(addresses: string[], tried: Set<string>, io: SourceIo): P
 
 /** The feeds a page leads to: its channel's, the ones it names, WordPress's own, and links. */
 function pageFeeds(body: string, url: URL): string[] {
-  const document = pageDocument(body);
   const channel = youTubePageFeed(url, body);
-  const named = namedFeeds(document, url.href);
+  const { feeds, comments, maybe, links } = pageLinks(body, url.href);
+  const named = [...feeds, ...comments];
   // WordPress keeps its feeds in the same place whether or not the theme names them.
   const wordpress =
     /\/wp-(?:content|includes)\//.test(body) && !named.length
       ? [new URL("/feed/", url).href, new URL("/comments/feed/", url).href]
       : [];
-  return [...(channel ? [channel] : []), ...named, ...wordpress, ...linkedFeeds(document, url)];
+  return [
+    ...(channel ? [channel] : []),
+    ...feeds,
+    ...maybe,
+    ...comments,
+    ...wordpress,
+    ...linkedFeeds(links, url),
+  ];
 }
 
 /** Links in a page's text that look like the site's own feeds, or are called one. */
-function linkedFeeds(document: XmlDocument, url: URL): string[] {
+function linkedFeeds(links: PageLink[], url: URL): string[] {
   const found: string[] = [];
-  for (const link of document.querySelectorAll("a[href]")) {
+  for (const link of links) {
     let to: URL;
     try {
-      to = new URL(link.getAttribute("href") ?? "", url);
+      to = new URL(link.href, url);
     } catch {
       continue;
     }
     if (to.protocol !== "https:" && to.protocol !== "http:") continue;
     to.hash = "";
-    const name = (link.textContent ?? "").replace(/\s+/g, " ").trim();
+    const name = link.words.replace(/\s+/g, " ").trim();
     const called = /^(?:rss|atom|json feed)(?: feed)?$/i.test(name);
     if (!called && !(looksLikeFeed(to) && sameSite(to.hostname, url.hostname))) continue;
     if (!found.includes(to.href)) found.push(to.href);
@@ -223,7 +237,8 @@ function sections(url: URL): string[] {
 
 /**
  * What to offer: one line per feed, not per address or format. The same entries under two
- * addresses are one feed, the one that carries more whole articles; feeds of comments go last.
+ * addresses are one feed, the one that carries more whole articles. Feeds of comments go after the
+ * others, and one with nothing in it yet goes last: the first is the one that is taken.
  */
 function choose(reads: Read[]): Discovered[] {
   const kept: Read[] = [];
@@ -237,8 +252,9 @@ function choose(reads: Read[]): Discovered[] {
     const among = shared(twin.feed, read.feed);
     if (wholeEntries(read.feed, among) > wholeEntries(twin.feed, among)) kept[i] = read;
   }
-  const comments = kept.filter(isComments);
-  return [...kept.filter((r) => !isComments(r)), ...comments]
+  const rank = (r: Read) => (r.feed.items.length === 0 ? 2 : isComments(r) ? 1 : 0);
+  return kept
+    .sort((a, b) => rank(a) - rank(b))
     .slice(0, MAX_FOUND)
     .map((r) => offer(r, false));
 }

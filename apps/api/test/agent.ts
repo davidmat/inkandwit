@@ -14,7 +14,10 @@ import {
 import { agentHost } from "../src/agent/host";
 import { testEnv, vectors } from "./helpers";
 
-export const faux = fauxProvider({ provider: "recorded", models: [{ id: "librarian" }] });
+export const faux = fauxProvider({
+  provider: "recorded",
+  models: [{ id: "librarian", reasoning: true }],
+});
 agentHost.provider = { provider: faux.provider, model: { provider: "recorded", id: "librarian" } };
 // The object reads bindings when a run starts, so it always sees the current model stand-in.
 agentHost.env = {
@@ -28,6 +31,13 @@ agentHost.env = {
     return testEnv.INGEST;
   },
 };
+
+/** Has the model answer this many requests with one sentence, for a test of what is around it. */
+export const answersPlainly = (times = 20) =>
+  faux.setResponses(Array.from({ length: times }, () => fauxAssistantMessage("Nothing yet.")));
+// The daily review looks for a feed where a member's saves come from. No test reads the web: one
+// that is about this puts its own look here.
+agentHost.findSources = async () => [];
 
 /** One recorded model turn: tool calls, or a final answer. */
 export type RecordedTurn =
@@ -58,10 +68,16 @@ export function seen(context: TranscriptContext): string {
  * pages, and `@comment` is the comment a comment run answers, so a recording stays
  * valid when ids change between test runs. Every request's text is kept in `requests`.
  */
-export function replay(turns: RecordedTurn[], requests: string[] = []): FauxResponseStep[] {
-  return turns.map((turn) => (context: TranscriptContext) => {
+export function replay(
+  turns: RecordedTurn[],
+  requests: string[] = [],
+  /** How hard each request asked the model to think. */
+  levels: (string | undefined)[] = [],
+): FauxResponseStep[] {
+  return turns.map((turn) => (context: TranscriptContext, options?: { reasoning?: string }) => {
     const text = seen(context);
     requests.push(text);
+    levels.push(options?.reasoning);
     // The faux provider estimates usage from the text, as a provider would report it.
     return "tools" in turn
       ? fauxAssistantMessage(

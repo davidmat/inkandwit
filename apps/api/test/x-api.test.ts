@@ -882,7 +882,7 @@ describe("saving a link to an X post", () => {
     const x = fakeX((url) => {
       if (url.pathname === "/2/tweets")
         expect(url.searchParams.get("media.fields")).toBe(
-          "url,preview_image_url,alt_text,type,variants,duration_ms",
+          "url,preview_image_url,alt_text,type,variants,duration_ms,width,height",
         );
       return {
         data: [post],
@@ -890,7 +890,14 @@ describe("saving a link to an X post", () => {
           users: [ADA],
           tweets: [apiPost(quotedId, "The film.", { attachments: { media_keys: ["7_4"] } })],
           media: [
-            { media_key: "7_1", type: "video", duration_ms: 12_000, ...file("talk") },
+            {
+              media_key: "7_1",
+              type: "video",
+              duration_ms: 12_000,
+              width: 1280,
+              height: 720,
+              ...file("talk"),
+            },
             { media_key: "16_2", type: "animated_gif", ...file("gif") },
             {
               media_key: "7_3",
@@ -912,6 +919,8 @@ describe("saving a link to an X post", () => {
         src: "https://video.twimg.com/talk.mp4",
         poster: "https://pbs.twimg.com/talk.jpg",
         duration: 12,
+        width: 1280,
+        height: 720,
       },
       {
         type: "video",
@@ -994,7 +1003,7 @@ describe("saving a link to an X post", () => {
       expect(made.status).toBe(201);
     }
     await env.DB.prepare(
-      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', ',\"layout\":2') WHERE post_id = ?",
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":4', ',\"layout\":2') WHERE post_id = ?",
     )
       .bind(id)
       .run();
@@ -1034,7 +1043,7 @@ describe("saving a link to an X post", () => {
       { type: "paragraph", content: [{ text: "Said in the film." }], time: { start: 0, end: 4 } },
     ]);
     await env.DB.prepare(
-      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', ',\"layout\":2') WHERE post_id = ?",
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":4', ',\"layout\":2') WHERE post_id = ?",
     )
       .bind(id)
       .run();
@@ -1261,7 +1270,7 @@ describe("saving a link to an X post", () => {
     await drainQueue(deps);
     // As a capture kept before the layout was marked.
     await env.DB.prepare(
-      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id = ?",
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":4', '') WHERE post_id = ?",
     )
       .bind(id)
       .run();
@@ -1287,7 +1296,7 @@ describe("saving a link to an X post", () => {
     const row = await env.DB.prepare("SELECT thread FROM x_captures WHERE post_id = ?")
       .bind(id)
       .first<{ thread: string }>();
-    expect(row?.thread).toContain('"layout":3');
+    expect(row?.thread).toContain('"layout":4');
   });
 
   it("brings an old Article up to date for every member who holds it, whatever any of them has left", async () => {
@@ -1321,7 +1330,7 @@ describe("saving a link to an X post", () => {
         .bind(crypto.randomUUID(), member.id, allowance * 2, Date.now())
         .run();
     await env.DB.prepare(
-      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id = ?",
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":4', '') WHERE post_id = ?",
     )
       .bind(id)
       .run();
@@ -1359,7 +1368,7 @@ describe("saving a link to an X post", () => {
     const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
     await env.DB.prepare(
-      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id = ?",
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":4', '') WHERE post_id = ?",
     )
       .bind(id)
       .run();
@@ -1401,7 +1410,7 @@ describe("saving a link to an X post", () => {
     // One as kept before the layout was marked, its item as if saved from the browser.
     await env.DB.batch([
       env.DB.prepare(
-        "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id = ?",
+        "UPDATE x_captures SET thread = replace(thread, ',\"layout\":4', '') WHERE post_id = ?",
       ).bind(fromBrowser),
       env.DB.prepare("UPDATE snapshots SET capture_method = 'client' WHERE item_id = ?").bind(
         saved.id,
@@ -1445,7 +1454,7 @@ describe("saving a link to an X post", () => {
     expect(await itemsOfPosts(testEnv, [])).toEqual([]);
 
     await env.DB.prepare(
-      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id IN (?, ?)",
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":4', '') WHERE post_id IN (?, ?)",
     )
       .bind(first, second)
       .run();

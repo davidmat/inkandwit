@@ -37,6 +37,9 @@ export interface XMedia {
   duration?: number;
   /** A silent clip that repeats: what X calls a GIF. */
   loop?: boolean;
+  /** Its size in pixels, as the X API gives it. */
+  width?: number;
+  height?: number;
   /**
    * Set on a video the X API was asked the file of (decision 1058), whether it named one or not.
    * A kept video without it was read before files were asked for, and is read again.
@@ -501,15 +504,23 @@ export function xVideoHtml(video: {
   src: string;
   duration?: number;
   loop?: boolean;
+  width?: number;
+  height?: number;
 }): string {
   const attributes = [
     `src="${escapeHtml(video.file)}"`,
     `poster="${escapeHtml(video.src)}"`,
     video.duration ? `data-durationhint="${video.duration}"` : "",
     video.loop ? "loop muted" : "controls",
+    xSize(video).trim(),
     'preload="none"',
   ].filter(Boolean);
   return `<video ${attributes.join(" ")}></video>`;
+}
+
+/** The size of a picture or a video as attributes, or nothing where X gives none. */
+export function xSize({ width, height }: { width?: number; height?: number }): string {
+  return width && height ? ` width="${Number(width)}" height="${Number(height)}"` : "";
 }
 
 function runsHtml(runs: XRun[]): string {
@@ -536,7 +547,7 @@ function postHtml(post: XPostAlone): string {
         `<figure data-kind="${m.kind}">${
           m.file
             ? xVideoHtml({ ...m, file: m.file })
-            : `<img src="${escapeHtml(m.src)}" alt="${escapeHtml(m.alt)}">`
+            : `<img src="${escapeHtml(m.src)}" alt="${escapeHtml(m.alt)}"${xSize(m)}>`
         }</figure>`,
     )
     .join("");
@@ -635,7 +646,9 @@ function postBlocks(post: XPostAlone, doc?: Document, inside = false): Block[] {
       },
       { type: "paragraph", content: [{ text: pollVotes(post.poll) }] },
     );
-  for (const item of post.media)
+  for (const item of post.media) {
+    const { width, height } = item;
+    const size = width && height ? { width, height } : {};
     blocks.push(
       item.file
         ? {
@@ -644,16 +657,19 @@ function postBlocks(post: XPostAlone, doc?: Document, inside = false): Block[] {
             poster: item.src,
             ...(item.duration ? { duration: item.duration } : {}),
             ...(item.loop ? { loop: true } : {}),
+            ...size,
           }
         : item.kind === "video"
           ? {
               type: "image",
               src: item.src,
               alt: item.alt,
+              ...size,
               caption: [{ text: "Video", href: post.url || ORIGIN }],
             }
-          : { type: "image", src: item.src, alt: item.alt },
+          : { type: "image", src: item.src, alt: item.alt, ...size },
     );
+  }
   if (post.card)
     blocks.push({
       type: "paragraph",

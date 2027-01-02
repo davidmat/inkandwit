@@ -30,8 +30,14 @@ export declare const EMBED_HOSTS: readonly string[];
 export declare function withRoomForDrawings(blocks: Block[], length?: number): Block[];
 /** Words in a list of blocks. */
 export declare function blockWords(blocks: Block[]): number;
-/** Blocks as Markdown to read; links keep their text and lose their address. */
-export declare function blocksToMarkdown(blocks: Block[]): string;
+/**
+ * Blocks as Markdown to read. Links keep their text and lose their address, and pictures and
+ * players leave their caption, unless `links` and `media` ask for them (the export does).
+ */
+export declare function blocksToMarkdown(
+  blocks: Block[],
+  options?: { links?: boolean; media?: boolean },
+): string;
 /** Markdown as canonical blocks. */
 export declare function markdownToBlocks(markdown: string): Block[];
 export declare const EXTRACTOR_VERSION: string;
@@ -50,6 +56,9 @@ export interface XMedia {
   file?: string;
   duration?: number;
   loop?: boolean;
+  /** Its size in pixels, as the X API gives it. */
+  width?: number;
+  height?: number;
   /** Set on a video the X API was asked the file of (decision 1058). */
   asked?: 1;
 }
@@ -84,10 +93,14 @@ export interface XPostData {
 export type XPostAlone = Omit<XPostData, "quoted" | "answers" | "missing">;
 /** The capture document for an X thread: readable HTML with the posts as JSON. */
 export declare function renderXCapture(thread: XPostData[], url: string): string;
+/** A picture's or a video's size as attributes of its element. */
+export declare function xSize(of: { width?: number; height?: number }): string;
 /** A video's file as the element the extractor turns into a `video` block. */
 export declare function xVideoHtml(video: {
   file: string;
   src: string;
   duration?: number;
   loop?: boolean;
+  width?: number;
+  height?: number;
 }): string;

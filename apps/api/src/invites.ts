@@ -316,9 +316,12 @@ export async function setInvitesLeft(
   actor: Actor,
   id: string,
   left: number,
-): Promise<{ left: number } | { error: string }> {
+): Promise<{ left: number } | { error: string; status: 400 | 404 }> {
   if (typeof id !== "string" || !Number.isInteger(left) || left < 0 || left > INVITES_LEFT_MAX)
-    return { error: `A member can have from 0 to ${INVITES_LEFT_MAX} invitations left.` };
+    return {
+      error: `A member can have from 0 to ${INVITES_LEFT_MAX} invitations left.`,
+      status: 400,
+    };
   const at = now();
   const [, changed] = await db.batch([
     auditRecord(
@@ -344,7 +347,7 @@ export async function setInvitesLeft(
       )
       .bind(id, at, left, at, id),
   ]);
-  if (changed?.meta.changes !== 1) return { error: "no such member" };
+  if (changed?.meta.changes !== 1) return { error: "no such member", status: 404 };
   return { left };
 }
 

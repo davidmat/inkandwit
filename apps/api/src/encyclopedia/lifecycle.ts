@@ -10,7 +10,7 @@ import { Activities, type UndoStep } from "../activity";
 import { reportChanges } from "../cards";
 import { changeRow } from "../changes";
 import { itemLabel } from "../librarian";
-import { indexStatements, unindexStatement } from "../search";
+import { indexStatements, unindexStatements } from "../search";
 import { now } from "../util";
 import { EncyclopediaActions, pageState, retryOnPageChange } from "./actions";
 import { type PageRow, pageColumns } from "./pages";
@@ -62,6 +62,8 @@ async function withdrawOnce(
   userId: string,
   gone: Set<string>,
   subject: { type: "item" | "highlight" | "note"; id: string; label: string },
+  /** What deletes the source itself, run first in the same batch. */
+  first: D1PreparedStatement[] = [],
 ): Promise<Withdrawal> {
   const at = now();
   const actions = new EncyclopediaActions(db, userId);
@@ -90,14 +92,14 @@ async function withdrawOnce(
           .bind(userId, subject.id)
           .first<PageRow>()
       : null;
-  const statements: D1PreparedStatement[] = [];
+  const statements: D1PreparedStatement[] = [...first];
   if (source)
     statements.push(
       db
         .prepare("UPDATE pages SET status = 'retired', updated_at = ? WHERE user_id = ? AND id = ?")
         .bind(at, userId, source.id),
       changeRow(db, userId, "page", source.id, { status: "retired", updatedAt: at }),
-      unindexStatement(db, userId, "page", source.id),
+      ...unindexStatements(db, userId, "page", source.id),
     );
   if (!pages.length) {
     if (statements.length) await db.batch(statements);
@@ -156,8 +158,11 @@ async function withdrawOnce(
     );
   }
   await db.batch([...statements, ...log]);
-  // Reported on the day's one changes card (decision 224, decision 212).
-  await reportChanges(db, userId, at);
+  // Reported on the day's one changes card (decision 224, decision 212). The pages are changed by
+  // now, so a card that could not be written is no reason to say the deletion failed.
+  await reportChanges(db, userId, at).catch((error) =>
+    console.error("the day's changes card was not written", error),
+  );
   return { revised, retired, activityId };
 }
 
@@ -166,12 +171,16 @@ export async function withdrawItem(
   db: D1Database,
   userId: string,
   item: { id: string; title: string | null; url: string },
+  /** What moves the item itself (`Deletion.softDeletion`): the caller tries again as a whole. */
+  first: D1PreparedStatement[],
 ): Promise<Withdrawal> {
-  return withdrawSources(db, userId, await sourcesOfItem(db, userId, item.id), {
-    type: "item",
-    id: item.id,
-    label: itemLabel(item),
-  });
+  return withdrawOnce(
+    db,
+    userId,
+    await sourcesOfItem(db, userId, item.id),
+    { type: "item", id: item.id, label: itemLabel(item) },
+    first,
+  );
 }
 
 /**
@@ -183,9 +192,11 @@ export async function restoreItemPages(
   db: D1Database,
   userId: string,
   itemId: string,
+  /** What restores the item itself (`Deletion.restoration`), run first in the same batch. */
+  first: D1PreparedStatement[],
 ): Promise<void> {
   const at = now();
-  const statements: D1PreparedStatement[] = [];
+  const statements: D1PreparedStatement[] = [...first];
   const source = await db
     .prepare(
       `SELECT ${pageColumns("p")} FROM pages p WHERE p.user_id = ? AND p.item_id = ? AND p.kind = 'source' AND p.deleted_at IS NULL`,
@@ -197,20 +208,12 @@ export async function restoreItemPages(
       db
         .prepare("UPDATE pages SET status = 'active', updated_at = ? WHERE user_id = ? AND id = ?")
         .bind(at, userId, source.id),
+      // Searched by its item alone (decision 1854).
       changeRow(db, userId, "page", source.id, { status: "active", updatedAt: at }),
-      ...indexStatements(
-        db,
-        userId,
-        "page",
-        source.id,
-        itemId,
-        source.title,
-        `${source.summary}\n${source.body}`,
-      ),
     );
   const activity = await db
     .prepare(
-      `SELECT id, undo FROM activities WHERE user_id = ? AND action = 'withdraw_sources' AND target_type = 'item'
+      `SELECT id, undo FROM activities INDEXED BY activities_target WHERE user_id = ? AND action = 'withdraw_sources' AND target_type = 'item'
          AND target_id = ? AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1`,
     )
     .bind(userId, itemId)
@@ -259,15 +262,17 @@ export async function restoreItemPages(
           status: values.status,
           updatedAt: at,
         }),
-        ...indexStatements(
-          db,
-          userId,
-          "page",
-          step.id,
-          current.item_id,
-          String(values.title ?? current.title),
-          `${values.summary ?? ""}\n${values.body ?? ""}`,
-        ),
+        ...(current.kind === "source"
+          ? []
+          : indexStatements(
+              db,
+              userId,
+              "page",
+              step.id,
+              current.item_id,
+              String(values.title ?? current.title),
+              `${values.summary ?? ""}\n${values.body ?? ""}`,
+            )),
       );
     }
     statements.push(

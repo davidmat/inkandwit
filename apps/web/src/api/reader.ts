@@ -70,6 +70,8 @@ export interface ReaderApi {
   editNote(id: string, body: string): Promise<Note>;
   deleteNote(id: string): Promise<void>;
   getEnrichment(id: string): Promise<ItemEnrichment>;
+  /** Has the item summarised and organised again. */
+  enrich(id: string): Promise<void>;
   itemLinks(id: string): Promise<LinkList>;
   dismissLink(id: string): Promise<void>;
 }
@@ -164,6 +166,9 @@ export const readerApi = ({ client, id, ask, baseUrl }: Core): ReaderApi => ({
   },
   async getEnrichment(itemId) {
     return ItemEnrichment.parse(await unwrap(client.GET("/items/{id}/enrichment", id(itemId))));
+  },
+  async enrich(itemId) {
+    await unwrap(client.POST("/items/{id}/enrich", id(itemId)));
   },
   async itemLinks(itemId) {
     return LinkList.parse(await unwrap(client.GET("/items/{id}/links", id(itemId))));

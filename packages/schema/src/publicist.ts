@@ -160,6 +160,9 @@ export const PublishDraft = z.object({
 });
 export type PublishDraft = z.infer<typeof PublishDraft>;
 
+/** How long the Notes to the Publicist may be: the form and the API share it (#939). */
+export const PUBLICIST_NOTES_MAX = 4_000;
+
 /** The Publicist's settings, each as it is checked. */
 const PUBLICIST = {
   /** The formats the Publicist may pitch. */
@@ -167,7 +170,7 @@ const PUBLICIST = {
   /** The most pitches a week, reached only in a busy reading week; 0 stops pitching. */
   pitchesPerWeek: z.number().int().min(0).max(10),
   /** Free text the Publicist reads on every run: voice, subjects to avoid, audience. */
-  notes: z.string().max(4000),
+  notes: z.string().max(PUBLICIST_NOTES_MAX),
 };
 
 /** The Publicist's section of Membership. Missing values take their defaults. */

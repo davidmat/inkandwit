@@ -371,7 +371,9 @@ describe("video and audio", () => {
         "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, 'agent', 'standard', 0, 0, 20000000, ?)",
       ).bind(crypto.randomUUID(), userId, Date.now()),
     ]);
-    const audio = new TextEncoder().encode("A sentence spoken while the Librarian rests. ");
+    const audio = new TextEncoder().encode(
+      "A sentence spoken while the Librarian rests. It goes on for a while, so that there is something to say about it once the month has turned and the work begins again.",
+    );
     const url = "https://pod.example/episodes/resting.mp3";
     const deps = files({
       [url]: () =>
@@ -527,7 +529,7 @@ describe("video and audio", () => {
   it("without a transcript the item is still enriched, and the failure is shown", async () => {
     const { cookie } = await createUser();
     const page = `<!doctype html><html><head><title>Silent film</title></head><body><article>
-      <h1>Silent film</h1><p>A page about a video that has no captions and no file to fetch.</p></article></body></html>`;
+      <h1>Silent film</h1><p>A page about a video that has no captions and no file to fetch. It tells who made the film, and when it was first shown in a cinema.</p></article></body></html>`;
     const id = await save(cookie, "https://vimeo.example/123", page);
     // The page is a video only by the owner's say-so; type it as video before processing.
     await env.DB.prepare("UPDATE items SET type = 'video' WHERE id = ?").bind(id).run();
@@ -696,7 +698,7 @@ describe("PDF and EPUB uploads", () => {
     expect(rect?.w).toBeCloseTo(((line?.w ?? 0) * 23) / 44, 4);
 
     // A highlight across the wrapped lines of page one covers both lines.
-    const wrapped = await highlight(cookie, id, "can be re-tried");
+    const wrapped = await highlight(cookie, id, "can be retried");
     expect(wrapped.rects?.map((r) => r.page)).toEqual([0, 0]);
     expect(wrapped.rects?.[1]?.y).toBeGreaterThan(wrapped.rects?.[0]?.y ?? 1);
 
@@ -733,7 +735,8 @@ describe("PDF and EPUB uploads", () => {
 
   it("refuses other file types, missing names and oversized files", async () => {
     const { cookie } = await createUser();
-    expect((await upload(cookie, "notes.txt", "text/plain", new Uint8Array([1]))).status).toBe(415);
+    const word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    expect((await upload(cookie, "notes.docx", word, new Uint8Array([1]))).status).toBe(415);
     expect((await upload(cookie, "", "application/pdf", new Uint8Array([1]))).status).toBe(400);
     const big = await call("/uploads?name=big.pdf", {
       method: "POST",
@@ -748,7 +751,7 @@ describe("PDF and EPUB uploads", () => {
         await upload(cookie, "broken.epub", "application/epub+zip", new Uint8Array([1, 2]))
       ).json(),
     );
-    await drainQueue(noFetch, 6);
+    await drainQueue();
     expect((await json(`/items/${bad.id}`, cookie, Item)).status).toBe("failed");
   });
 
@@ -785,7 +788,9 @@ describe("enrichment of media and documents", () => {
     const epub = SaveResponse.parse(
       await (await upload(cookie, "book.epub", "application/epub+zip", sampleBook())).json(),
     ).id;
-    const sound = new TextEncoder().encode("Queues keep saving fast. Nothing waits.");
+    const sound = new TextEncoder().encode(
+      "Queues keep saving fast. Nothing waits. The page answers at once, and the work that takes long is done by somebody else, later, in its own time.",
+    );
     await drainQueue(
       files({
         [audioUrl]: () =>
@@ -810,7 +815,7 @@ describe("enrichment of media and documents", () => {
     }
     // Each item's own text reached the summary: the transcript, the audio, the pages, the book.
     const summarised = gateway.callsFor("summarise").map((c) => JSON.stringify(c.body));
-    for (const phrase of ["Welcome to a talk", "Nothing waits", "re-tried without", "Chapter Two"])
+    for (const phrase of ["Welcome to a talk", "Nothing waits", "retried without", "Chapter Two"])
       expect(
         summarised.some((s) => s.includes(phrase)),
         phrase,

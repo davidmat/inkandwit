@@ -1,11 +1,15 @@
 /**
- * References cited in a highlighted passage (decision 43): the links inside the passage, or, when
- * it has none, inside the block it sits in, plus web addresses written out in the quote. Offsets
- * follow the text model of packages/reader (src/text.ts), so a highlight's position finds its links.
+ * References cited in a highlighted passage (decision 43): the links inside the highlighted words,
+ * and web addresses written out in them. A link beside the passage is no sign of interest, and on a
+ * page dense with links it made every highlight a run (decision 1820). Offsets follow the text
+ * model of packages/reader (src/text.ts), so a highlight's position finds its links.
  */
 
 import { blockText, contentText, inlinesText } from "@library/reader/text";
 import type { Block, Inline } from "@library/schema";
+import { knownPages } from "./known-pages";
+import { siteOf } from "./membership";
+import { isPrimer } from "./specific";
 
 export interface Reference {
   url: string;
@@ -22,7 +26,6 @@ interface Span {
 
 interface Walk {
   links: Span[];
-  blocks: { start: number; end: number }[];
 }
 
 function inlineLinks(content: Inline[], start: number, walk: Walk): void {
@@ -35,7 +38,7 @@ function inlineLinks(content: Inline[], start: number, walk: Walk): void {
   }
 }
 
-/** Walks blocks as `contentText` joins them, recording links and leaf block ranges. */
+/** Walks blocks as `contentText` joins them, recording links. */
 function walkBlocks(blocks: Block[], start: number, walk: Walk): number {
   let offset = start;
   blocks.forEach((block, index) => {
@@ -53,10 +56,8 @@ function walkBlocks(blocks: Block[], start: number, walk: Walk): number {
       case "audio": {
         if (block.caption) inlineLinks(block.caption, offset, walk);
         if (!block.transcript) break;
-        // What is said is text of its own: a highlight there is not about the caption's links.
         const end = offset + blockText(block).length;
         const spoken = end - contentText(block.transcript).length;
-        if (spoken > offset) walk.blocks.push({ start: offset, end: spoken - 1 });
         walkBlocks(block.transcript, spoken, walk);
         offset = end;
         return;
@@ -88,8 +89,6 @@ function walkBlocks(blocks: Block[], start: number, walk: Walk): number {
         break;
     }
     offset = blockStart + blockText(block).length;
-    if (block.type !== "list" && block.type !== "quote")
-      walk.blocks.push({ start: blockStart, end: offset });
   });
   return offset;
 }
@@ -103,19 +102,13 @@ export function referencesIn(
   quote: string,
   pageUrl: string,
 ): Reference[] {
-  const walk: Walk = { links: [], blocks: [] };
+  const walk: Walk = { links: [] };
   walkBlocks(blocks, 0, walk);
   const found: Reference[] = [];
-  if (position) {
-    const overlaps = (s: { start: number; end: number }) =>
-      s.start < position.end && s.end > position.start;
-    let links = walk.links.filter(overlaps);
-    if (!links.length) {
-      const around = walk.blocks.filter(overlaps);
-      links = walk.links.filter((l) => around.some((b) => l.start >= b.start && l.end <= b.end));
-    }
-    for (const link of links) found.push({ url: link.url, text: link.text });
-  }
+  if (position)
+    for (const link of walk.links)
+      if (link.start < position.end && link.end > position.start)
+        found.push({ url: link.url, text: link.text });
   for (const match of quote.matchAll(URL_IN_TEXT)) found.push({ url: match[0], text: match[0] });
 
   const seen = new Set<string>();
@@ -140,9 +133,21 @@ function safeUrl(value: string, base?: string): URL | null {
   }
 }
 
+/** Sites where a link to the same site is as good as a link to another: each page has its author. */
+const SHARED_SITES = new Set([
+  "arxiv.org",
+  "github.com",
+  "gitlab.com",
+  "medium.com",
+  "news.ycombinator.com",
+  "twitter.com",
+  "x.com",
+  "youtube.com",
+]);
+
 /**
- * References in a highlight that are not in the library or Acquisitions yet. The pipeline asks
- * this before waking the Librarian, so most highlights cost nothing.
+ * References worth suggesting in a highlight: not a primer, and not in the library or Acquisitions
+ * yet. The pipeline asks this before waking the Librarian, so most highlights cost nothing.
  */
 export async function freshReferences(
   db: D1Database,
@@ -171,12 +176,16 @@ export async function freshReferences(
       : null;
   const references = referencesIn(JSON.parse(row.blocks) as Block[], position, row.quote, row.url);
   if (!references.length) return [];
-  const { results } = await db
-    .prepare(
-      "SELECT url FROM items WHERE user_id = ? AND deleted_at IS NULL UNION SELECT url FROM acquisitions WHERE user_id = ? AND state != 'withdrawn'",
-    )
-    .bind(userId, userId)
-    .all<{ url: string }>();
-  const known = new Set(results.map((r) => r.url));
-  return references.filter((r) => !known.has(r.url));
+  const site = siteOf(row.url);
+  // A primer is never suggested (decision 462), and a link to the page's own site is its
+  // navigation more often than a source, except where many people publish on one site.
+  const worth = references.filter(
+    (r) => !isPrimer(r.text, r.url) && (siteOf(r.url) !== site || SHARED_SITES.has(site ?? "")),
+  );
+  const known = await knownPages(
+    db,
+    userId,
+    worth.map((r) => r.url),
+  );
+  return worth.filter((r) => !known.has(r.url));
 }

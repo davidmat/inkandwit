@@ -1,0 +1,49 @@
+{
+  "page": "https://www.waterveen.example/nieuws",
+  "lang": "nl",
+  "kind": "town",
+  "recipe": {
+    "entry": "a.card",
+    "link": null,
+    "title": ".card__title",
+    "date": ".card__date",
+    "summary": ".card__intro"
+  },
+  "entries": [
+    {
+      "url": "https://www.waterveen.example/nieuws/brug-dorpsstraat-dicht",
+      "title": "Brug in de Dorpsstraat twee weken dicht",
+      "published": 1797552000000
+    },
+    {
+      "url": "https://www.waterveen.example/nieuws/nieuwe-openingstijden-milieustraat",
+      "title": "Nieuwe openingstijden van de milieustraat",
+      "published": 1797206400000
+    },
+    {
+      "url": "https://www.waterveen.example/nieuws/subsidie-groene-daken",
+      "title": "Subsidie voor groene daken opnieuw open",
+      "published": 1796774400000
+    },
+    {
+      "url": "https://www.waterveen.example/nieuws/raad-stemt-over-begroting",
+      "title": "Gemeenteraad stemt in met de begroting voor 2027",
+      "published": 1795737600000
+    },
+    {
+      "url": "https://www.waterveen.example/nieuws/bomen-geplant-in-noorderpark",
+      "title": "Vijftig bomen geplant in het Noorderpark",
+      "published": 1795132800000
+    },
+    {
+      "url": "https://www.waterveen.example/nieuws/afval-ophalen-feestdagen",
+      "title": "Afval ophalen rond de feestdagen",
+      "published": 1794441600000
+    },
+    {
+      "url": "https://www.waterveen.example/nieuws/inloopavond-sporthal",
+      "title": "Inloopavond over de nieuwe sporthal",
+      "published": 1793318400000
+    }
+  ]
+}

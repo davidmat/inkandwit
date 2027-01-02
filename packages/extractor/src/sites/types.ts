@@ -9,6 +9,8 @@ export interface SiteResult {
   author?: string;
   /** The links the page's author shares, when the site tells them from the rest (an X thread). */
   links?: { url: string; text: string }[];
+  /** When it was published, as the site writes it: `dayOf` reads it. */
+  published?: string;
   /**
    * The site's content is complete even when short (a one-line post, a video with no
    * description): skip the thin-result check that would hand the page to the generic extractors.

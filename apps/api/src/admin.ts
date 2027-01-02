@@ -8,7 +8,16 @@
  * in the same batch (decision 762). One door calls them: the admin portal, through `AdminService`.
  * The API has no admin route (decision 871).
  */
-import { settingOf, WORKLOAD_KIND, type Workload, WorkloadSetting } from "@library/ai";
+import {
+  applySettings,
+  CallTimedOut,
+  faultStatus,
+  PROMPTS,
+  settingOf,
+  WORKLOAD_KIND,
+  type Workload,
+  WorkloadSetting,
+} from "@library/ai";
 import {
   AI_WORKLOADS,
   AiCatalogueModel,
@@ -26,16 +35,50 @@ import { ADDRESS } from "@library/schema/logs";
 import { z } from "zod";
 import catalogueFile from "../config/models.json";
 import { type Actor, auditRecord, type Condition, settingsBefore } from "./admin-audit";
-import { effectiveConfig, forgetSettings, modelsFor, storedSettings, workloadConfig } from "./ai";
+import { agentKnows } from "./agent/metering";
+import {
+  effectiveConfig,
+  forgetSettings,
+  gatewayRunner,
+  modelsFor,
+  modelsWith,
+  storedSettings,
+  workloadConfig,
+} from "./ai";
 import { GOOGLE_SETTING, googleSignIn } from "./google";
+import { WorkloadOff } from "./integrations/models";
 import { allOf, inviteInsert, inviteLink, mailInvite, type NewInvite, whyNot } from "./invites";
+import { trialGate } from "./ledger";
 import { memberLimits, roomFor, unknownAddress } from "./limits";
 import { reembedProgress, startReembed } from "./reembed";
 import { newId, now, randomToken } from "./util";
 
+/** Whether a score's version, `<dataset>+<prompt>[/judge]`, names the prompt of today. */
+export const measuredToday = (workload: Workload, version: string): boolean =>
+  version.split("/")[0]?.split("+")[1] === PROMPTS[workload];
+
+/**
+ * The models the portal offers, each score marked when its prompt is not the one the app uses
+ * today (#990).
+ */
 export const catalogue = z
   .object({ models: z.array(AiCatalogueModel) })
-  .parse(catalogueFile).models;
+  .parse(catalogueFile)
+  .models.map((model) =>
+    model.scores
+      ? {
+          ...model,
+          scores: Object.fromEntries(
+            Object.entries(model.scores).map(([workload, score]) => [
+              workload,
+              measuredToday(workload as Workload, score.version)
+                ? score
+                : { ...score, older: true },
+            ]),
+          ),
+        }
+      : model,
+  );
 
 /** Whether an account may change settings that apply to every account. */
 export async function isAdmin(db: D1Database, userId: string): Promise<boolean> {
@@ -90,12 +133,59 @@ export function settingProblem(
     return `${workload} needs a ${WORKLOAD_KIND[workload]} model`;
   if (setting.kind === "chat" && setting.fallback && workload === "agent")
     return "the Librarian's model cannot have a fallback yet";
+  if (setting.kind === "chat" && setting.chatEffort && workload !== "agent")
+    return "only the Librarian's model has a level of its own for Chat";
   if (setting.kind === "chat" && setting.fallback === setting.model)
     return "the fallback must be another model";
   const base = workloadConfig(env);
   if (setting.kind === "embedding" && setting.dimensions !== base.embed.dimensions)
     return `the search index holds vectors of ${base.embed.dimensions} dimensions; this model's are ${setting.dimensions}`;
   return null;
+}
+
+/** What a trial's fault says of the model, in words of the app's own and never the provider's. */
+function trialFault(error: unknown): string {
+  const status = faultStatus(error);
+  if (status === 401 || status === 403)
+    return "the gateway may not use this model: look at its key or its terms";
+  if (status === 402) return "the gateway has no credit for this model";
+  if (status === 429) return "this model takes no more calls for the moment: try again later";
+  if (status !== undefined && status >= 400 && status < 500)
+    return "the gateway does not know this model, or it does not take what this feature sends";
+  if (status !== undefined || error instanceof CallTimedOut)
+    return "this model did not answer: try again later";
+  return "this model answered with something this feature cannot use";
+}
+
+/**
+ * Tries a setting before it is saved (decision 1804): one small call to its model, and to its
+ * fallback, by the way the workload calls it. Null when they answer, else why not. For the
+ * Librarian the harness is asked first whether it knows the name, which costs nothing: a name it
+ * does not know would fail every run. A service that is switched off is not called, so its model
+ * is saved untried.
+ */
+export async function trialProblem(
+  env: Env,
+  workload: Workload,
+  setting: WorkloadSetting,
+): Promise<string | null> {
+  if (workload === "agent" && !(await agentKnows(env, setting.model)))
+    return "the Librarian cannot run this model: its name is not one its harness knows";
+  const config = applySettings(await effectiveConfig(env, { fresh: true }), {
+    [workload]: setting,
+  });
+  try {
+    await modelsWith(env, config, gatewayRunner(env, "upkeep"), trialGate(env.DB)).trial(workload);
+    return null;
+  } catch (error) {
+    if (error instanceof WorkloadOff) return null;
+    console.warn("A model's trial failed", {
+      workload,
+      model: setting.model,
+      error: withoutSecrets(error instanceof Error ? error.message : String(error)),
+    });
+    return trialFault(error);
+  }
 }
 
 /**
@@ -115,7 +205,8 @@ export async function setModel(
   const body = AiSetting.safeParse(input);
   if (!body.success) return { error: "invalid setting", status: 400 };
   const setting = WorkloadSetting.parse(body.data);
-  const problem = settingProblem(env, workload, setting);
+  const problem =
+    settingProblem(env, workload, setting) ?? (await trialProblem(env, workload, setting));
   if (problem) return { error: problem, status: 400 };
   await saveSetting(env, actor, workload, setting, { via: "admin" });
   return { ok: true };
@@ -158,10 +249,9 @@ export async function tryWebSearch(
   const config = await effectiveConfig(env, { fresh: true });
   const trial = { provider: config.websearch.model, query: query.data };
   // The search costs money, so it is recorded, and before it is made: a search never goes out
-  // without its record. Its words are the admin's own.
-  await auditRecord(env.DB, actor, "websearch.try", trial.provider, {
-    after: { query: trial.query },
-  }).run();
+  // without its record. The words searched for are not in it: the log holds nothing that a person
+  // typed (decision 800).
+  await auditRecord(env.DB, actor, "websearch.try", trial.provider).run();
   try {
     const results = await (await modelsFor(env, actor.id)).webSearch(query.data, "standard", {
       limit: 3,
@@ -190,7 +280,15 @@ export async function restartReembed(env: Env, actor: Actor): Promise<void> {
 /** Where a change of model came from: the admin portal, or a bench run (decision 338). */
 export type SettingSource =
   | { via: "admin" }
-  | { via: "bench"; runId: string; score: number; cases: number; datasetVersion: string };
+  | {
+      via: "bench";
+      runId: string;
+      score: number;
+      cases: number;
+      datasetVersion: string;
+      /** How it compared with the model in use, in the bench's words (#1051). */
+      comparison?: string;
+    };
 
 /**
  * Writes a workload's setting (null: back to the default) and records the change in
@@ -263,13 +361,15 @@ type InviteRow = {
   created_at: number;
   expires_at: number;
   used_at: number | null;
+  used_by_id: string | null;
   used_by_name: string | null;
+  invited_by_id: string | null;
   invited_by_name: string | null;
   revoked_at: number | null;
 };
 
 const INVITE_ROWS = `SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_at,
-    u.name AS used_by_name, s.name AS invited_by_name
+    u.id AS used_by_id, u.name AS used_by_name, s.id AS invited_by_id, s.name AS invited_by_name
   FROM invites i LEFT JOIN users u ON u.id = i.used_by LEFT JOIN users s ON s.id = i.created_by`;
 
 function invite(row: InviteRow): Invite {
@@ -279,10 +379,12 @@ function invite(row: InviteRow): Invite {
     email: row.email,
     sent: row.sent_at !== null,
     invitedBy: row.invited_by_name,
+    invitedById: row.invited_by_id,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     usedAt: row.used_at,
     usedBy: row.used_by_name,
+    usedById: row.used_by_id,
     revoked: row.revoked_at !== null,
   };
 }

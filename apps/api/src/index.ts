@@ -12,10 +12,11 @@ import {
   type CardsMarkedSeen,
   CardsSeen,
   CHANGE_AGE,
-  type ChatMessage,
+  CHAT_MOST,
   type ChatSaved,
   ChatSend,
   type ChatSent,
+  CheckSources,
   ClientError,
   type CollectionDetail,
   type CollectionList,
@@ -32,16 +33,21 @@ import {
   type DownloadRefusal,
   type DraftList,
   DraftUpdate,
+  type EmptiedDeleted,
+  EmptyDeleted,
   type EncyclopediaIndex,
   EntriesRead,
   EntryContentQuery,
   EntryQuery,
   type EntrySaved,
   ExportQuery,
+  FolderUpdate,
+  type FolderUpdated,
   type Health,
   type HighlightCreated,
   InterestCorrection,
   type InterestProfile,
+  type Item,
   ItemCollections,
   type ItemHighlights,
   type ItemList,
@@ -52,7 +58,10 @@ import {
   type LinkChecks,
   type LinkList,
   LinkUpdate,
+  MAX_PDF_BYTES,
+  MAX_TEXT_UPLOAD_BYTES,
   MAX_UPLOAD_BYTES,
+  type MarkedRead,
   MarkRead,
   Me,
   MembershipUpdate,
@@ -61,6 +70,7 @@ import {
   type Page,
   type PageKindList,
   PageListQuery,
+  type PageVersion,
   type PitchList,
   PlaceUpdate,
   ProgressUpdate,
@@ -76,10 +86,12 @@ import {
   type SourceImport,
   type SourceList,
   SourceListQuery,
+  type SourcesChecked,
   SourceUpdate,
   Subscribe,
   type SyncPage,
   type TopicList,
+  UNDO_REFUSED,
   UpdateNote,
   type UpNext,
 } from "@library/schema";
@@ -93,14 +105,16 @@ import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { accountEmail, askEmailChange } from "./account-email";
 import { acceptAcquisition, saveEntry } from "./acquire";
-import { highlightQuote, startProcessing } from "./actions";
-import { Activities, UNDO_REFUSED } from "./activity";
+import { highlightQuote, retryIfFailed, startProcessing } from "./actions";
+import { Activities } from "./activity";
 import { adminSignIn } from "./admin-service";
-import { keepDeadLetters } from "./again";
+import { keepDeadLetters, sendOrKeep } from "./again";
+import { expireAnswers } from "./agent/answering";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { appSession, appSignIn, endAppSession } from "./app-sign-in";
 import { servedVersion, versionsInUse } from "./app-versions";
+import { assistantConnections, disconnectAssistant } from "./assistant-connections";
 import { assistantSignIn } from "./assistant-service";
 import {
   type AppEnv,
@@ -114,25 +128,32 @@ import {
 } from "./auth";
 import { benchSignIn } from "./bench-service";
 import { canHaveTranscript, mediaOf } from "./body-media";
+import { cappedBytes, countBody, MAX_LIST_FILE_BYTES, refuseLargeBodies } from "./body-size";
 import { blockTranscripts, queueBlockTranscript } from "./body-transcripts";
 import { Acquisitions } from "./bulletin";
 import { Cards } from "./cards";
 import { changesSince } from "./changes";
 import { Chat } from "./chat";
+import { chatStream } from "./chat-stream";
 import { Collections } from "./collections";
 import { askDataRequest, myDataRequests } from "./data-requests";
 import { Deletion } from "./deletion";
 import {
   fileSnapshotKey,
+  forgetFetchedFile,
+  hashObject,
+  hashStream,
+  layoutKey,
   mapImages,
-  pageLayout,
   titleFromName,
   uploadMediaType,
 } from "./documents";
+import { EncyclopediaActions } from "./encyclopedia/actions";
 import { saveAnswerPage } from "./encyclopedia/answers";
 import { askAboutComment } from "./encyclopedia/ask";
 import { Comments } from "./encyclopedia/comments";
 import { syncTopicPages } from "./encyclopedia/compile";
+import { embedPage } from "./encyclopedia/embed";
 import { deleteItem, restoreItem } from "./encyclopedia/items";
 import { withdrawMark } from "./encyclopedia/lifecycle";
 import { Encyclopedia } from "./encyclopedia/pages";
@@ -149,21 +170,21 @@ import {
 import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
-import { anyCopy, xCopyFallsShort } from "./integrations/x-api";
-import { emptiedByX } from "./integrations/x-compliance";
+import { xHasMore } from "./integrations/x-compliance";
 import { requestInvite } from "./invite-requests";
 import { invites } from "./invites";
 import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
 import { Knowledge } from "./knowledge";
 import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
-import { checkLinks } from "./link-check";
+import { checkLinks, keptAs } from "./link-check";
 import { makeSource } from "./made-feeds";
 import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
 import { leave, tellClosed, tellWays } from "./members";
 import { Members } from "./membership";
 import { OwnerMemories } from "./memories";
+import { removePassages } from "./passages";
 import { Periodicals } from "./periodicals";
 import {
   handleBatch,
@@ -191,7 +212,7 @@ import { stageFault } from "./reasons";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
-import { search } from "./search";
+import { search, TYPING_PATIENCE } from "./search";
 import { setup } from "./setup";
 import {
   addPasskey,
@@ -201,12 +222,12 @@ import {
   signInWays,
   wayCheck,
 } from "./sign-in-ways";
-import { addStored, holdRoom, NO_ROOM } from "./storage";
+import { addStored, deleteStored, holdRoom, NO_ROOM } from "./storage";
 import { door } from "./store/door";
 import { serveLibraryWith } from "./store/member-store";
-import { LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
+import { isClosed, LibraryMoving, MOVING, MOVING_RETRY_SECONDS } from "./store/moving";
 import { madeAt, syncPage } from "./sync";
-import { sha256Hex } from "./util";
+import { newId, now, sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
 
@@ -259,9 +280,14 @@ app.use("*", (c, next) =>
     credentials: true,
     // The outbox waits as long as a repeat of a running change is told to (decision 485).
     exposeHeaders: ["Retry-After", "Idempotent-Replayed"],
+    // How long a browser keeps the leave it asked for before a change, so that it does not ask
+    // before each one. Two hours is the most Chrome keeps; another browser cuts it to its own.
+    maxAge: 7200,
   })(c, next),
 );
 app.use("*", sameOrigin);
+// No body is read past what its route takes (decision 1491).
+app.use("*", refuseLargeBodies);
 // An app on a phone that is too old for what follows is told so, before anything else is done.
 app.use("*", servedVersion);
 
@@ -325,12 +351,9 @@ for (const path of RETIRED_PATHS)
     ),
   );
 
-/** How long one Chat stream stays open, and how often it looks for more of the answer. */
-const STREAM_FOR_MS = 5 * 60_000;
-const STREAM_POLL_MS = 500;
-
 const api = new Hono<AppEnv>();
 api.use("*", requireUser);
+api.use("*", countBody);
 api.use("*", versionsInUse);
 // A member whose library is in a store of their own is answered there (decision 1005).
 api.use("*", door);
@@ -348,14 +371,22 @@ api.get("/setup", (c) => c.json(setup(c.env)));
 
 /**
  * What each link pasted into Add is (decision 851), so the dialog can offer to subscribe to a feed
- * instead of saving it. Reads the links and keeps nothing.
+ * instead of saving it, and the member's own item for a page they keep already (#881), so Add can
+ * say so. Reads the links and keeps nothing.
  */
 api.post("/links/check", async (c) => {
   const body = LinkCheckRequest.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   // It reads public pages on the member's behalf: each link counts against a limit of its own.
   if (!(await checksWithin(c.env, c.var.userId, body.data.urls.length))) return tooMany(c);
-  return c.json({ links: await checkLinks(body.data.urls) } satisfies LinkChecks);
+  const library = new Library(c.env.DB, c.var.userId);
+  const [links, kept] = await Promise.all([
+    checkLinks(c.env.DB, body.data.urls),
+    Promise.all(body.data.urls.map((url) => keptAs(c.env.DB, library, url))),
+  ]);
+  return c.json({
+    links: links.map((link, i) => ({ ...link, ...(kept[i] ? { kept: kept[i] } : {}) })),
+  } satisfies LinkChecks);
 });
 
 /**
@@ -388,10 +419,7 @@ api.post("/items", async (c) => {
     known?.action === "same" &&
     html === undefined &&
     known.fetched &&
-    ((await xCopyFallsShort(c.env.DB, body.data.url)) ||
-      // Emptied for a post that went, and the rest of its thread is kept again by now.
-      ((await emptiedByX(c.env.DB, c.var.userId, known.item.id)) &&
-        (await anyCopy(c.env.DB, body.data.url)) !== null))
+    (await xHasMore(c.env.DB, c.var.userId, known.item.id, body.data.url))
   )
     known.action = "recapture";
   if (known?.action === "same")
@@ -401,12 +429,14 @@ api.post("/items", async (c) => {
         type: known.item.type,
         status: known.item.status,
         shelf: known.item.shelf,
+        keptBefore: true,
       } satisfies SaveResponse,
       202,
     );
   const found = known?.action === "recapture" ? known.item : null;
   if (found && (await library.restartCapture(found.id))) {
     try {
+      await forgetFetchedFile(c.env, library.userId, found);
       // Without a page from the browser, the snapshot stage fetches it.
       if (html !== undefined)
         await c.env.SNAPSHOTS.put(incomingKey(library.userId, found.id), html, {
@@ -431,6 +461,7 @@ api.post("/items", async (c) => {
         type: found.type,
         status: "queued",
         shelf: found.shelf,
+        keptBefore: true,
       } satisfies SaveResponse,
       202,
     );
@@ -443,6 +474,7 @@ api.post("/items", async (c) => {
         type: found.type,
         status: "queued",
         shelf: found.shelf,
+        keptBefore: true,
       } satisfies SaveResponse,
       202,
     );
@@ -456,47 +488,87 @@ api.post("/items", async (c) => {
 });
 
 /**
- * Uploads a PDF or EPUB (docs/product-spec.md, "Uploads"). The body is the file itself, with its
+ * Uploads a PDF, an EPUB or a text (docs/product-spec.md, "Uploads"). The body is the file itself, with its
  * media type, and `name` its file name. Like a save, the request only stores the file and queues
- * the pipeline; extraction follows.
+ * the pipeline; extraction follows. A file the library has already is answered with its item
+ * (decision 1885), so it is stored and its hash taken before an item is made.
  */
 api.post("/uploads", async (c) => {
   const name = (c.req.query("name") ?? "").trim().slice(0, 300);
   if (!name) return c.json({ error: "the file's name is missing" }, 400);
   const contentType = uploadMediaType(c.req.header("content-type"), name);
-  if (!contentType) return c.json({ error: "only PDF and EPUB files can be uploaded" }, 415);
+  if (!contentType)
+    return c.json({ error: "Only PDF, EPUB, Markdown and text files can be added." }, 415);
   const length = Number(c.req.header("content-length") ?? Number.NaN);
   if (!Number.isFinite(length) || length <= 0)
     return c.json({ error: "the upload needs a Content-Length" }, 411);
-  if (length > MAX_UPLOAD_BYTES) return c.json({ error: "the file is too large" }, 413);
+  const text = contentType.startsWith("text/");
+  const most = text
+    ? MAX_TEXT_UPLOAD_BYTES
+    : contentType === "application/pdf"
+      ? MAX_PDF_BYTES
+      : MAX_UPLOAD_BYTES;
+  if (length > most)
+    return c.json(
+      { error: `The file is larger than the Library takes, which is ${most / 1024 / 1024} MB.` },
+      413,
+    );
   const body = c.req.raw.body;
   if (!body) return c.json({ error: "the file is empty" }, 400);
   const refusal = await savingRefused(c.env, c.var.userId);
   if (refusal) return refuseSave(c, refusal);
-  // A file needs room (decision 870): held before the item is made, so a library that is full
-  // gains no item that failed. What was held for a file that was not kept is given back.
-  if (!(await holdRoom(c.env.DB, c.var.userId, length))) return c.json({ error: NO_ROOM }, 403);
-  const giveBack = () => addStored(c.env.DB, c.var.userId, -length).catch(() => {});
   const library = new Library(c.env.DB, c.var.userId);
-  const type = contentType === "application/pdf" ? "pdf" : "epub";
+  const keptAnswer = async (same: Item) => {
+    await retryIfFailed(c.env, library, { action: "same", item: same });
+    const kept = (await library.getItem(same.id)) ?? same;
+    return c.json(
+      {
+        id: kept.id,
+        type: kept.type,
+        status: kept.status,
+        shelf: kept.shelf,
+        keptBefore: true,
+      } satisfies SaveResponse,
+      202,
+    );
+  };
+  // A file needs room (decision 870): held before the item is made, so a library that is full
+  // gains no item that failed. What was held for a file that was not kept is given back. One the
+  // library has already needs none: it is only read through, to be known.
+  if (!(await holdRoom(c.env.DB, c.var.userId, length))) {
+    const same = await library.itemOfFile(await hashStream(body));
+    return same ? keptAnswer(same) : c.json({ error: NO_ROOM }, 403);
+  }
+  const id = newId();
+  const key = fileSnapshotKey(library.userId, id);
+  const giveBack = async () => {
+    await c.env.SNAPSHOTS.delete(key).catch(() => {});
+    await addStored(c.env.DB, c.var.userId, -length).catch(() => {});
+  };
+  let hash: string;
+  try {
+    await c.env.SNAPSHOTS.put(key, body, {
+      httpMetadata: { contentType },
+      customMetadata: { name },
+    });
+    hash = await hashObject(c.env.SNAPSHOTS, key);
+  } catch (error) {
+    await giveBack();
+    stageFault("snapshot");
+    return c.json({ error: `could not store the upload: ${(error as Error).message}` }, 503);
+  }
+  const same = await library.itemOfFile(hash);
+  if (same) {
+    await giveBack();
+    return keptAnswer(same);
+  }
+  const type = text ? "article" : contentType === "application/pdf" ? "pdf" : "epub";
   const item = await library
-    .createItem(uploadUrl(name), { type, title: titleFromName(name, false) })
+    .createItem(uploadUrl(name), { id, type, title: titleFromName(name, false) })
     .catch(async (error) => {
       await giveBack();
       throw error;
     });
-  try {
-    await c.env.SNAPSHOTS.put(fileSnapshotKey(library.userId, item.id), body, {
-      httpMetadata: { contentType },
-      customMetadata: { name },
-    });
-  } catch (error) {
-    await giveBack();
-    const reason = `could not store the upload: ${(error as Error).message}`;
-    stageFault("snapshot");
-    await library.recordFailure(item.id, "snapshot", reason);
-    return c.json({ error: reason, id: item.id }, 503);
-  }
   try {
     await c.env.INGEST.send({
       stage: "snapshot",
@@ -523,12 +595,11 @@ api.get("/items", async (c) => {
   const query = ItemQuery.safeParse(c.req.query());
   if (!query.success) return c.json({ error: "invalid request", issues: query.error.issues }, 400);
   const { limit = 100, before, shelf, type, collection, view } = query.data;
-  if (view === "deleted")
-    return c.json({
-      items: await new Deletion(c.env.DB, c.var.userId).listDeleted(limit),
-      next: null,
-    } satisfies ItemList);
   try {
+    if (view === "deleted")
+      return c.json(
+        (await new Deletion(c.env.DB, c.var.userId).listDeleted(limit, before)) satisfies ItemList,
+      );
     const list = await new Library(c.env.DB, c.var.userId).listItems(limit, before, {
       shelf,
       type,
@@ -572,7 +643,11 @@ api.put("/items/:id/shelf", async (c) => {
       resurfaceRelated(c.env.DB, c.var.userId, item.id, "finished").catch(() => []),
     );
   // A video put on Reading gets its visual pass, as videos saved to Reading do (decision 16).
-  if (item.shelf === "reading" && visualPassAutomatic(item) && item.enrichment === "done")
+  if (
+    item.shelf === "reading" &&
+    visualPassAutomatic(item) &&
+    (item.enrichment === "done" || (item.enrichment === "skipped" && !item.doNotProcess))
+  )
     await queueVisualPass(c.env, library, item.id, false).catch(() => {});
   // What plays in its body gets its transcripts too, and its figures their descriptions, once
   // extraction is past.
@@ -593,7 +668,8 @@ api.get("/items/:id", async (c) => {
 /**
  * Deletes an item (decision 197). Without `permanently`, the item moves to Deleted with its
  * highlights, notes and links, and can be restored. `?permanently=true` deletes an item already in
- * Deleted for good, its stored files and search entries included.
+ * Deleted for good, its stored files and search entries included. What could not all go at once is
+ * finished by the schedule, and answered the same: it cannot come back (decision 1516).
  */
 api.delete("/items/:id", async (c) => {
   const deletion = new Deletion(c.env.DB, c.var.userId);
@@ -614,6 +690,18 @@ api.post("/items/:id/restore", async (c) => {
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if (result === "not deleted") return c.json({ error: "the item is not in Deleted" }, 409);
   return c.json(result);
+});
+
+/**
+ * Empty Deleted (#875): everything deleted up to the time the member was shown goes for good, as
+ * many in one request as it has time for. The page asks again until none is left; a request that
+ * is never followed by another loses nothing, and the rest waits in Deleted.
+ */
+api.post("/deleted/empty", async (c) => {
+  const body = EmptyDeleted.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const left = await new Deletion(c.env.DB, c.var.userId).empty(c.env, body.data.upTo);
+  return c.json({ left } satisfies EmptiedDeleted);
 });
 
 /** Whether the item is shared with the admin (Report a problem, decision 763). */
@@ -659,13 +747,25 @@ api.get("/items/:id/file", async (c) => {
   if (!(await library.getItem(c.req.param("id")))) return c.json({ error: "not found" }, 404);
   const key = await fileKey(c.env.SNAPSHOTS, library, c.req.param("id"));
   if (!key) return c.json({ error: "the item has no file" }, 404);
-  const range = c.req.header("range");
-  const object = await c.env.SNAPSHOTS.get(key, range ? { range: c.req.raw.headers } : {});
+  const onlyIf = unlessKept(c.req.raw);
+  let range = c.req.header("range");
+  let object = await c.env.SNAPSHOTS.get(key, {
+    onlyIf,
+    ...(range ? { range: c.req.raw.headers } : {}),
+  });
+  // A part is asked for to go with parts of the file as it was: of another file, all is sent.
+  const goesWith = c.req.header("if-range");
+  if (object && range && goesWith && goesWith !== object.httpEtag) {
+    if ("body" in object) await object.body.cancel();
+    range = undefined;
+    object = await c.env.SNAPSHOTS.get(key, { onlyIf });
+  }
   if (!object) return c.json({ error: "not found" }, 404);
+  if (!("body" in object)) return stillKept(object, FILE_KEPT);
   const headers = new Headers({
     ...fileTypeHeaders(object.httpMetadata?.contentType),
     "Accept-Ranges": "bytes",
-    "Cache-Control": "private, max-age=3600",
+    "Cache-Control": FILE_KEPT,
     ETag: object.httpEtag,
   });
   const served =
@@ -674,18 +774,28 @@ api.get("/items/:id/file", async (c) => {
     const { offset, length } = served;
     headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set("Content-Length", String(length));
-    return new Response((object as R2ObjectBody).body, { status: 206, headers });
+    return new Response(object.body, { status: 206, headers });
   }
   headers.set("Content-Length", String(object.size));
-  return new Response((object as R2ObjectBody).body, { headers });
+  return new Response(object.body, { headers });
 });
 
 /** Where a PDF's text is drawn on its pages, for the page view's text layer. */
 api.get("/items/:id/layout", async (c) => {
   if (!(await new Library(c.env.DB, c.var.userId).getItem(c.req.param("id"))))
     return c.json({ error: "not found" }, 404);
-  const layout = await pageLayout(c.env.SNAPSHOTS, c.var.userId, c.req.param("id"));
-  return layout ? c.json(layout) : c.json({ error: "the item has no page layout" }, 404);
+  // As it was written: it was checked then, and a long PDF's is tens of megabytes (#1116).
+  const object = await c.env.SNAPSHOTS.get(layoutKey(c.var.userId, c.req.param("id")), {
+    onlyIf: c.req.raw.headers,
+  });
+  if (!object) return c.json({ error: "the item has no page layout" }, 404);
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    "Cache-Control": "private, no-cache",
+    ETag: object.httpEtag,
+  });
+  if (!("body" in object)) return new Response(null, { status: 304, headers });
+  return new Response(object.body, { headers });
 });
 
 /**
@@ -734,7 +844,7 @@ api.post("/items/:id/transcript", async (c) => {
   if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
   const status = await library.jobStatus(item.id, "transcribe");
   if (status === "queued" || status === "running") return c.body(null, 202);
-  if (item.enrichment === "done" || item.enrichment === "failed")
+  if (item.enrichment !== "pending" && !item.doNotProcess)
     await c.env.DB.batch(library.itemUpdate(item.id, { enrichment: "pending" }, Date.now()));
   await sendTranscribe(c.env, library, item.id);
   return c.body(null, 202);
@@ -784,7 +894,10 @@ api.put("/items/:id/media/place", async (c) => {
  * item the Librarian resurfaced returns to Reading; the answer is the item as it is now.
  */
 api.post("/items/:id/opened", async (c) => {
-  const item = await new Library(c.env.DB, c.var.userId).recordOpened(c.req.param("id"));
+  const item = await new Library(c.env.DB, c.var.userId).recordOpened(
+    c.req.param("id"),
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   return item ? c.json(item) : c.json({ error: "not found" }, 404);
 });
 
@@ -853,7 +966,9 @@ api.post("/items/:id/captures", async (c) => {
 /** A capture's stored image: the captured image, the PDF region or the video frame. */
 api.get("/highlights/:id/media", async (c) => {
   const media = await new Highlights(c.env.DB, c.var.userId).mediaOf(c.req.param("id"));
-  const object = media ? await c.env.SNAPSHOTS.get(media.key) : null;
+  const object = media
+    ? await c.env.SNAPSHOTS.get(media.key, { onlyIf: unlessKept(c.req.raw) })
+    : null;
   if (!media || !object) return c.json({ error: "not found" }, 404);
   return imageResponse(object, media.mediaType);
 });
@@ -865,7 +980,9 @@ api.get("/items/:id/assets/:name", async (c) => {
     return c.json({ error: "not found" }, 404);
   const name = c.req.param("name");
   if (!/^[A-Za-z0-9._-]+$/.test(name)) return c.json({ error: "not found" }, 404);
-  const object = await c.env.SNAPSHOTS.get(assetKey(c.var.userId, id, name));
+  const object = await c.env.SNAPSHOTS.get(assetKey(c.var.userId, id, name), {
+    onlyIf: unlessKept(c.req.raw),
+  });
   if (!object) return c.json({ error: "not found" }, 404);
   return imageResponse(object, object.httpMetadata?.contentType ?? "application/octet-stream");
 });
@@ -890,12 +1007,32 @@ export function fileTypeHeaders(stored: string | undefined): Record<string, stri
   };
 }
 
-function imageResponse(object: R2ObjectBody, contentType: string): Response {
+/** How long a browser keeps a file and a picture before it asks whether they changed. */
+const FILE_KEPT = "private, max-age=3600";
+const PICTURE_KEPT = "private, max-age=86400";
+
+/**
+ * What R2 is asked with a browser's `If-None-Match`: it then answers without a body when the
+ * browser's copy is the file as it is. Only that header is passed on: no answer carries a date
+ * to compare, and R2 would answer the others' "no" in the same way.
+ */
+function unlessKept(request: Request): Headers {
+  const kept = request.headers.get("If-None-Match");
+  // A proxy on the way may have marked the tag as weak; the bytes are the same.
+  return new Headers(kept ? { "If-None-Match": kept.replaceAll('W/"', '"') } : {});
+}
+
+/** The answer for a copy that is still right: 304, with nothing to download. */
+const stillKept = (object: R2Object, kept: string) =>
+  new Response(null, { status: 304, headers: { ETag: object.httpEtag, "Cache-Control": kept } });
+
+function imageResponse(object: R2ObjectBody | R2Object, contentType: string): Response {
+  if (!("body" in object)) return stillKept(object, PICTURE_KEPT);
   return new Response(object.body, {
     headers: {
       "Content-Type": contentType,
       "Content-Length": String(object.size),
-      "Cache-Control": "private, max-age=86400",
+      "Cache-Control": PICTURE_KEPT,
       // An SVG is shown as an image, never run as a page of this origin.
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
       "X-Content-Type-Options": "nosniff",
@@ -912,7 +1049,11 @@ api.delete("/highlights/:id", async (c) => {
   const removed = await highlights.remove(c.req.param("id"));
   // A deleted highlight is never restored, so a capture's media goes with it, and so do its
   // vectors and its note's (#261).
-  if (removed && media) await c.env.SNAPSHOTS.delete(media.key);
+  // A file that does not go now goes with the highlight's row, thirty days from here (retention).
+  if (removed && media)
+    await deleteStored({ DB: c.env.DB, SNAPSHOTS: c.env.SNAPSHOTS }, c.var.userId, media.key).catch(
+      (error) => console.error("deleting a capture's picture failed", error),
+    );
   // Best effort: the highlight is gone either way, and its mark is still withdrawn below.
   if (removed)
     await deleteVectors(c.env.VECTORS, [
@@ -1031,7 +1172,11 @@ api.get("/collections/:id", async (c) => {
 api.patch("/collections/:id", async (c) => {
   const body = CollectionUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const result = await new Collections(c.env.DB, c.var.userId).update(c.req.param("id"), body.data);
+  const result = await new Collections(c.env.DB, c.var.userId).update(
+    c.req.param("id"),
+    body.data,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if (result === "taken") return c.json({ error: "another Collection has that name" }, 409);
   return c.json(result);
@@ -1043,6 +1188,14 @@ api.delete("/collections/:id", async (c) => {
   return removed ? c.body(null, 204) : c.json({ error: "not found" }, 404);
 });
 
+/** Undo of a removal: the Collection and what it held come back together (#876). */
+api.post("/collections/:id/restore", async (c) => {
+  const result = await new Collections(c.env.DB, c.var.userId).restore(c.req.param("id"));
+  if (result === "missing") return c.json({ error: "not found" }, 404);
+  if (result === "taken") return c.json({ error: "another Collection has that name" }, 409);
+  return c.json(result);
+});
+
 api.post("/collections/:id/items", async (c) => {
   const body = AddToCollection.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
@@ -1052,7 +1205,11 @@ api.post("/collections/:id/items", async (c) => {
     !(await new Library(c.env.DB, c.var.userId).getItem(body.data.itemId))
   )
     return c.json({ error: "not found" }, 404);
-  await collections.addItem(c.req.param("id"), body.data.itemId);
+  await collections.addItem(
+    c.req.param("id"),
+    body.data.itemId,
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
+  );
   return c.body(null, 204);
 });
 
@@ -1060,6 +1217,7 @@ api.delete("/collections/:id/items/:itemId", async (c) => {
   const removed = await new Collections(c.env.DB, c.var.userId).removeItem(
     c.req.param("id"),
     c.req.param("itemId"),
+    madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
   return removed ? c.body(null, 204) : c.json({ error: "not found" }, 404);
 });
@@ -1068,13 +1226,47 @@ api.delete("/collections/:id/items/:itemId", async (c) => {
 api.patch("/items/:id", async (c) => {
   const body = ItemUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  const item = await new Library(c.env.DB, c.var.userId).update(
+  const library = new Library(c.env.DB, c.var.userId);
+  const marked =
+    body.data.doNotProcess === false && (await library.getItem(c.req.param("id")))?.doNotProcess;
+  const item = await library.update(
     c.req.param("id"),
     body.data,
     madeAt(c.req.header(CHANGE_AGE), Date.now()),
   );
-  return item ? c.json(item) : c.json({ error: "not found" }, 404);
+  // Its text is no longer looked through by meaning (decision 1855). Best effort: the choice is
+  // kept, and a result of such an item never shows a passage.
+  if (body.data.doNotProcess && item?.doNotProcess)
+    await removePassages(c.env.DB, c.env.VECTORS, c.var.userId, item.id).catch((error) =>
+      console.error("passages not removed", item.id, error),
+    );
+  if (!item) return c.json({ error: "not found" }, 404);
+  // No longer "do not process": it is summarised now (decision 1842). Only when this request took
+  // the mark off: an item with too little text stays without, and is not read at each repeat.
+  if (marked && (await waitsForSummary(library, item))) {
+    await enrichNow(c.env, library, item.id);
+    return c.json((await library.getItem(item.id)) ?? item);
+  }
+  return c.json(item);
 });
+
+/** Whether an item that may be read by a model has no summary and none on its way. */
+async function waitsForSummary(library: Library, item: Item): Promise<boolean> {
+  if (item.doNotProcess || item.status !== "ready") return false;
+  if (item.enrichment === "skipped") return true;
+  if (item.enrichment !== "pending") return false;
+  const job = await library.jobStatus(item.id, "enrich");
+  return job !== "queued" && job !== "running";
+}
+
+async function enrichNow(env: Env, library: Library, itemId: string): Promise<void> {
+  await env.DB.batch(library.enrichAgain(itemId));
+  await env.INGEST.send({
+    stage: "enrich",
+    userId: library.userId,
+    itemId,
+  } satisfies PipelineMessage);
+}
 
 /** Summary, key points, "why this matters to you", tags and Topics of an item. */
 api.get("/items/:id/enrichment", async (c) => {
@@ -1091,16 +1283,7 @@ api.post("/items/:id/enrich", async (c) => {
   if (!item) return c.json({ error: "not found" }, 404);
   if (item.doNotProcess) return c.json({ error: "the item is marked do not process" }, 409);
   if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
-  const at = Date.now();
-  await c.env.DB.batch([
-    ...library.itemUpdate(item.id, { enrichment: "pending" }, at),
-    library.jobRow(item.id, "enrich", "queued", at),
-  ]);
-  await c.env.INGEST.send({
-    stage: "enrich",
-    userId: c.var.userId,
-    itemId: item.id,
-  } satisfies PipelineMessage);
+  await enrichNow(c.env, library, item.id);
   return c.body(null, 202);
 });
 
@@ -1147,7 +1330,8 @@ api.get("/topics/:id", async (c) => {
 
 /** The Encyclopedia's home: pages by kind and Topic, and the latest changes (decision 213). */
 api.get("/encyclopedia", async (c) => {
-  await syncTopicPages(c.env.DB, c.var.userId, c.env.VECTORS);
+  // A page for a Topic that has none waits while the library is on its way into its store.
+  if (!isClosed(c.env.DB)) await syncTopicPages(c.env.DB, c.var.userId, c.env.VECTORS);
   return c.json(
     (await new Encyclopedia(c.env.DB, c.var.userId).index()) satisfies EncyclopediaIndex,
   );
@@ -1170,6 +1354,32 @@ api.get("/pages", async (c) => {
 
 api.get("/pages/:id", async (c) => {
   const page = await new Encyclopedia(c.env.DB, c.var.userId).get(c.req.param("id"));
+  return page ? c.json(page satisfies Page) : c.json({ error: "not found" }, 404);
+});
+
+/** One kept version of a page: what it said, and what it changed. */
+api.get("/pages/:id/revisions/:revision", async (c) => {
+  const version = await new Encyclopedia(c.env.DB, c.var.userId).version(
+    c.req.param("id"),
+    Number(c.req.param("revision")),
+  );
+  return version ? c.json(version satisfies PageVersion) : c.json({ error: "not found" }, 404);
+});
+
+/** The owner puts a page back to what a version of it said. */
+api.post("/pages/:id/revisions/:revision/restore", async (c) => {
+  const id = c.req.param("id");
+  const result = await new EncyclopediaActions(c.env.DB, c.var.userId, null, {
+    role: "owner",
+    origin: null,
+  }).putBack(id, Number(c.req.param("revision")));
+  if (result === "missing") return c.json({ error: "not found" }, 404);
+  if ("error" in result) return c.json({ error: result.error }, 409);
+  // The page is changed by now; only meaning-based search would miss this.
+  await embedPage(c.env, c.var.userId, id).catch((error) =>
+    console.error("embedding a page put back failed", id, error),
+  );
+  const page = await new Encyclopedia(c.env.DB, c.var.userId).get(id);
   return page ? c.json(page satisfies Page) : c.json({ error: "not found" }, 404);
 });
 
@@ -1217,7 +1427,7 @@ api.get("/search", async (c) => {
       await modelsFor(c.env, c.var.userId),
       c.var.userId,
       q,
-      { type, topic, collection, kind },
+      { type, topic, collection, kind, patience: TYPING_PATIENCE },
       limit,
     ),
   );
@@ -1287,8 +1497,28 @@ api.post("/sources/make", async (c) => {
   return c.json(result satisfies SourceDiscovery);
 });
 
-/** At most this much of a list file is read. */
-const MAX_LIST_FILE_BYTES = 2_000_000;
+/** Renames a folder of sources, or takes it apart (decision 1689). */
+api.post("/sources/folder", async (c) => {
+  const body = FolderUpdate.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const sources = await new Periodicals(c.env.DB, c.var.userId).updateFolder(body.data);
+  return sources
+    ? c.json({ sources } satisfies FolderUpdated)
+    : c.json({ error: "not found" }, 404);
+});
+
+/**
+ * Checks a folder's sources or all of them now, as one request (decision 1681): a list of hundreds
+ * of feeds asked for one by one would use up the member's minute.
+ */
+api.post("/sources/check", async (c) => {
+  const body = CheckSources.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const sources = await new Periodicals(c.env.DB, c.var.userId).sourcesToCheck(body.data);
+  if (body.data.source && !sources.length) return c.json({ error: "not found" }, 404);
+  await queueChecks(c.env, c.var.userId, sources);
+  return c.json({ sources } satisfies SourcesChecked, 202);
+});
 
 /**
  * Imports a connector's list of subscriptions (OPML for feeds, decision 438): each one not yet
@@ -1300,18 +1530,12 @@ api.post("/sources/import", async (c) => {
   if (Number(c.req.header("content-length") ?? 0) > MAX_LIST_FILE_BYTES)
     return c.json({ error: "the file is too large" }, 413);
   // Read with a cap: a body sent without a length is stopped at the limit (PR 157 review).
-  const text = await cappedText(c.req.raw, MAX_LIST_FILE_BYTES);
-  if (text === null) return c.json({ error: "the file is too large" }, 413);
+  const file = await cappedBytes(c.req.raw, MAX_LIST_FILE_BYTES);
+  if (file === null) return c.json({ error: "the file is too large" }, 413);
+  const text = new TextDecoder().decode(file);
   const result = await new Periodicals(c.env.DB, c.var.userId).importList(query.data.kind, text);
   if ("error" in result) return c.json({ error: result.error }, 422);
-  // First checks go out a hundred at a time (a queue batch's limit).
-  for (let i = 0; i < result.created.length; i += 100) {
-    await c.env.INGEST.sendBatch(
-      result.created.slice(i, i + 100).map((sourceId) => ({
-        body: { stage: "check", userId: c.var.userId, sourceId } satisfies PipelineMessage,
-      })),
-    ).catch(() => {});
-  }
+  await queueChecks(c.env, c.var.userId, result.created);
   return c.json({ sources: result.sources } satisfies SourceImport);
 });
 
@@ -1378,11 +1602,11 @@ api.post("/entries/read", async (c) => {
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   const feeds = new Periodicals(c.env.DB, c.var.userId);
   const made = madeAt(c.req.header(CHANGE_AGE), Date.now());
-  const marked =
-    "ids" in body.data
-      ? await feeds.markTheseRead(body.data.ids, body.data.read, made)
-      : await feeds.markAllRead(body.data, made);
-  return c.json({ marked });
+  return c.json(
+    ("ids" in body.data
+      ? { marked: await feeds.markTheseRead(body.data.ids, body.data.read, made) }
+      : await feeds.markAllRead(body.data, made)) satisfies MarkedRead,
+  );
 });
 
 api.get("/entries/:id", async (c) => {
@@ -1455,7 +1679,6 @@ api.get("/activity", async (c) => {
 api.post("/activity/:id/undo", async (c) => {
   const result = await new Activities(c.env.DB, c.var.userId).undo(c.req.param("id"), c.env);
   if (result === "missing") return c.json({ error: "not found" }, 404);
-  if (result === "already") return c.json({ error: "already undone" }, 409);
   if (typeof result === "string") return c.json({ error: UNDO_REFUSED[result] }, 409);
   return c.json(result);
 });
@@ -1552,24 +1775,31 @@ api.post("/cards/:id/dismiss", async (c) => {
 });
 
 /** Chat: the last 7 days of the one conversation with the Librarian. */
-api.get("/chat", async (c) => c.json(await new Chat(c.env.DB, c.var.userId).list()));
+api.get("/chat", async (c) => {
+  await expireAnswers(c.env, c.var.userId);
+  return c.json(await new Chat(c.env.DB, c.var.userId).list());
+});
 
 /**
  * The owner says something to the Librarian, optionally about a card (Discuss). The answer is
  * written by a Librarian run; follow it on `/chat/:id/stream`, or read it again with `/chat`.
  */
 api.post("/chat", async (c) => {
-  const body = ChatSend.safeParse(await c.req.json().catch(() => null));
+  const given = await c.req.json().catch(() => null);
+  const body = ChatSend.safeParse(given);
+  if (!body.success && typeof given?.body === "string" && given.body.trim().length > CHAT_MOST)
+    return c.json({ error: "That message is too long for Chat.", issues: body.error.issues }, 400);
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   if (!(await new Ledger(c.env.DB, c.var.userId).admit("agent", "standard")))
     return c.json({ error: restingNow() }, 429);
   const cards = new Cards(c.env.DB, c.var.userId);
   if (body.data.cardId) {
-    if (!(await cards.get(body.data.cardId))) return c.json({ error: "no such card" }, 404);
+    if (!(await cards.get(body.data.cardId)))
+      return c.json({ error: "That card is no longer there." }, 404);
     await cards.markSeen([body.data.cardId]);
   }
   const chat = new Chat(c.env.DB, c.var.userId);
-  const sent = await chat.send("owner", body.data.body, { cardId: body.data.cardId ?? null });
+  const sent = await chat.send(body.data.body, { cardId: body.data.cardId ?? null });
   try {
     await agentRuntime(c.env).run(
       c.var.userId,
@@ -1584,82 +1814,12 @@ api.post("/chat", async (c) => {
   return c.json({ message: sent.message, answer } satisfies ChatSent, 202);
 });
 
-/**
- * An answer as it is written: server-sent events, each the whole message as it stands, until it
- * is done or failed (decision 268). A reader that goes away loses nothing: the answer is stored.
- */
+/** An answer as it is written, as server-sent events (`chat-stream.ts`). */
 api.get("/chat/:id/stream", async (c) => {
-  const chat = new Chat(c.env.DB, c.var.userId);
   const id = c.req.param("id");
-  if (!(await chat.message(id))) return c.json({ error: "not found" }, 404);
-  const encoder = new TextEncoder();
-  // The loop stops as soon as the reader goes away (the stream is cancelled or the request is
-  // aborted), instead of polling D1 until the deadline (issue #259).
-  let stopped = false;
-  let cancelled = false;
-  let wake: (() => void) | null = null;
-  const stop = () => {
-    stopped = true;
-    wake?.();
-  };
-  c.req.raw.signal.addEventListener("abort", stop, { once: true });
-  const pause = () =>
-    new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, STREAM_POLL_MS);
-      wake = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-    });
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let seen: string | null = null;
-      let last: ChatMessage | null = null;
-      const deadline = Date.now() + STREAM_FOR_MS;
-      const send = (text: string) => {
-        if (!stopped) controller.enqueue(encoder.encode(text));
-      };
-      const sendMessage = (message: ChatMessage) =>
-        send(`event: message\ndata: ${JSON.stringify(message)}\n\n`);
-      try {
-        while (!stopped) {
-          // One query a poll; the whole message (several queries) only when more than its text
-          // changed. Text written word by word is sent from the poll's own answer (decision 324).
-          const version = await chat.version(id);
-          if (version === null) break;
-          if (version.key !== seen || !last) {
-            seen = version.key;
-            last = await chat.message(id);
-            if (!last) break;
-            sendMessage(last);
-            if (last.status === "done" || last.status === "failed") break;
-          } else if (version.body !== last.body) {
-            const grown: ChatMessage = { ...(last as ChatMessage), body: version.body };
-            last = grown;
-            sendMessage(grown);
-          }
-          if (Date.now() > deadline) break;
-          await pause();
-        }
-        send("event: end\ndata: {}\n\n");
-      } catch (error) {
-        // A failed read ends the stream; the page reconnects or reads the message itself.
-        if (!stopped) console.warn("chat stream ended early", id, error);
-      } finally {
-        stopped = true;
-        c.req.raw.signal.removeEventListener("abort", stop);
-        // A cancelled stream is closed already; one whose request was aborted is closed here.
-        if (!cancelled) controller.close();
-      }
-    },
-    cancel() {
-      cancelled = true;
-      stop();
-    },
-  });
-  return new Response(stream, {
-    headers: { "content-type": "text/event-stream", "cache-control": "no-cache" },
-  });
+  await expireAnswers(c.env, c.var.userId, id);
+  const answer = await chatStream(c.env, c.var.userId, id, c.req.raw.signal);
+  return answer ?? c.json({ error: "not found" }, 404);
 });
 
 /** Saves an answer as an answer page; what came from outside the library is left out. */
@@ -1841,6 +2001,19 @@ api.delete("/membership/extensions/:id", async (c) => {
   if (!(await disconnectExtension(c.env.DB, c.var.userId, c.req.param("id"))))
     return c.json({ error: "not found" }, 404);
   return c.json(await extensionConnections(c.env.DB, c.var.userId));
+});
+
+// The assistants connected to the account, seen and ended from the web app alone (decision 1493).
+api.get("/membership/assistants", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);
+  return c.json(await assistantConnections(c.env.DB, c.var.userId, now()));
+});
+
+api.delete("/membership/assistants/:id", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);
+  if (!(await disconnectAssistant(c.env.DB, c.var.userId, c.req.param("id"), now())))
+    return c.json({ error: "not found" }, 404);
+  return c.json(await assistantConnections(c.env.DB, c.var.userId, now()));
 });
 
 // The ways to sign in (milestone 19, criterion 9; decisions 814, 816 and 817). A change is asked
@@ -2074,38 +2247,30 @@ app.route("/", api);
 // A member's store answers with the same routes, on its own tables (decision 1005).
 serveLibraryWith((request, env, ctx) => api.fetch(request, env, ctx));
 
-/** A request's body as text, or null when it is longer than `limit` bytes. */
-async function cappedText(request: Request, limit: number): Promise<string | null> {
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const decoder = new TextDecoder();
-  let size = 0;
-  let text = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  return text + decoder.decode();
+/** Queues a check of a source that the member asked for. A queue that is down only delays it to the next scheduled run. */
+async function queueCheck(env: Env, userId: string, sourceId: string): Promise<void> {
+  await env.INGEST.send({
+    stage: "check",
+    userId,
+    sourceId,
+    asked: true,
+  } satisfies PipelineMessage).catch(() => {});
 }
 
-/** Queues a check of a source. A queue that is down only delays it to the next scheduled run. */
-async function queueCheck(env: Env, userId: string, sourceId: string): Promise<void> {
-  await env.INGEST.send({ stage: "check", userId, sourceId } satisfies PipelineMessage).catch(
-    () => {},
-  );
+/** Asks the queue to check many sources the member asked for, a hundred at a time (a queue batch's limit). */
+async function queueChecks(env: Env, userId: string, sourceIds: string[]): Promise<void> {
+  for (let i = 0; i < sourceIds.length; i += 100) {
+    await env.INGEST.sendBatch(
+      sourceIds.slice(i, i + 100).map((sourceId) => ({
+        body: { stage: "check", userId, sourceId, asked: true } satisfies PipelineMessage,
+      })),
+    ).catch(() => {});
+  }
 }
 
 /** Asks the pipeline to (re)embed a note for meaning-based search, or drop it when removed. */
 async function indexNoteLater(env: Env, userId: string, noteId: string): Promise<void> {
-  await env.INGEST.send({ stage: "index", userId, noteId } satisfies PipelineMessage).catch(
-    () => {},
-  );
+  await sendOrKeep(env, { stage: "index", userId, noteId });
 }
 
 export default {
