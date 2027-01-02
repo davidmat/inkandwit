@@ -9,7 +9,8 @@ import { type Block, Item, ItemContent, MAX_PDF_BYTES, SaveResponse } from "@lib
 import { beforeEach, describe, expect, it } from "vitest";
 import { makeEpub } from "../../../packages/extractor/test/make-epub";
 import { makePdf, samplePaper } from "../../../packages/extractor/test/make-pdf";
-import { fileSnapshotKey, pageLayout } from "../src/documents";
+import { fileSnapshotKey, pageLayout, uploadMediaType } from "../src/documents";
+import { storageLimitBytes } from "../src/fair-use";
 import { Library } from "../src/library";
 import { asLaidOut, textOf } from "../src/stages/extract";
 import { fitBlocks, storedBytes, whatIsMissing } from "../src/stored-content";
@@ -280,5 +281,35 @@ describe("texts, and a file added twice (#1117)", () => {
     expect((await call(`/items/${id}`, { method: "DELETE", cookie })).ok).toBe(true);
     expect(await added(cookie, "paper.pdf", PDF, samplePaper())).not.toBe(id);
     expect(await new Library(env.DB, userId).itemOfFile("no such hash")).toBeNull();
+  });
+
+  it("answers it in a library that is full too, which takes no new file", async () => {
+    const { id: userId, cookie } = await createUser();
+    const id = await added(cookie, "paper.pdf", PDF, samplePaper());
+    const full = await storageLimitBytes(env.DB);
+    await env.DB.prepare(
+      `INSERT INTO member_storage (user_id, measured_bytes, measured_at, updated_at)
+       VALUES (?1, ?2, ?3, ?3)
+       ON CONFLICT(user_id) DO UPDATE SET measured_bytes = excluded.measured_bytes, delta_bytes = 0`,
+    )
+      .bind(userId, full, Date.now())
+      .run();
+    const again = await upload(cookie, "the same paper.pdf", PDF, samplePaper());
+    expect(again.status).toBe(202);
+    expect(SaveResponse.parse(await again.json())).toMatchObject({ id, keptBefore: true });
+    const another = await upload(cookie, "notes.md", "text/markdown", bytesOf("# Something new"));
+    expect(another.status).toBe(403);
+    const files = await env.SNAPSHOTS.list({ prefix: `snapshots/${userId}/` });
+    expect(files.objects.map((o) => o.key)).toEqual([fileSnapshotKey(userId, id)]);
+  });
+
+  it("takes a text by its name's ending, and by its sender's word where it has none", () => {
+    expect(uploadMediaType(undefined, "Notes.MD")).toBe("text/markdown");
+    expect(uploadMediaType("text/markdown; charset=utf-8", "notes")).toBe("text/markdown");
+    expect(uploadMediaType("text/plain", "README")).toBe("text/plain");
+    // A browser calls these a text as well.
+    expect(uploadMediaType("text/plain", "server.log")).toBeNull();
+    expect(uploadMediaType("text/plain", "settings.conf")).toBeNull();
+    expect(uploadMediaType(undefined, "README")).toBeNull();
   });
 });

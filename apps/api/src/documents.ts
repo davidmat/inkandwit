@@ -49,7 +49,11 @@ export function fileItemType(contentType: string): ItemType | null {
   return null;
 }
 
-/** The media type of an upload, from what the client said or else from the file's name. */
+/**
+ * The media type of an upload, from what the client said or else from the file's name. Null for a
+ * file that is not taken: one with another ending is not, though its sender calls it a text, since
+ * a browser says that of a program's settings and logs too.
+ */
 export function uploadMediaType(declared: string | undefined, name: string): string | null {
   const type = declared?.split(";")[0]?.trim().toLowerCase();
   if (type && type in UPLOAD_TYPES) return type;
@@ -108,8 +112,13 @@ export async function forgetFetchedFile(
 export async function hashObject(bucket: R2Bucket, key: string): Promise<string> {
   const object = await bucket.get(key);
   if (!object) throw new Error(`${key} is missing from R2`);
+  return hashStream(object.body);
+}
+
+/** The SHA-256 of a file as it comes in, which is kept nowhere. */
+export async function hashStream(body: ReadableStream): Promise<string> {
   const digest = new crypto.DigestStream("SHA-256");
-  await object.body.pipeTo(digest);
+  await body.pipeTo(digest);
   return [...new Uint8Array(await digest.digest)]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");

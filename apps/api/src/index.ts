@@ -142,6 +142,7 @@ import {
   fileSnapshotKey,
   forgetFetchedFile,
   hashObject,
+  hashStream,
   layoutKey,
   mapImages,
   titleFromName,
@@ -516,10 +517,28 @@ api.post("/uploads", async (c) => {
   if (!body) return c.json({ error: "the file is empty" }, 400);
   const refusal = await savingRefused(c.env, c.var.userId);
   if (refusal) return refuseSave(c, refusal);
-  // A file needs room (decision 870): held before the item is made, so a library that is full
-  // gains no item that failed. What was held for a file that was not kept is given back.
-  if (!(await holdRoom(c.env.DB, c.var.userId, length))) return c.json({ error: NO_ROOM }, 403);
   const library = new Library(c.env.DB, c.var.userId);
+  const keptAnswer = async (same: Item) => {
+    await retryIfFailed(c.env, library, { action: "same", item: same });
+    const kept = (await library.getItem(same.id)) ?? same;
+    return c.json(
+      {
+        id: kept.id,
+        type: kept.type,
+        status: kept.status,
+        shelf: kept.shelf,
+        keptBefore: true,
+      } satisfies SaveResponse,
+      202,
+    );
+  };
+  // A file needs room (decision 870): held before the item is made, so a library that is full
+  // gains no item that failed. What was held for a file that was not kept is given back. One the
+  // library has already needs none: it is only read through, to be known.
+  if (!(await holdRoom(c.env.DB, c.var.userId, length))) {
+    const same = await library.itemOfFile(await hashStream(body));
+    return same ? keptAnswer(same) : c.json({ error: NO_ROOM }, 403);
+  }
   const id = newId();
   const key = fileSnapshotKey(library.userId, id);
   const giveBack = async () => {
@@ -541,18 +560,7 @@ api.post("/uploads", async (c) => {
   const same = await library.itemOfFile(hash);
   if (same) {
     await giveBack();
-    await retryIfFailed(c.env, library, { action: "same", item: same });
-    const kept = (await library.getItem(same.id)) ?? same;
-    return c.json(
-      {
-        id: kept.id,
-        type: kept.type,
-        status: kept.status,
-        shelf: kept.shelf,
-        keptBefore: true,
-      } satisfies SaveResponse,
-      202,
-    );
+    return keptAnswer(same);
   }
   const type = text ? "article" : contentType === "application/pdf" ? "pdf" : "epub";
   const item = await library
