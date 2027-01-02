@@ -5,6 +5,7 @@ import {
   CollectionDetail,
   CollectionList,
   type CollectionUpdate,
+  EmptiedDeleted,
   Item,
   ItemCollections,
   ItemList,
@@ -41,6 +42,8 @@ export interface LibraryApi {
   restoreItem(id: string): Promise<Item>;
   /** Deletes an item in Deleted for good. */
   deleteItemPermanently(id: string): Promise<void>;
+  /** Deletes for good what was deleted up to `upTo`, as much as fits one request; answers what is left. */
+  emptyDeleted(upTo: number): Promise<number>;
   updateItem(id: string, update: ItemUpdate): Promise<Item>;
   /** Collections, most recently used first; for an item, with up to three that fit it. */
   listCollections(
@@ -50,6 +53,8 @@ export interface LibraryApi {
   getCollection(id: string): Promise<CollectionDetail>;
   updateCollection(id: string, update: CollectionUpdate): Promise<Collection>;
   deleteCollection(id: string): Promise<void>;
+  /** Brings a removed Collection back with what was in it. */
+  restoreCollection(id: string): Promise<Collection>;
   itemCollections(itemId: string): Promise<string[]>;
   setItemCollections(itemId: string, collectionIds: string[]): Promise<string[]>;
   removeFromCollection(collectionId: string, itemId: string): Promise<void>;
@@ -90,6 +95,10 @@ export const libraryApi = ({ client, id }: Core): LibraryApi => ({
       }),
     );
   },
+  async emptyDeleted(upTo) {
+    return EmptiedDeleted.parse(await unwrap(client.POST("/deleted/empty", { body: { upTo } })))
+      .left;
+  },
   async updateItem(itemId, update) {
     return Item.parse(
       await unwrap(client.PATCH("/items/{id}", { ...id(itemId), body: json(update) })),
@@ -115,6 +124,11 @@ export const libraryApi = ({ client, id }: Core): LibraryApi => ({
   },
   async deleteCollection(collectionId) {
     await unwrap(client.DELETE("/collections/{id}", id(collectionId)));
+  },
+  async restoreCollection(collectionId) {
+    return Collection.parse(
+      await unwrap(client.POST("/collections/{id}/restore", id(collectionId))),
+    );
   },
   async itemCollections(itemId) {
     return ItemCollections.parse(await unwrap(client.GET("/items/{id}/collections", id(itemId))))

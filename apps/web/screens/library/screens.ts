@@ -68,6 +68,19 @@ export const libraryScreens: Screen[] = [
       await page.locator(".menu-items").waitFor();
     },
   },
+  {
+    // Several rows selected, for one move of them all (#872).
+    name: "library-selecting",
+    path: "/",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Select", exact: true }).click();
+      const boxes = page.getByRole("checkbox");
+      await boxes.nth(0).click();
+      await boxes.nth(2).click();
+      await page.getByText("2 selected").first().waitFor();
+    },
+  },
   { name: "collections", path: "/collections", states: ["ready", "empty"] },
   { name: "collection", path: "/collections/c1", states: ["ready", "empty"] },
   {

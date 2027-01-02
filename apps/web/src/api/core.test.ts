@@ -15,7 +15,7 @@ import {
   UNREACHABLE,
 } from "../failures";
 import { FIRST_PAGE } from "../first-reads";
-import { PAGE_SIZE } from "../Library";
+import { PAGE_SIZE } from "../library-list";
 import { watchErrors } from "../report";
 import { onSessionEnded } from "../session-end";
 import { makeItem } from "../testing";

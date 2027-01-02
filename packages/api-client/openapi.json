@@ -4562,6 +4562,34 @@
         ],
         "additionalProperties": false
       },
+      "EmptiedDeleted": {
+        "type": "object",
+        "properties": {
+          "left": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "left"
+        ],
+        "additionalProperties": false
+      },
+      "EmptyDeleted": {
+        "type": "object",
+        "properties": {
+          "upTo": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "upTo"
+        ],
+        "additionalProperties": false
+      },
       "Enclosure": {
         "type": "object",
         "properties": {
@@ -5921,6 +5949,9 @@
           },
           "updatedAt": {
             "type": "number"
+          },
+          "deletedAt": {
+            "type": "number"
           }
         },
         "required": [
@@ -6780,6 +6811,29 @@
                 "type": "null"
               }
             ]
+          },
+          "kept": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shelf": {
+                "$ref": "#/components/schemas/Shelf"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "shelf"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -9345,6 +9399,9 @@
               "string",
               "null"
             ]
+          },
+          "pageId": {
+            "type": "string"
           },
           "matchedBy": {
             "type": "array",
@@ -12214,6 +12271,59 @@
         }
       }
     },
+    "/deleted/empty": {
+      "post": {
+        "operationId": "emptyDeleted",
+        "summary": "Deletes for good what waits in Deleted, a part at a time, and says how many are left",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "upTo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "upTo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptiedDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/items/{id}/report": {
       "get": {
         "operationId": "getItemReport",
@@ -13897,6 +14007,49 @@
         "responses": {
           "204": {
             "description": "Done."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/collections/{id}/restore": {
+      "post": {
+        "operationId": "restoreCollection",
+        "summary": "Brings back a Collection that was removed, with the items it held",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
           },
           "default": {
             "description": "The request failed; `error` says why.",

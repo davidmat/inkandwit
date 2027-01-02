@@ -552,6 +552,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deleted/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deletes for good what waits in Deleted, a part at a time, and says how many are left */
+        post: operations["emptyDeleted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/items/{id}/report": {
         parameters: {
             query?: never;
@@ -948,6 +965,23 @@ export interface paths {
         head?: never;
         /** Renames a Collection or sets its flag */
         patch: operations["updateCollection"];
+        trace?: never;
+    };
+    "/collections/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Brings back a Collection that was removed, with the items it held */
+        post: operations["restoreCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/collections/{id}/items": {
@@ -3509,6 +3543,12 @@ export interface components {
         EmailConfirmed: {
             email: string;
         };
+        EmptiedDeleted: {
+            left: number;
+        };
+        EmptyDeleted: {
+            upTo: number;
+        };
         Enclosure: {
             url: string;
             type: string | null;
@@ -3788,6 +3828,7 @@ export interface components {
             enrichment: components["schemas"]["EnrichmentStatus"];
             createdAt: number;
             updatedAt: number;
+            deletedAt?: number;
         };
         ItemCollections: {
             collectionIds: string[];
@@ -3956,6 +3997,11 @@ export interface components {
                 };
                 self: boolean;
             } | null;
+            kept?: {
+                id: string;
+                title: string | null;
+                shelf: components["schemas"]["Shelf"];
+            };
         };
         LinkCheckRequest: {
             urls: string[];
@@ -4527,6 +4573,7 @@ export interface components {
             title: string | null;
             snippet: string;
             pageKind?: string | null;
+            pageId?: string;
             matchedBy: ("keyword" | "meaning")[];
             score: number;
             withheld?: boolean;
@@ -5995,6 +6042,41 @@ export interface operations {
             };
         };
     };
+    emptyDeleted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    upTo: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptiedDeleted"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getItemReport: {
         parameters: {
             query?: never;
@@ -7013,6 +7095,37 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    restoreCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK. */
             200: {

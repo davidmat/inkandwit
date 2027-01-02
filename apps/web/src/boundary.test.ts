@@ -102,7 +102,7 @@ describe("every date in the app (decision 831)", () => {
   const FORMATS =
     /\.toLocale(?:Date|Time)?String\(|Intl\s*\.\s*(?:DateTimeFormat|RelativeTimeFormat)|\.to(?:Date|UTC|GMT)String\(/;
   const NOT_DATES: [file: string, line: string, what: string][] = [
-    ["MembershipCard.tsx", "const number = (n: number) => n.toLocaleString();", "a number"],
+    ["numbers.ts", "export const number = (n: number) => n.toLocaleString();", "a number"],
     [
       "push.ts",
       'timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",',
@@ -142,7 +142,26 @@ describe("every date in the app (decision 831)", () => {
       expect(formatted("Page.tsx", code), code).toHaveLength(1);
     // A call on the list is let through only in its own file.
     const [, number] = NOT_DATES[0] as [string, string, string];
-    expect(formatted("MembershipCard.tsx", number)).toEqual([]);
+    expect(formatted("numbers.ts", number)).toEqual([]);
     expect(formatted("Page.tsx", number)).toHaveLength(1);
+  });
+});
+
+describe("a list of items", () => {
+  it("draws the rows of the Library, a Collection and a Topic with one component (#878)", () => {
+    const files = sources(root);
+    for (const page of ["Library.tsx", "Collections.tsx", "Encyclopedia.tsx"]) {
+      const code = readFileSync(join(root, page), "utf8");
+      expect(code, page).toContain("<ActionRow");
+    }
+    // By itself the row is drawn in Deleted, whose rows have no moves, and for a source's one item.
+    const bare = files.flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(/<ItemRow\b/g)].map(() => relative(root, file)),
+    );
+    expect([...new Set(bare)].sort()).toEqual([
+      "Deleted.tsx",
+      "Encyclopedia.tsx",
+      "ItemActions.tsx",
+    ]);
   });
 });
