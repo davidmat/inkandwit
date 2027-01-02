@@ -92,7 +92,8 @@ function pictureIn(data: string): { bytes: Uint8Array; mediaType: string } | nul
 
 /**
  * Keeps the taken pictures the text holds and gives each its own address. One that is not kept
- * leaves the text, and is counted.
+ * leaves the text, and is counted. Nobody is asked for room (`holdRoom`): a page is 20 MB at most, so
+ * all its pictures together are smaller than its saved copy, which is not asked for either.
  */
 export async function keepPictures(
   bucket: R2Bucket,
