@@ -137,7 +137,7 @@ export const readerApi = ({ client, id, ask, baseUrl }: Core): ReaderApi => ({
         const bytes = new Uint8Array((await unwrap(call)) as unknown as ArrayBuffer);
         // A copy kept on the device is answered whole, whatever part was asked for.
         const part = (await call).response.status === 206 ? bytes : bytes.slice(begin, end);
-        if (part.length !== end - begin) throw new Error("Another part of the file came.");
+        if (part.length !== end - begin) throw new Error("The wrong part of the file came.");
         return part;
       },
     };

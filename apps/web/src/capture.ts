@@ -186,8 +186,9 @@ export function refusedFile(file: File): "kind" | "size" | null {
   return file.size > most ? "size" : null;
 }
 
-const mb = (bytes: number) => `${bytes / (1024 * 1024)} MB`;
-const MOST = `a PDF can be at most ${mb(MAX_PDF_BYTES)}, an EPUB ${mb(MAX_UPLOAD_BYTES)} and a text ${mb(MAX_TEXT_UPLOAD_BYTES)}`;
+/** The number alone: the unit is a word of the sentence, which a language writes its own way. */
+const mb = (bytes: number) => bytes / (1024 * 1024);
+const MOST = `a PDF can be at most ${mb(MAX_PDF_BYTES)} MB, an EPUB ${mb(MAX_UPLOAD_BYTES)} MB and a text ${mb(MAX_TEXT_UPLOAD_BYTES)} MB`;
 
 /** What is said of files that are not sent, each by its name; "" when there are none. */
 export function refusedLine(wrong: string[], large: string[]): string {

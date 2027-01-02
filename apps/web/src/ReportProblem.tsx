@@ -1,3 +1,4 @@
+import { heard } from "@library/i18n";
 import {
   type ItemReport,
   type ItemReportAnswer,
@@ -112,8 +113,8 @@ export function AnsweredLine({ answered }: { answered: ItemReportAnswer }) {
   return (
     <div className="shared-line answered">
       <p>
-        {REPORT_ANSWER_WORDS[answered.answer]} Answered <Time at={answered.answeredAt} />; the page
-        is no longer shared.
+        {heard(REPORT_ANSWER_WORDS[answered.answer])} Answered <Time at={answered.answeredAt} />
+        {"; the page is no longer shared."}
       </p>
       {answered.words ? <p className="admin-words">“{answered.words}”</p> : null}
     </div>
