@@ -2,8 +2,8 @@
 import { env } from "cloudflare:test";
 import { ItemContent, SaveResponse, SyncPage } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { BLUESKY_GONE } from "../src/integrations/posts";
-import { Refused, SAVE_IT_YOURSELF } from "../src/reasons";
+import { BLUESKY_GONE, BLUESKY_MEMBERS_ONLY } from "../src/integrations/posts";
+import { isForMember, Refused, SAVE_IT_YOURSELF } from "../src/reasons";
 import { goneMessage, refusedMessage } from "../src/what-came";
 import { call, createUser, drainQueue, noFetch, queued } from "./helpers";
 
@@ -92,6 +92,10 @@ describe("a page the site refuses our server", () => {
       expect(await itemOf(cookie, id)).not.toHaveProperty("refused");
     }
     queued.length = 0;
+  });
+
+  it("is one too when only who is signed in may read it", () => {
+    expect(isForMember(BLUESKY_MEMBERS_ONLY)).toBe(true);
   });
 });
 
