@@ -28,6 +28,11 @@ on:
 permissions:
   contents: read
 
+# The newest Xcode of the image that is no candidate: its default is older than its newest simulators
+# (decision 1142).
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
 concurrency:
   group: apple-${{ github.ref }}-${{ github.event.label.name }}
   cancel-in-progress: true
@@ -92,7 +97,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' || github.event.label.name == 'pictures' ||
       (needs.made-of.outputs.own == 'true' && needs.made-of.outputs.passed != 'true')
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -218,7 +223,7 @@ jobs:
       github.event_name == 'pull_request' && github.event.label.name != 'pictures' &&
       needs.made-of.outputs.own != 'true' && needs.made-of.outputs.passed != 'true' &&
       needs.made-of.outputs.reading-passed != 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 50
     strategy:
       matrix:
@@ -258,7 +263,7 @@ jobs:
   store:
     name: The App Store's pictures (${{ matrix.device }})
     if: github.event.label.name == 'pictures'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 40
     strategy:
       fail-fast: false

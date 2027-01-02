@@ -759,7 +759,7 @@ private struct ItemReader: View {
         leaveVoice()
         defer { player = nil }
         guard let player else { return }
-        if Listening.isOffered, player.src == nil, player.isRecording, player.isPlaying,
+        if player.src == nil, player.isRecording, player.isPlaying,
             let item = app.library.kept.item(model.id)
         {
             player.onStart = {}
@@ -833,7 +833,7 @@ private struct ItemReader: View {
     private func leaveVoice() {
         defer { spoken = nil }
         guard let spoken else { return }
-        if Listening.isOffered, spoken.isPlaying, let item = app.library.kept.item(model.id) {
+        if spoken.isPlaying, let item = app.library.kept.item(model.id) {
             spoken.onStart = {}
             app.listen(to: spoken, of: item)
         } else {
