@@ -92,7 +92,7 @@ A page somebody else made is the one thing every member brings in by hand. It me
 
 ### When it is fetched
 
-Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker. A feed is read in time that grows with its length alone, each entry is cut to a million characters before it is read, and a check that did not come to its end counts as one that failed, so its source is asked less and less often (`packages/sources/test/parse.test.ts`, `apps/api/test/periodicals.test.ts`).
+Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker. How much text a page holds is measured in one pass over it, so a page made of openings that are never closed takes no longer than another ([#1078](https://github.com/davidmat/inkandwit/issues/1078), `apps/api/test/page-fetch.test.ts`), and a file is given up after a minute in which nothing came, and after twelve minutes in all when it only trickles in (decision 1874). A feed is read in time that grows with its length alone, each entry is cut to a million characters before it is read, and a check that did not come to its end counts as one that failed, so its source is asked less and less often (`packages/sources/test/parse.test.ts`, `apps/api/test/periodicals.test.ts`).
 
 ### When it is read
 
