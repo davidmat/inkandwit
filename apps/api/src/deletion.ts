@@ -18,14 +18,13 @@ import { newId, now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
 
 /** Rows that go to Deleted with their item, so nothing of it shows on its own elsewhere. */
-const CASCADE = ["highlights", "notes", "links", "concept_page_highlights"] as const;
+const CASCADE = ["highlights", "notes", "links"] as const;
 type CascadeTable = (typeof CASCADE)[number];
 
-const ENTITY: Record<CascadeTable, SyncedEntity | null> = {
+const ENTITY: Record<CascadeTable, SyncedEntity> = {
   highlights: "highlight",
   notes: "note",
   links: "link",
-  concept_page_highlights: null,
 };
 
 /** The R2 prefixes an item's stored objects live under (see `stages/`, `documents.ts`, `media.ts`). */
@@ -127,11 +126,6 @@ export class Deletion {
           where: `user_id = ? AND item_id = ? AND ${deleted}`,
           values: [this.userId, itemId, ...at],
         };
-      case "concept_page_highlights":
-        return {
-          where: `user_id = ? AND highlight_id IN (${highlights}) AND ${deleted}`,
-          values: [this.userId, this.userId, itemId, ...at],
-        };
       case "links":
         return {
           where: `user_id = ? AND ${deleted} AND (
@@ -162,18 +156,14 @@ export class Deletion {
     const statements: D1PreparedStatement[] = [];
     for (const table of CASCADE) {
       const { where, values } = this.belonging(table, itemId, null);
-      const entity = ENTITY[table];
       // The change rows first: they select the rows before they are marked.
-      if (entity)
-        statements.push(
-          this.db
-            .prepare(
-              `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
-               SELECT ?, ?, id, 'delete', '{}', ? FROM ${table} WHERE ${where}`,
-            )
-            .bind(this.userId, entity, at, ...values),
-        );
       statements.push(
+        this.db
+          .prepare(
+            `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+             SELECT ?, ?, id, 'delete', '{}', ? FROM ${table} WHERE ${where}`,
+          )
+          .bind(this.userId, ENTITY[table], at, ...values),
         this.db.prepare(`UPDATE ${table} SET deleted_at = ? WHERE ${where}`).bind(at, ...values),
       );
     }
@@ -228,7 +218,6 @@ export class Deletion {
     ];
     for (const table of CASCADE) {
       const entity = ENTITY[table];
-      if (!entity) continue;
       const { where, values } = this.belonging(table, itemId, stamp);
       const { results } = await this.db
         .prepare(`SELECT * FROM ${table} WHERE ${where}`)
@@ -370,7 +359,6 @@ export class Deletion {
         .bind(u, itemId, at, stamp),
       scrub("page", sourcePage),
       ...[
-        `DELETE FROM concept_page_highlights WHERE user_id = ?1 AND highlight_id IN (${highlights})`,
         // A highlight's recall schedule (decision 328) goes with it; its card then shows no answer.
         `DELETE FROM recall WHERE +user_id = ?1 AND highlight_id IN (${highlights})`,
         // The item's source page goes with it, and no revision of any page cites it any more

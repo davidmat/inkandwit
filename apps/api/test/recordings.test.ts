@@ -6,13 +6,13 @@
 import { env } from "cloudflare:test";
 import { contentText } from "@library/reader/text";
 import { ItemContent, ItemMedia, SaveResponse } from "@library/schema";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { workloadConfig } from "../src/ai";
 import { Library } from "../src/library";
 import { captionsInOrder } from "../src/page-media";
 import type { StageDeps } from "../src/pipeline";
 import { fetchRecording } from "../src/recording";
-import { stretches } from "../src/watched";
+import { stretches, WATCH_FOR_MS } from "../src/watched";
 import { call, createUser, drainQueue, noFetch, resetModels, testEnv } from "./helpers";
 import { clearQueue } from "./intelligence";
 import type { FakeGateway } from "./models";
@@ -378,7 +378,7 @@ describe("a long video (#1134)", () => {
     youtube(id, { videoDetails: { videoId: id, lengthSeconds: String(lengthSeconds), ...more } });
 
   /** The video model, which says one sentence for each stretch, and breaks off where it is told. */
-  function watching(breaksAt: string[] = []) {
+  function watching(breaksAt: string[] = [], onAsked = () => {}) {
     const asked: string[] = [];
     const deps: StageDeps = {
       ...noFetch,
@@ -390,6 +390,7 @@ describe("a long video (#1134)", () => {
         const to = /"endOffset":"(\d+)s"/.exec(sent)?.[1] ?? "";
         const clip = `${from}-${to}`;
         asked.push(clip);
+        onAsked();
         const segment = JSON.stringify({ start: 5, end: 9, text: `Said after ${from} seconds.` });
         const broken = breaksAt.includes(clip);
         return {
@@ -413,41 +414,86 @@ describe("a long video (#1134)", () => {
 
   it("is watched in stretches to its end, each with the video's own times", async () => {
     const { cookie } = await createUser();
-    const id = "fourHoursOn";
-    const item = await save(cookie, `https://www.youtube.com/watch?v=${id}`, details(id, 4 * HOUR));
+    const id = "hoursOnEnd1";
+    const item = await save(
+      cookie,
+      `https://www.youtube.com/watch?v=${id}`,
+      details(id, 1.5 * HOUR),
+    );
     const { asked, deps } = watching();
     await drainQueue(deps);
-    expect(asked).toEqual(["0-3600", "3600-7200", "7200-10800", "10800-14400"]);
+    expect(asked).toEqual(["0-1080", "1080-2160", "2160-3240", "3240-4320", "4320-5400"]);
     const { blocks } = ItemContent.parse(
       await (await call(`/items/${item}/content`, { cookie })).json(),
     );
     const last = blocks.at(-1);
-    expect(last?.type === "paragraph" && last.time?.start).toBe(10_805);
+    expect(last?.type === "paragraph" && last.time?.start).toBe(4325);
     expect((await media(item, cookie)).transcript).toMatchObject({
       status: "done",
       partial: false,
     });
   });
 
+  it("goes on in a new message when a run has watched long enough, and counts no try", async () => {
+    const { id: userId, cookie } = await createUser();
+    const id = "moreThanRun";
+    const item = await save(cookie, `https://www.youtube.com/watch?v=${id}`, details(id, 2 * HOUR));
+    // Every call takes more than half of a run's time, so a run watches two stretches.
+    let later = 0;
+    const clock = Date.now.bind(Date);
+    const time = vi.spyOn(Date, "now").mockImplementation(() => clock() + later);
+    onTestFinished(() => time.mockRestore());
+    const { asked, deps } = watching([], () => {
+      later += WATCH_FOR_MS * 0.6;
+    });
+    const outcomes = await drainQueue(deps);
+    const runs = outcomes.filter((o) => o.body.stage === "transcribe");
+    expect(runs.map((run) => run.result)).toEqual(["ack", "ack", "ack"]);
+    expect(asked).toHaveLength(6);
+    expect(new Set(asked).size).toBe(6);
+    expect((await media(item, cookie)).transcript).toMatchObject({ status: "done", error: null });
+    const job = await env.DB.prepare(
+      "SELECT attempts FROM jobs WHERE user_id = ? AND item_id = ? AND stage = 'transcribe'",
+    )
+      .bind(userId, item)
+      .first("attempts");
+    expect(job).toBe(1);
+  });
+
   it("made again after one stretch broke off, asks only for that one, in shorter ones", async () => {
     const { cookie } = await createUser();
     const id = "breaksInTwo";
-    const item = await save(cookie, `https://www.youtube.com/watch?v=${id}`, details(id, 2 * HOUR));
-    await drainQueue(watching(["3600-7200"]).deps);
+    const item = await save(cookie, `https://www.youtube.com/watch?v=${id}`, details(id, HOUR));
+    await drainQueue(watching(["1200-2400"]).deps);
     expect((await media(item, cookie)).transcript.partial).toBe(true);
     expect((await again(item, cookie)).status).toBe(202);
     const { asked, deps } = watching();
     await drainQueue(deps);
-    expect(asked).toEqual(["3600-4800", "4800-6000", "6000-7200"]);
+    expect(asked).toEqual(["1200-1800", "1800-2400"]);
     expect((await media(item, cookie)).transcript.partial).toBe(false);
     const words = await text(item, cookie);
-    for (const from of [0, 3600, 4800, 6000])
+    for (const from of [0, 1200, 1800, 2400])
       expect(words).toContain(`Said after ${from} seconds.`);
   });
 
-  it("of up to ninety minutes, or of no known length, is watched whole", () => {
-    expect(stretches(5400, null)).toEqual([{ start: 0, end: 5400 }]);
+  it("of up to half an hour, or of no known length, is watched whole", () => {
+    expect(stretches(1800, null)).toEqual([{ start: 0, end: 1800 }]);
     expect(stretches(null, null)).toEqual([{ start: 0, end: null }]);
+  });
+
+  it("that waits in longer stretches from before is cut shorter, and keeps what was heard", () => {
+    const heard = { cues: [], language: "en", partial: false };
+    expect(
+      stretches(5400, [
+        { start: 0, end: 2700, heard },
+        { start: 2700, end: 5400 },
+      ]),
+    ).toEqual([
+      { start: 0, end: 2700, heard },
+      { start: 2700, end: 3600 },
+      { start: 3600, end: 4500 },
+      { start: 4500, end: 5400 },
+    ]);
   });
 
   it.each([
