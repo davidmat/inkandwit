@@ -27,7 +27,12 @@
       "persistent": true
     },
     "@library/apple#build": {
-      "outputs": ["InkAndWit/Reader/**", "InkAndWit/Demo/**", "*/*.xcstrings", "InkAndWitShare/Page.js"],
+      "outputs": [
+        "InkAndWit/Reader/**",
+        "InkAndWit/Demo/**",
+        "*/*.xcstrings",
+        "InkAndWitShare/Page.js"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/web/screens/**",
