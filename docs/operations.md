@@ -49,7 +49,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Workflow | Runs | What it does |
 |---|---|---|
 | CI | Every pull request, and inside Deploy | Lint, type-check, tests, build and MCP conformance: on a pull request what reads the change, inside Deploy everything |
-| Secret scan | Every pull request, by hand | gitleaks over the history of `main` and of the pull request (decisions 238 and 1539); by hand from `main`, over every branch. The allowances are those in `.gitleaks.toml` on the base branch, so a pull request cannot allow its own leak (decision 711) |
+| Secret scan | Every pull request | gitleaks over the history of `main` and of the pull request (decisions 238 and 1539); the Watch scans every branch. The allowances are those in `.gitleaks.toml` on the base branch, so a pull request cannot allow its own leak (decision 711) |
 | Claude code review | Every pull request | An independent review by Claude (decisions 236 and 279) |
 | Capture corpus pages | A pull request with the label `capture` | Fetches the pages in `corpus/capture.txt` the feeds in `feed-corpus/capture.txt` and the listing pages in `listing-corpus/capture.txt` and commits them to the branch ([Test corpus](test-corpus.md), [Feed corpus](feed-corpus.md), [Generated feeds](generated-feeds.md#the-listing-corpus)); slugs are plain names and addresses named public hosts (decision 711) |
 | Deploy | Every merge to `main`, by hand | Staging, the smoke check, then production (above) |
