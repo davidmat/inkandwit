@@ -93,6 +93,24 @@ function answeredAt(asked: string, answered: URL): string {
   return url.href === new URL(asked).href ? asked : url.href;
 }
 
+/**
+ * The address of the page behind a check that stands in front of it, which says where it leads
+ * once it is passed: Google answers a server that asks for a YouTube page with a captcha at
+ * `google.com/sorry/index?continue=<the page>` (#1273). A browser then gets the page itself, and
+ * it is kept under its own address, never the check's. Asked only where the plain fetch got no
+ * page; null when the address that answered names no page elsewhere.
+ */
+function pageBehind(asked: string, answered: string): string | null {
+  const check = new URL(answered);
+  if (check.href === new URL(asked).href) return null;
+  for (const value of check.searchParams.values()) {
+    if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) continue;
+    const page = new URL(value);
+    if (page.host !== check.host && isPublicHost(page.hostname)) return page.href;
+  }
+  return null;
+}
+
 /** What a query holds when it was made for one visitor, or for a while. */
 const MADE_FOR_ONE =
   /^(?:x-(?:amz|goog)-.*|.*(?:token|signature|session|ticket|secret)(?:[-_]?id)?|sig|sid|jwt|auth|code|state|nonce|expires?|exp)$/i;
@@ -199,6 +217,7 @@ export async function fetchPage(
         continue;
       }
       if (response.ok && !wall) html = text;
+      else address = pageBehind(url, address) ?? address;
       break;
     }
   } catch (error) {
