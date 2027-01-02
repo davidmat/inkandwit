@@ -6,6 +6,18 @@ export const membershipScreens: Screen[] = [
   { name: "membership", path: "/membership", states: ["ready"] },
   { name: "membership-librarian", path: "/membership?section=librarian", states: ["ready"] },
   {
+    // A line that is too long is not saved, and the field says which one it is (#939).
+    name: "membership-librarian-refused",
+    path: "/membership?section=librarian",
+    states: ["ready"],
+    act: async (page) => {
+      const interests = page.getByLabel("Interests (one per line)");
+      await interests.fill(`AI agents\n${"the history of computing ".repeat(5)}`);
+      await interests.blur();
+      await page.getByText(/Line 2 is longer/).waitFor();
+    },
+  },
+  {
     // The one line a member sees while the Librarian rests (decision 840).
     name: "membership-resting",
     path: "/membership?section=librarian",
@@ -19,12 +31,25 @@ export const membershipScreens: Screen[] = [
     states: ["ready", "empty"],
   },
   {
+    // Forgetting one asks first, in its row (#946).
+    name: "membership-memories-forget",
+    path: "/membership?section=about-you",
+    states: ["ready"],
+    act: async (page) => {
+      await page
+        .getByRole("button", { name: /^Forget: / })
+        .first()
+        .click();
+      await page.getByRole("button", { name: "Keep it" }).waitFor();
+    },
+  },
+  {
     // What the Librarian's runs did, with no cost (decision 840).
     name: "membership-runs",
     path: "/membership?section=runs",
     states: ["ready", "empty"],
   },
-  { name: "membership-device", path: "/membership?section=device", states: ["ready"] },
+  { name: "membership-device", path: "/membership?section=device", states: ["ready", "offline"] },
   {
     // Invitations left and sent (`ready`), and a new member's three (`empty`).
     name: "membership-invitations",
@@ -92,10 +117,11 @@ export const membershipScreens: Screen[] = [
     },
   },
   {
-    // An admin's account cannot be deleted (`ready`); a member's asks for its name (`member`).
+    // An admin's account cannot be deleted (`ready`); a member's asks for its name (`member`),
+    // and names Google as the way back for one who signs in with it alone (`google`).
     name: "membership-delete",
     path: "/membership?section=account",
-    states: ["ready", "member"],
+    states: ["ready", "member", "google"],
     act: async (page) => {
       await page.evaluate(() =>
         document.querySelector("#delete-account-section")?.scrollIntoView({ block: "start" }),
