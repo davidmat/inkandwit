@@ -159,6 +159,25 @@ describe("running a recipe", () => {
     );
   });
 
+  it("takes time by the page's length, whatever the selector and however deep the page", {
+    timeout: 60_000,
+  }, () => {
+    const deep = (n: number, inside: string) =>
+      `<html><body>${"<div>".repeat(n)}${inside}${"</div>".repeat(n)}</body></html>`;
+    const list = '<li class="p"><a href="/1">One</a></li><li class="p"><a href="/2">Two</a></li>';
+    const chain = `section ${"div ".repeat(11)}li.p`;
+    const began = performance.now();
+    expect(
+      runRecipe(deep(30, list), ADDRESS, { ...RECIPE, entry: chain, link: "a", date: null }),
+    ).toEqual([]);
+    runRecipe(deep(8_000, "<h3><a href='/1'>One</a></h3>"), ADDRESS, {
+      ...RECIPE,
+      entry: "div:has(h3 a)",
+    });
+    // A few milliseconds, where trying every way to fit the chain would take half an hour.
+    expect(performance.now() - began).toBeLessThan(20_000);
+  });
+
   it("refuses a selector it cannot answer, before a feed is made with it", () => {
     for (const entry of ["li >>> a", "li:has-text(news)", "li::before", "a || b", "li:hover"])
       expect(readRecipe({ entry }), entry).toBeNull();

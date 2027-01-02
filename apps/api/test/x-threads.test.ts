@@ -771,8 +771,11 @@ describe("the check for deleted posts after a restore (#1149)", () => {
     const saved = await saveLink(ada.cookie, posts[0]);
     await drainQueue(x.deps);
     // As the keeper leaves it: the items are there, and what it does not back up is empty.
+    // Of this thread alone: a check looks into fifty items at most, in no set order, and the items
+    // other tests left in this database are more.
     for (const table of ["x_capture_posts", "x_captures"])
-      await env.DB.prepare(`DELETE FROM ${table}`).run();
+      for (const { id } of posts)
+        await env.DB.prepare(`DELETE FROM ${table} WHERE post_id = ?`).bind(id).run();
     const sent = await check()(Date.now());
     for (const post of posts) expect(sent).toContain(post.id);
     // So a removal reaches it again.
