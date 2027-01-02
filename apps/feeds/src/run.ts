@@ -3,13 +3,16 @@ import type { FeedProblem } from "@library/schema";
 import {
   MIN_PAGE_ENTRIES,
   type PageEntry,
+  pageAddresses,
   pageFeeds,
   type Recipe,
   runRecipe,
 } from "@library/sources/recipe";
 import { PageError, readPage } from "./page";
 import {
+  dropMistaken,
   type FeedRow,
+  FORGET_AFTER_MS,
   keepEntries,
   MAX_INTERVAL_MS,
   MIN_INTERVAL_MS,
@@ -20,9 +23,12 @@ import {
 
 /** Feeds read in one scheduled run, and how many of them side by side. */
 export const RUN_LIMIT = 60;
+/** And of those that failed last time, which are read after them and never in their place. */
+export const FAILING_LIMIT = 20;
 const AT_ONCE = 6;
-/** A read holds its feed this long, so two runs never read one page together. */
-const LEASE_MS = 10 * 60_000;
+
+/** When a feed is read again after a failure: twice as long after each, up to a day. */
+const WAIT_SQL = `MIN(${MAX_INTERVAL_MS}, interval_ms * (1 << MIN(failures, 5)))`;
 
 /** What a recipe finds; throws `PageError` when that is nothing, or it cannot be read. */
 export function cook(html: string, url: string, recipe: Recipe): PageEntry[] {
@@ -38,9 +44,15 @@ export function cook(html: string, url: string, recipe: Recipe): PageEntry[] {
 
 /**
  * Reads one feed's page now and keeps what came of it. Every failure is kept with the feed, one
- * of the app's own too: a feed that fails without a trace would be read again at every lease's end.
+ * of the app's own too. `fresh` reads the page whole even when it has not changed, and `corrected`
+ * says that the recipe is new.
  */
-export async function runFeed(db: D1Database, row: FeedRow, at: number, fresh = false) {
+export async function runFeed(
+  db: D1Database,
+  row: FeedRow,
+  at: number,
+  { fresh = false, corrected = false } = {},
+) {
   let problem: FeedProblem | null = null;
   try {
     const validators = { etag: row.etag, lastModified: row.last_modified };
@@ -48,6 +60,7 @@ export async function runFeed(db: D1Database, row: FeedRow, at: number, fresh = 
     if (page === "unchanged") return await settle(db, row, at, { added: 0 });
     const found = cook(page.html, page.url, recipeOf(row));
     const { added, changed } = await keepEntries(db, row.id, found, at);
+    if (corrected) await dropMistaken(db, row.id, found, pageAddresses(page.html, page.url));
     return await settle(db, row, at, {
       added,
       changed,
@@ -61,16 +74,15 @@ export async function runFeed(db: D1Database, row: FeedRow, at: number, fresh = 
     // The feed's id and never its page's address: logs name no page a member asked for.
     if (problem === "failed") console.error("feed run failed", row.id, (error as Error).name);
   }
-  // Twice as long after each failure, up to a day.
+  // By the feed as it was before the read: the scheduled run has counted this failure already.
   const wait = Math.min(MAX_INTERVAL_MS, row.interval_ms * 2 ** Math.min(row.failures, 5));
   await db
     .prepare(
-      `UPDATE feeds SET last_run_at = ?1, next_run_at = ?2, failures = failures + 1,
-         failing_since = COALESCE(failing_since, ?1), problem = ?3,
-         last_found = CASE WHEN ?3 = 'empty' THEN 0 ELSE last_found END
-       WHERE id = ?4`,
+      `UPDATE feeds SET last_run_at = ?1, next_run_at = ?2, failures = ?3, failing_since = ?4,
+         problem = ?5, last_found = CASE WHEN ?5 = 'empty' THEN 0 ELSE last_found END
+       WHERE id = ?6`,
     )
-    .bind(at, at + wait, problem, row.id)
+    .bind(at, at + wait, row.failures + 1, row.failing_since ?? at, problem, row.id)
     .run();
 }
 
@@ -116,33 +128,46 @@ async function settle(
     .run();
 }
 
-/** The scheduled run: previews nobody took go, and the feeds that are due are read. */
+/** The scheduled run: previews nobody took go, with feeds nobody has read for a year, and the feeds that are due are read. */
 export async function runDue(
   db: D1Database,
   at: number,
 ): Promise<{ read: number; dropped: number }> {
-  const unread = "last_read_at IS NULL AND created_at < ?";
+  const unread = "((last_read_at IS NULL AND created_at < ?1) OR last_read_at < ?2)";
+  const ages = [at - UNREAD_LIFETIME_MS, at - FORGET_AFTER_MS] as const;
   const [, dropped] = await db.batch([
     db
       .prepare(`DELETE FROM entries WHERE feed_id IN (SELECT id FROM feeds WHERE ${unread})`)
-      .bind(at - UNREAD_LIFETIME_MS),
-    db.prepare(`DELETE FROM feeds WHERE ${unread}`).bind(at - UNREAD_LIFETIME_MS),
+      .bind(...ages),
+    db.prepare(`DELETE FROM feeds WHERE ${unread}`).bind(...ages),
   ]);
-  const { results } = await db
-    .prepare(
-      `UPDATE feeds SET next_run_at = ?1 WHERE id IN
-         (SELECT id FROM feeds WHERE paused = 0 AND next_run_at <= ?2 AND last_read_at > ?3
-          ORDER BY next_run_at LIMIT ?4)
-       RETURNING *`,
-    )
-    .bind(at + LEASE_MS, at, at - REST_AFTER_MS, RUN_LIMIT)
-    .all<FeedRow>();
+  const due = (failing: string) =>
+    `SELECT id FROM (SELECT id FROM feeds
+       WHERE paused = 0 AND next_run_at <= ?1 AND last_read_at > ?2 AND failures ${failing}
+       ORDER BY next_run_at LIMIT ${failing === "= 0" ? RUN_LIMIT : FAILING_LIMIT})`;
+  const picked = `id IN (${due("= 0")} UNION ALL ${due("> 0")})`;
+  const bounds = [at, at - REST_AFTER_MS] as const;
+  // A feed is held for its read by counting the read as failed before it begins; a read that works
+  // clears it.
+  const [taken] = await db.batch<FeedRow>([
+    db
+      .prepare(`SELECT * FROM feeds WHERE ${picked} ORDER BY failures > 0, next_run_at`)
+      .bind(...bounds),
+    db
+      .prepare(
+        `UPDATE feeds SET next_run_at = ?1 + ${WAIT_SQL}, failures = failures + 1,
+           failing_since = COALESCE(failing_since, ?1), problem = COALESCE(problem, 'failed')
+         WHERE ${picked}`,
+      )
+      .bind(...bounds),
+  ]);
+  const results = taken?.results ?? [];
   const waiting = [...results];
   await Promise.all(
     Array.from({ length: AT_ONCE }, async () => {
       for (let row = waiting.shift(); row; row = waiting.shift())
         await runFeed(db, row, at).catch((error) =>
-          // Not even the failure could be kept: the next run after the lease tries again.
+          // What came of it could not be kept: it stays counted as failed, and is tried again.
           console.error("feed run not kept", row?.id, (error as Error).name),
         );
     }),

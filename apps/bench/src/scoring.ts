@@ -40,7 +40,7 @@ import {
   whyMessages,
   writeConceptPage,
 } from "@library/ai";
-import { type PageEntry, readRecipe, runRecipe } from "@library/sources/recipe";
+import { MIN_PAGE_ENTRIES, type PageEntry, readRecipe, runRecipe } from "@library/sources/recipe";
 import type {
   AgentCase,
   BenchWorkload,
@@ -715,12 +715,14 @@ async function agent(c: AgentCase, ctx: ScoreContext<"agent">): Promise<Outcome>
 const DATE_SLACK_MS = 36 * 3_600_000;
 
 /**
- * Half on finding the entries the site's own feed names, a fifth on finding nothing else among
- * them, and the rest on their titles. An entry below the last known one is not held against the
- * recipe: the page may simply list older pieces than the feed. Dates are reported and not scored,
- * since a page may show none.
+ * What a recipe found against the entries that are known. Where they come from the site's own feed,
+ * one below the last of them is not held against the recipe: the page may simply list older pieces
+ * than the feed. Where the whole list is known, everything else is: a footer's links are no entries.
  */
-export function recipeParts(found: PageEntry[], known: RecipeCase["known"]) {
+export function recipeParts(
+  found: PageEntry[],
+  { known, whole }: Pick<RecipeCase, "known" | "whole">,
+) {
   const wanted = new Map(known.map((k) => [comparableUrl(k.url), k]));
   const pairs = found.map((entry) => ({ entry, known: wanted.get(comparableUrl(entry.url)) }));
   const hits = pairs.filter((p) => p.known);
@@ -729,7 +731,7 @@ export function recipeParts(found: PageEntry[], known: RecipeCase["known"]) {
     hits.length ? hits.filter(ok).length / hits.length : 0;
   return {
     found: known.length ? Math.min(1, hits.length / known.length) : 0,
-    clean: last < 0 ? 0 : hits.length / (last + 1),
+    clean: last < 0 ? 0 : hits.length / (whole ? found.length : last + 1),
     titles: share((p) => normaliseText(p.entry.title) === normaliseText(p.known?.title ?? "")),
     dates: share(
       (p) =>
@@ -740,6 +742,35 @@ export function recipeParts(found: PageEntry[], known: RecipeCase["known"]) {
   };
 }
 
+/**
+ * Half on the entries found, a fifth on finding nothing else, the rest on their titles. Where the
+ * page is known to show dates, a tenth of it all is theirs, off the entries and the titles; a feed
+ * does not say what its page shows, so there they are reported and not scored.
+ */
+export function recipeScore(
+  parts: ReturnType<typeof recipeParts>,
+  { known, whole }: Pick<RecipeCase, "known" | "whole">,
+): number {
+  return whole && known.some((entry) => entry.published !== null)
+    ? 0.45 * parts.found + 0.2 * parts.clean + 0.25 * parts.titles + 0.1 * parts.dates
+    : 0.5 * parts.found + 0.2 * parts.clean + 0.3 * parts.titles;
+}
+
+/** A page with no list: right is the answer that says so, or a recipe the app makes no feed of. */
+function noList(reply: unknown, c: RecipeCase, text: string): Outcome {
+  const says = typeof reply === "object" && reply !== null && "entry" in reply && !reply.entry;
+  const written = readRecipe(reply);
+  if (!says && !written) throw new Error("the reply is no recipe");
+  const found = written ? runRecipe(c.html, c.url, written).length : 0;
+  const right = found < MIN_PAGE_ENTRIES ? 1 : 0;
+  return ok(
+    right,
+    { none: right },
+    text,
+    right ? null : `found ${found} entries on a page that lists none`,
+  );
+}
+
 async function recipe(c: RecipeCase, ctx: ScoreContext<"recipe">): Promise<Outcome> {
   let text = "";
   let found: PageEntry[];
@@ -748,15 +779,17 @@ async function recipe(c: RecipeCase, ctx: ScoreContext<"recipe">): Promise<Outco
       maxTokens: RECIPE_MAX_TOKENS,
       whole: true,
     });
-    const written = readRecipe(parseJsonReply(text));
+    const reply = parseJsonReply(text);
+    if (c.whole && !c.known.length) return noList(reply, c, text);
+    const written = readRecipe(reply);
     if (!written) throw new Error("the reply is no recipe");
     found = runRecipe(c.html, c.url, written);
   } catch (error) {
     return failed(error, text);
   }
-  const parts = recipeParts(found, c.known);
+  const parts = recipeParts(found, c);
   return ok(
-    0.5 * parts.found + 0.2 * parts.clean + 0.3 * parts.titles,
+    recipeScore(parts, c),
     parts,
     `${text}\n\n${found
       .slice(0, 10)

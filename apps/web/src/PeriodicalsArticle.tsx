@@ -1,14 +1,16 @@
 import {
+  attachedFiles,
   enclosureKind,
+  entryText,
   fileName,
   hearPlayer,
   playable,
   ReaderView,
   shownEnclosures,
-  withoutShown,
   youtubeId,
 } from "@library/reader";
 import "@library/reader/lazy";
+import "@library/reader/text.css";
 import type { ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "./api";
@@ -230,7 +232,7 @@ export function PeriodicalsArticle({
     if (!element || !content) return;
     const view = new ReaderView(
       element,
-      withoutShown(content.blocks, content.enclosures, entry?.url ?? null),
+      entryText(content.blocks, content.enclosures, entry?.url ?? null),
       { onMoved: offerWayBack },
     );
     hideRepeatedTitle(element, entry?.title ?? null);
@@ -623,7 +625,9 @@ function Enclosures({
   about: { title: string; artist: string };
 }) {
   const players = playable(enclosures);
-  const files = enclosures.filter((e) => enclosureKind(e) === "file");
+  const files = attachedFiles(enclosures);
+  // A picture leads the text instead.
+  if (!players.length && !files.length) return null;
   return (
     <div className="feed-media">
       {players.map((enclosure) => (

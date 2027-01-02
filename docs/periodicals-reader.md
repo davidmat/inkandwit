@@ -62,7 +62,8 @@ The feed parser returns an entry's content as HTML, not as text.
 - `FeedItem` also gains `updated` (the entry's own modification time), `image` (the lead image: `media:thumbnail`, `media:content` with an image type, an image enclosure, JSON Feed `image`), and `enclosures` (address, type, length: RSS `enclosure`, Atom `link rel="enclosure"`, `media:content`, JSON Feed `attachments`).
 - Feed level: `icon` (Atom `icon` and `logo`, RSS `image`, JSON Feed `favicon` and `icon`).
 - The plain text the Librarian reads (`summary`, `content`) is still produced, from the same HTML, so the Librarian's reading does not change.
-- Identity is unchanged: the feed's id, else the link, else a hash of title and date. The feed corpus pins it (see below).
+- Identity is unchanged: the feed's id, else the link, else a hash of title and date. The feed corpus pins it (see below). An entry without a link is kept all the same, and opens where it can be found: an id that is a web address, its first file, or the feed's site.
+- An item's own `itunes:image` is its picture, and a recording carries its `itunes:duration` and the address of the finished transcript its feed names (`podcast:transcript`, WebVTT or SRT).
 - Everything the parser tolerates today stays tolerated; the fixtures in `packages/sources/test/fixtures` keep passing.
 
 The parser must pass the [feed corpus](feed-corpus.md): 120 feeds of the technical sphere, saved in the repository. The milestone 7 parser read 108 of them as expected; the other 12 showed five gaps, now closed (all 120 pass):
@@ -110,11 +111,21 @@ An entry has up to two versions: what the feed sent, and the page it links to, e
 - Each source has a **content setting**: `auto` (the default), `feed` or `page`. With `auto`, an entry classed `full` opens as the feed sent it, and an entry classed `excerpt` or `none` opens as its page. `feed` and `page` always open that version. This is Feedbin's remembered toggle, made explicit.
 - The reader has a toggle between "Feed" and "Full page" for the open entry. It changes that entry only; the source's setting is changed from the source's menu.
 - The page version is made **when an entry is first opened**, in the request: `GET /entries/{id}/content` with `origin=page` fetches the entry's address, runs `extract` with the stages site, Defuddle and Readability, stores the result and returns it. Later openings read the stored row.
-- No model and no Browser Rendering are used for entries: no repair stage, a plain fetch only. Reading Feeds costs nothing against a member's monthly allowance, and nothing of an unsaved entry is sent to a model provider beyond what the Librarian already reads. Saving the entry still runs the whole pipeline.
+- No model and no Browser Rendering are used for entries: no repair stage, a plain fetch only. Reading Feeds costs nothing against a member's monthly allowance, and nothing of an unsaved entry is sent to a model provider beyond what the Librarian already reads. Saving the entry still runs the whole pipeline ("Saving an entry", below).
 - The fetch follows the feed check's rules: the connector's user agent, 5 MB at most, 15 seconds, public hosts only (`isPublicHost`), redirects followed and checked (`publicFetch`, decision 709).
 - The page version is accepted when extraction succeeds, is not thin, and has at least as many words as the feed version. Otherwise the reader keeps the feed version and says "The full page could not be read", with "Open original". A failure is remembered for an hour so a reload does not fetch again.
 - While the page is being fetched the reader shows the feed version, then replaces it; the scroll position returns to the top only if the owner has not scrolled.
 - Entries are not fetched ahead of reading. If opening proves too slow, prefetching the newest entries of `page` sources is a follow-up, not part of this epic (decision 433).
+
+### Saving an entry
+
+A save takes what Feeds already holds (`apps/api/src/from-feed.ts`, decision 1625):
+
+- **An episode**, an entry with an audio enclosure, is saved from its feed and not from its page (decision 852): its notes with their links, headings and lists, its picture, its recording, and the transcript the feed names, which is read before a model is asked for one.
+- **An entry without an address of its own** is saved from its feed's text, each as an item of its own.
+- **Any other entry** is saved from its page. When that page cannot be read (a bot check, a page that is gone) and the entry is classed `full`, the item keeps the feed's text, and its first line says so.
+
+What is saved from a feed is never shared work (decision 999), because a feed may be the member's own.
 
 ### Read state
 
@@ -213,13 +224,29 @@ Planned as four pull requests, each green on its own. It was built in three: PR 
 - **Keys** are left to a player that has the focus and to a selection being extended with Shift, and a key held down repeats only the moves.
 - **The boundary test** counts `"feed"` only where it is used as a connector's kind, because the word also names an entry's feed version (decision 450).
 
+## What a check takes, keeps and tells
+
+Made exact after the review of 1 January 2027 ([#1074](https://github.com/davidmat/inkandwit/issues/1074), decisions 1620 to 1624).
+
+- **Size.** The first 5 MB of a feed are read and cut after the last whole entry, so a large archive gives its newest entries. A JSON Feed cannot be cut and is read up to 10 MB.
+- **Reading.** The parser builds its own tree from `htmlparser2`, in time that grows with the feed's length. The charset is the one the bytes show, then the server's, then the document's. Dates are read with zones and month names in seven languages; one that can be read two ways is left out.
+- **The first check** leaves the newest 10 entries unread. An entry dated more than 30 days ago comes in read, whenever it comes.
+- **More than 200 new entries** are taken in rounds: the source is checked again at the next run until none are left.
+- **Updates.** An entry whose text changed in its numbers alone (a count of comments, of votes) is stored and not told to the member's devices.
+- **What is told.** A check that changed nothing a screen shows is told once a day, in place of what was told of such checks before.
+- **Failures.** The first two failures in a row of a source that has worked are not shown. What is shown is a sentence of `SOURCE_FAILURES` (`packages/sources/src/failures.ts`), never a status number. A site's `Retry-After` is kept to, and a feed that moved for good is followed at its new address.
+- **Expired entries** leave a month after their 30 days, once their feed has stopped listing them.
+- **An attached picture** leads an entry whose text shows none, in the web app and on the iPhone, and is never listed as a file (`packages/reader/src/entry.ts`). The entry list shows no pictures; an entry's `image` is sent for the saved item and for the clients.
+
 ## Finding a site's feeds
 
 Built after the epic ([#153](https://github.com/davidmat/inkandwit/issues/153), decisions 1010 and 1011). Subscribe takes any address on a site: its home page, an article, a YouTube channel, a GitHub repository, a Mastodon or Bluesky profile, a subreddit, a Substack.
 
-- **The dialog.** "Find feeds" looks, and lists what it found with the title, the format, the address and the three newest entries of each. The first feed not followed yet is ticked; "Subscribe" follows the ticked ones. A feed's own address is subscribed to at once. When nothing is found the dialog says so, with the reason when the address could not be read, and then offers "Subscribe anyway".
-- **The API.** `POST /sources/discover` takes the subscription form (`kind`, `settings`) and answers `sources` (each with the `settings` that subscribe to it, `title`, `detail`, `latest`, `self`, and `sourceId` when it is followed already) and `problem`. It keeps nothing.
+- **The dialog.** "Find feeds" looks, and lists what it found with the title, the format, the address and the three newest entries of each. The first feed not followed yet is ticked; "Subscribe" follows the ticked ones. A feed's own address is subscribed to at once. When nothing is found the dialog says so, with the reason when the address could not be read, and then offers "Subscribe anyway". Feeds that hold nothing come last.
+- **The API.** `POST /sources/discover` takes the subscription form (`kind`, `settings`) and answers `sources` (each with the `settings` that subscribe to it, `title`, `detail`, `latest`, `self`, and `sourceId` when it is followed already) and `problem`, one of the app's own sentences. It keeps nothing. The address that is subscribed to is the one asked for, unless the site says it moved for good.
 - **The connector.** `discover` and `finds` are optional parts of a connector. The feed connector's are in `packages/sources/src/feed/discover.ts` (the order it looks in, and what it offers) and `hosts.ts` (where known sites keep their feeds). A new known site is a rule in `hosts.ts` and a line in `packages/sources/test/discover.test.ts`.
+- **What a page names.** Its title and its links are read from the page as it streams past (`packages/sources/src/feed/links.ts`), from `<base>` where it has one. A link of the type `application/json` counts only when its address or title says that it is a feed, and a feed of comments is offered after the others.
+- **Podcasts.** The address of a show or an episode on Apple Podcasts, or of a show on Overcast, gives the show's own feed, asked of Apple's public directory (`podcastFeed` in `apps/api/src/integrations/podcasts.ts`), in Subscribe and in Add. Spotify publishes no feeds, and Subscribe says so. An address on Pocket Casts names no show that the directory knows.
 
 ## Not in this epic
 

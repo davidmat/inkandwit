@@ -45,6 +45,7 @@ export const TROUBLES = [
   "errors",
   "letters",
   "saves",
+  "made-feeds",
   "stores",
   "files",
   "data-request",

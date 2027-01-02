@@ -4,8 +4,10 @@
  * nothing but the pictures and players of the text: Swift reads the content and hands it over.
  */
 import {
+  attachedFiles,
   contentText,
   enclosureKind,
+  entryText,
   fileName,
   hideVideoPoster,
   isLong,
@@ -23,7 +25,6 @@ import {
   sourceOf,
   timeLeft,
   WORDS_A_MINUTE,
-  withoutShown,
   wordsToRead,
   youtubeId,
 } from "@library/reader";
@@ -162,29 +163,22 @@ function poster({ title, item }: Drawn): string | null {
   return item?.type === "tweet" ? (title?.match(/^(.+?) on X(: ".*")?$/s)?.[1] ?? null) : null;
 }
 
-const isPicture = ({ url, type }: Enclosure) =>
-  type ? type.startsWith("image/") : /\.(jpe?g|png|webp|gif|avif)(\?|$)/i.test(url);
-
 /**
  * An entry's text, with the players of what its feed attaches above it and the other files under it.
  * A picture that is attached leads a text that shows none, and is no file to open.
  */
 function entryBlocks(url: string, blocks: Block[], attached: Enclosure[]): Block[] {
   const enclosures = shownEnclosures(attached, url);
-  const files = enclosures.filter((file) => enclosureKind(file) === "file" && !isPicture(file));
   const video = youtubeId(url);
-  const shows = video || playable(enclosures).length || blocks.some(({ type }) => type === "image");
-  const lead = shows ? undefined : enclosures.find(isPicture);
   return [
-    ...(lead ? [{ type: "image" as const, src: lead.url, alt: "" }] : []),
     ...(video ? [{ type: "video" as const, src: `https://www.youtube.com/watch?v=${video}` }] : []),
     ...playable(enclosures).map((file) =>
       enclosureKind(file) === "audio"
         ? { type: "audio" as const, src: file.url }
         : { type: "video" as const, src: file.url },
     ),
-    ...withoutShown(blocks, enclosures, url),
-    ...files.map((file) => ({
+    ...entryText(blocks, enclosures, url),
+    ...attachedFiles(enclosures).map((file) => ({
       type: "paragraph" as const,
       content: [{ text: fileName(file.url), href: file.url }],
     })),

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { blockWords, feedBlocks } from "@library/extractor/server";
 import { type Block, inlineText } from "@library/schema";
 import { describe, expect, it } from "vitest";
-import { decodeFeed, feedConnector } from "../src/feed/connector";
+import { decodeFeed, feedConnector, MAX_FEED_BYTES } from "../src/feed/connector";
 import { parseFeed } from "../src/feed/parse";
 
 const CORPUS = new URL("../../../feed-corpus/", import.meta.url).pathname;
@@ -165,7 +165,7 @@ function mismatches(slug: string): string[] {
     );
     // The key is the feed's own id, else the entry's address.
     const draft = feedConnector.map(item, state);
-    if (want.url) check(`${at} key`, draft?.key, want.key ?? want.url);
+    check(`${at} key`, draft?.key, want.key ?? want.url);
     const text = letters(item.content ?? item.summary);
     const start = letters(want.start).slice(0, 40);
     if (start && !text.startsWith(start)) check(`${at} start`, text.slice(0, 40), start);
@@ -184,6 +184,36 @@ function mismatches(slug: string): string[] {
   });
   return wrong;
 }
+
+/**
+ * Feeds whose servers sent more than one check takes, as their meta.json says: the corpus keeps
+ * the first entries of each, so this is where such a feed shows. What is behind the limit is left
+ * (decision 1621).
+ */
+const OVER_BYTES = [
+  "cloudflare-changelog",
+  "danluu",
+  "ploeh",
+  "podcast-changelog",
+  "podcast-syntax",
+];
+/** Feeds of more entries than one check takes: the rest comes with the next checks (#1152). */
+const OVER_ENTRIES = [
+  "arxiv-cs-lg-rss",
+  "cloudflare-changelog",
+  "figma-blog",
+  "generated-paulgraham",
+  "huggingface-blog",
+  "nodejs-blog",
+  "openai-news",
+  "ploeh",
+  "podcast-changelog",
+  "podcast-syntax",
+  "supabase-blog",
+  "swyx",
+];
+/** `MAX_NEW_ENTRIES` in apps/api/src/periodicals.ts. */
+const ENTRIES_A_CHECK = 200;
 
 describe("feed corpus", () => {
   const results = new Map(slugs.map((slug) => [slug, mismatches(slug)]));
@@ -226,6 +256,19 @@ describe("feed corpus", () => {
     const share = classed.filter((c) => c.label === c.got).length / classed.length;
     expect(classed.length).toBeGreaterThan(800);
     expect(share).toBeGreaterThanOrEqual(RULE_TARGET);
+  });
+
+  it("knows which feeds are larger than one check takes", () => {
+    const sent = slugs.map((slug) => ({
+      slug,
+      ...json<{ bytesSent?: number; entriesSent?: number }>(join(CORPUS, slug, "meta.json")),
+    }));
+    expect(sent.filter((s) => (s.bytesSent ?? 0) > MAX_FEED_BYTES).map((s) => s.slug)).toEqual(
+      OVER_BYTES,
+    );
+    expect(sent.filter((s) => (s.entriesSent ?? 0) > ENTRIES_A_CHECK).map((s) => s.slug)).toEqual(
+      OVER_ENTRIES,
+    );
   });
 
   it("lists as pending only feeds that fail", () => {

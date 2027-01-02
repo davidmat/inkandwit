@@ -87,8 +87,8 @@ const counted = (stats: Stats, day: number) => (stats.figures.members?.[day] ?? 
 
 const SPENT = [...AI_WORKLOADS, "x", "other"];
 /**
- * What the app read from X by itself, to bring an old Article up to date: no member's save caused
- * it, so the ledger has no row for it and it is counted beside the workloads (decision 841).
+ * What the app did by itself, to bring an old Article from X up to date or to mend a made feed:
+ * no member caused it, so the ledger has no row for it and it is counted beside the workloads (decision 841).
  */
 const UPKEEP = STAT_UPKEEP;
 const workloadName = (workload: string) =>
@@ -207,8 +207,8 @@ const CONTENTS: [id: string, name: string][] = [
 
 /** The figures the headline tiles and the days add up, by what the page calls them. */
 const FAILED = STAT_STAGES.map((stage) => `pipeline.${stage}.failed`);
-const SPEND = [...SPENT.map((workload) => `spend.${workload}`), UPKEEP.spend];
-const CALLS = [...SPENT.map((workload) => `calls.${workload}`), UPKEEP.reads];
+const SPEND = [...SPENT.map((workload) => `spend.${workload}`), UPKEEP.spend, UPKEEP.recipeSpend];
+const CALLS = [...SPENT.map((workload) => `calls.${workload}`), UPKEEP.reads, UPKEEP.recipes];
 const RUN_PREFIX = "runs.";
 const isRun = (name: string) =>
   name.startsWith(RUN_PREFIX) && !name.slice(RUN_PREFIX.length).includes(".");
@@ -902,6 +902,11 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                     <th scope="row">Articles from X brought up to date</th>
                     <td class="num">{count(total(stats, UPKEEP.reads))}</td>
                     <td class="num">{euros(total(stats, UPKEEP.spend))}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Made feeds mended</th>
+                    <td class="num">{count(total(stats, UPKEEP.recipes))}</td>
+                    <td class="num">{euros(total(stats, UPKEEP.recipeSpend))}</td>
                   </tr>
                 </tbody>
                 <tfoot>

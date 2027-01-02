@@ -19,6 +19,8 @@ import { pageTitle, readRecipe } from "@library/sources/recipe";
 import { PageError, pageAddress, readPage } from "./page";
 import { cook, runFeed } from "./run";
 import {
+  ailing,
+  broken,
   detail,
   type FeedRow,
   feedById,
@@ -28,6 +30,7 @@ import {
   keepEntries,
   made,
   managed,
+  mendFeed,
   recipeOf,
   removeFeed,
 } from "./store";
@@ -35,18 +38,35 @@ import {
 const MAX_TITLE = 200;
 
 export class FeedsService extends WorkerEntrypoint<Env> implements FeedsApi {
+  async known(address: string): Promise<{ feed: MadeFeed } | { problem: FeedProblem } | null> {
+    const asked = pageAddress(address);
+    if (!asked) return { problem: "address" };
+    return this.#said(await feedOfPage(this.env.DB, asked));
+  }
+
   async open(address: string): Promise<OpenedPage> {
     const asked = pageAddress(address);
     if (!asked) return { problem: "address" };
-    const known = await feedOfPage(this.env.DB, asked);
-    if (known) return { feed: await made(this.env.DB, known, this.env.FEEDS_ORIGIN) };
+    const row = await feedOfPage(this.env.DB, asked);
+    const known = await this.#said(row);
+    if (known) return known;
     const page = await this.#read(asked);
     if ("problem" in page) return page;
-    const moved = page.url === asked ? null : await feedOfPage(this.env.DB, page.url);
-    if (moved) return { feed: await made(this.env.DB, moved, this.env.FEEDS_ORIGIN) };
+    if (row) return { page, repairs: row.id };
+    const other = page.url === asked ? null : await feedOfPage(this.env.DB, page.url);
+    const moved = await this.#said(other);
+    if (moved) return moved;
+    if (other) return { page, repairs: other.id };
     // Said here, before the API pays a model for a recipe that could not be kept.
-    if (await isFull(this.env.DB)) return { problem: "full" };
+    if (await isFull(this.env.DB, Date.now())) return { problem: "full" };
     return { page };
+  }
+
+  /** What is said of a page's feed; null when there is none, or its recipe is to be written anew. */
+  async #said(row: FeedRow | null): Promise<{ feed: MadeFeed } | { problem: FeedProblem } | null> {
+    if (row?.paused) return { problem: "paused" };
+    if (!row || broken(row, Date.now())) return null;
+    return { feed: await made(this.env.DB, row, this.env.FEEDS_ORIGIN) };
   }
 
   async make(input: {
@@ -54,18 +74,29 @@ export class FeedsService extends WorkerEntrypoint<Env> implements FeedsApi {
     title: string;
     recipe: FeedRecipe;
     entries: FeedPageEntry[];
+    repairs?: string;
   }): Promise<MadeFeed | { problem: FeedProblem }> {
     const pageUrl = pageAddress(input.pageUrl);
     const recipe = readRecipe(input.recipe);
     if (!pageUrl) return { problem: "address" };
     if (!recipe) return { problem: "recipe" };
     const at = Date.now();
+    const old = input.repairs ? await feedById(this.env.DB, input.repairs) : null;
+    if (old) {
+      // Somebody may have mended it in the meantime: theirs stays then.
+      if (broken(old, at)) await mendFeed(this.env.DB, old, recipe, input.entries, at);
+      return made(this.env.DB, old, this.env.FEEDS_ORIGIN);
+    }
     const title = input.title.trim().slice(0, MAX_TITLE) || new URL(pageUrl).hostname;
     const row = await insertFeed(this.env.DB, { pageUrl, title, recipe }, at);
     if (!row) return { problem: "full" };
     // A feed somebody made in the meantime keeps its own recipe and entries.
     if (row.created_at === at) await keepEntries(this.env.DB, row.id, input.entries, at);
     return made(this.env.DB, row, this.env.FEEDS_ORIGIN);
+  }
+
+  ailing(): Promise<{ failing: number; repair: string | null }> {
+    return ailing(this.env.DB, Date.now());
   }
 
   async list(): Promise<ManagedFeed[]> {
@@ -115,7 +146,8 @@ export class FeedsService extends WorkerEntrypoint<Env> implements FeedsApi {
       .bind(title, JSON.stringify(recipe), Date.now(), id)
       .run();
     // Read again only for a new recipe: a new name asks nothing of the site.
-    if (JSON.stringify(recipe) !== JSON.stringify(recipeOf(row))) await this.run(id);
+    if (JSON.stringify(recipe) !== JSON.stringify(recipeOf(row)))
+      await this.#run(id, { fresh: true, corrected: true });
     return this.feed(id);
   }
 
@@ -127,9 +159,13 @@ export class FeedsService extends WorkerEntrypoint<Env> implements FeedsApi {
   }
 
   async run(id: string): Promise<ManagedFeed | null> {
-    const row = await feedById(this.env.DB, id);
-    if (row) await runFeed(this.env.DB, row, Date.now(), true);
+    await this.#run(id, { fresh: true });
     return this.#managed(id);
+  }
+
+  async #run(id: string, how: { fresh: boolean; corrected?: boolean }) {
+    const row = await feedById(this.env.DB, id);
+    if (row) await runFeed(this.env.DB, row, Date.now(), how);
   }
 
   remove(id: string): Promise<boolean> {
