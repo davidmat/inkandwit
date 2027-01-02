@@ -151,8 +151,9 @@ export function ConnectorWay({ setup }: { setup: Setup | null }) {
 }
 
 /**
- * What a new member sees first: the Library while it holds nothing. Three ways to fill it, each
- * with the one thing to press. It is gone once anything is saved.
+ * What a new member sees first: the Library while it holds nothing. What comes of filling it, which
+ * is why they came (decision 1960), then three ways to fill it, each with the one thing to press,
+ * and a line for who brings a library from elsewhere. It is gone once anything is saved.
  */
 export function Welcome({ api }: { api: Api }) {
   const setup = useSetup(api);
@@ -162,7 +163,10 @@ export function Welcome({ api }: { api: Api }) {
   return (
     <section className="first-ways" aria-labelledby="first-ways-title">
       <h2 id="first-ways-title">Welcome to your library</h2>
-      <p>It is empty, and yours alone. There are three ways to fill it.</p>
+      <p>
+        It is empty, and yours alone. Fill it, highlight what matters as you read, and the Librarian
+        starts your Encyclopedia from it. There are three ways in.
+      </p>
       <ol className="ways">
         <li>
           <h3>Add a link or a file</h3>
@@ -195,6 +199,10 @@ export function Welcome({ api }: { api: Api }) {
           <ConnectorWay setup={setup} />
         </li>
       </ol>
+      <p className="muted first-ways-more">
+        Coming from another app? Paste a list of links into Add, and bring your feeds as an OPML
+        file in Feeds.
+      </p>
     </section>
   );
 }

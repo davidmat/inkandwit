@@ -8,6 +8,10 @@
  * The country whose law the terms are under is such a fact too (decision 873): it is the one the
  * owner lives in, named by `VITE_CONTROLLER_COUNTRY` and by itself, since a country identifies
  * nobody. Until it is set, the terms say "the country where the owner lives".
+ *
+ * The landing page says who runs Ink & Wit from the same two facts (decision 1958): the country on
+ * its first screen and in its foot, and the name once, among its plain answers. Until they are set
+ * it says "one person" and no more.
  */
 import type { Plugin } from "vite";
 
@@ -83,9 +87,21 @@ const WORDS: Record<string, (controller: Controller | null, country: string | nu
     country
       ? `The law of ${escaped(country)}, where the owner lives, applies to these terms.`
       : "The law of the country where the owner lives applies to these terms.",
+  // The landing page's three (decision 1958). Under the cover, after "Free while it is small."
+  runs: (_c, country) =>
+    country ? `Run by one person in ${escaped(country)}.` : "Run by one person.",
+  // "Who runs it", among the plain answers: the one place on that page with the name.
+  owner: (c, country) => {
+    const where = country ? `, in ${escaped(country)}` : "";
+    return c
+      ? `One person${where}: ${escaped(c.name)}, a private person and not a company.`
+      : `One person${where}, and not a company.`;
+  },
+  foot: (_c, country) =>
+    `Ink&nbsp;&amp;&nbsp;Wit is run by one person${country ? ` in ${escaped(country)}` : ""}, for themself and its members.`,
 };
 
-/** Writes the controller into a page, where it has `<!-- controller: who -->`, `contact`, `support`, `bot`, `letters` or `law`. */
+/** Writes the controller into a page, where it has `<!-- controller: who -->` or another name of `WORDS`. */
 export function withController(
   html: string,
   controller: Controller | null,

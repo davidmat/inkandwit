@@ -2,6 +2,8 @@
 
 A guide for a new member. It takes you from making your account to saving from every device you use. What each part of the app does is in the [product spec](product-spec.md); this page is only about getting set up.
 
+If you come from another app, three pages say what is the same here, what is not, and how to bring your things along: [from a read-later app](from-read-later.md), [from Readwise](from-readwise.md) and [from NotebookLM or a wiki a model keeps](from-notebooklm.md).
+
 ## 1. Sign in
 
 Choose **Create an account** on the sign-in card and type your e-mail address: a message with a link is sent to it, which works once, for an hour. If you were invited, you have such a message already. Where the sign-in card does not offer it, new accounts are closed for now, and you can ask for an invitation at the end of `https://inkandwit.app`. Open the link in the message you were sent, type your name and create a passkey, or choose **Continue with Google** where the page offers it. Ink & Wit has no password of its own. Your account has the e-mail address the invitation went to; it is used only for messages about the account itself, and you can change it under **E-mail address** in Membership.

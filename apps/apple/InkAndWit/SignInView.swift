@@ -48,8 +48,10 @@ struct SignInView: View {
                 .font(.display(30, .extraBold, relativeTo: .title))
                 .foregroundStyle(Ink.ink)
                 .accessibilityAddTraits(.isHeader)
+            // What Ink & Wit is, in one line (decision 1955): the first words a newcomer from the
+            // store reads, and the same as on the web's sign-in card.
             Text(
-                "A library for all you want to come back to, and a Librarian who keeps it."
+                "A library with a Librarian that compiles what you read into a cited encyclopedia."
             )
             .foregroundStyle(Ink.inkMuted)
         }

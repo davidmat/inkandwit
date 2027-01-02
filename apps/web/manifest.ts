@@ -12,7 +12,7 @@ export const MANIFEST_PATH = "/manifest.webmanifest";
 export const APP_NAME = "Ink & Wit";
 
 export const DESCRIPTION =
-  "A personal library for everything worth coming back to: articles, videos, posts, PDFs and tools, kept by a Librarian.";
+  "A library with a Librarian: save articles, videos, posts, PDFs and feeds, and the Librarian compiles what you read into an encyclopedia with a source for every sentence.";
 
 /** The screenshots Chrome's install dialog shows, drawn from the screens harness. */
 export const SCREENSHOTS = [

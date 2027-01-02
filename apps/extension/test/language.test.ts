@@ -2,10 +2,16 @@
  * The extension in the browser's own language (decision 1922): its connect page, its button, and
  * the card on a page, right to left too.
  */
+import { readFile } from "node:fs/promises";
 import { readCatalogue } from "@library/i18n/catalogue";
 import type { Page } from "playwright";
 import { describe, expect, it } from "vitest";
 import { clickSave, launch } from "./browser.ts";
+
+/** The manifest as it is written, in English. */
+const MANIFEST = JSON.parse(
+  await readFile(new URL("../manifest.json", import.meta.url), "utf8"),
+) as { description: string; action: { default_title: string } };
 
 const SAID = [
   // A Norwegian browser calls its language nb, and Chrome's own list of languages calls it no.
@@ -45,12 +51,14 @@ describe("the browser's language", () => {
         .poll(() => ui.locator(".shelf").allTextContents())
         .toEqual([words.Reading, words.Reference]);
       expect(await ui.locator("textarea").getAttribute("placeholder")).toBe(words["Add a note"]);
-      const title = await session.worker.evaluate(() => chrome.runtime.getManifest().description);
-      expect(title).toBe(
-        words[
-          "Save the page you are on to Ink & Wit, highlight it where you read it, and capture its images."
-        ],
-      );
+      // The manifest's own words: the button's title in the language, and the summary too once
+      // it has a translation. Until then it is the English, as any sentence without one.
+      const shown = await session.worker.evaluate(() => {
+        const { action, description } = chrome.runtime.getManifest();
+        return { title: action?.default_title, description };
+      });
+      expect(shown.title).toBe(words[MANIFEST.action.default_title]);
+      expect(shown.description).toBe(words[MANIFEST.description] ?? MANIFEST.description);
       if (process.env.DRAWN) {
         await connect.screenshot({ path: `${process.env.DRAWN}/connect-${code}.png` });
         await page.screenshot({ path: `${process.env.DRAWN}/card-${code}.png` });

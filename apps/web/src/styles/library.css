@@ -19,6 +19,11 @@
   max-width: 560px;
 }
 
+/* The line for who comes from another app, under the three ways. */
+.first-ways-more {
+  margin: 16px 0 0;
+}
+
 /* One column as wide as the line above it, and three cards in a row only where each has the
    room for its address and its buttons on one line (decision 911): a row of three at a
    tablet's width broke both in two. */

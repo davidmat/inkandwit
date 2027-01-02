@@ -12,8 +12,11 @@ struct WelcomeView: View {
                     .font(.display(28, .extraBold, relativeTo: .title))
                     .foregroundStyle(Ink.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text("It is empty, and yours alone. There are three ways to fill it.")
-                    .foregroundStyle(Ink.inkMuted)
+                // What comes of filling it, which is why a member came (decision 1960).
+                Text(
+                    "It is empty, and yours alone. Fill it, highlight what matters as you read, and the Librarian starts your Encyclopedia from it. There are three ways in."
+                )
+                .foregroundStyle(Ink.inkMuted)
             }
             way(
                 "square.and.arrow.up", "Share from another app",
