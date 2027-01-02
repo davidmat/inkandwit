@@ -41,14 +41,18 @@ extension View {
     }
 
     /// The switch between the views of a list or a place, right under the bar. The edge is hard, so
-    /// no row is read through it (decision 1125).
-    func switchBar<Switch: View>(@ViewBuilder _ picker: () -> Switch) -> some View {
-        safeAreaBar(edge: .top, spacing: 0) {
-            picker()
-                .pickerStyle(.segmented)
-                .frame(maxWidth: ThisDevice.isPad ? 560 : nil)
-                .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 8)
+    /// no row is read through it (decision 1125), nor through the place's name over it (`heading`).
+    func switchBar<Switch: View>(heading: String? = nil, @ViewBuilder _ picker: () -> Switch) -> some View {
+        let picker = picker()
+        return safeAreaBar(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                if let heading { Heading(words: heading) }
+                picker
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, Theme.margin)
+                    .frame(maxWidth: ThisDevice.isPad ? Theme.readable : nil)
+                    .padding(.vertical, 8)
+            }
         }
         .scrollEdgeEffectStyle(.hard, for: .top)
     }

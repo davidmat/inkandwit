@@ -129,8 +129,7 @@ private struct CollectionsPage: View {
                 }
             }
         }
-        .navigationTitle("Collections")
-        .placeTitle()
+        .placeTitle("Collections")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New Collection", systemImage: "plus") {
