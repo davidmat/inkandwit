@@ -155,21 +155,6 @@ export function titleFromName(name: string, encoded = true): string {
 }
 
 /**
- * Opens a file, and says so when it is one nobody could open. A reader throws any kind of error on
- * a damaged file, so none of them is taken for a fault of ours.
- */
-async function opened<T>(kind: string, open: () => T | Promise<T>): Promise<T> {
-  try {
-    return await open();
-  } catch (error) {
-    console.warn(`the ${kind} could not be opened`, (error as Error)?.stack ?? String(error));
-    throw new StageSkipped(
-      `This ${kind} could not be opened: it may be damaged or locked. Check that it opens on your own device.`,
-    );
-  }
-}
-
-/**
  * Extracts a stored file. Returns null when the snapshot is a web page (the normal extraction
  * chain handles it).
  */
