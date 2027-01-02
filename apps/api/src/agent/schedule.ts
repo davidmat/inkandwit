@@ -78,7 +78,7 @@ export async function librarianSchedule(
              AND COALESCE(u.librarian_feeds_at, 0) <= ?2 AND ${feedsGathered("u.id", "?2")}
            ORDER BY u.librarian_feeds_at LIMIT ?3`,
     )
-      .bind(seenAfter, at, limit)
+      .bind(seenAfter, at, force ? EVERY_USER : limit)
       .all<{ id: string }>(),
   ]);
   let reviews = 0;

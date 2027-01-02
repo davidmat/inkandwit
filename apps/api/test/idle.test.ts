@@ -153,6 +153,21 @@ describe("the schedule on a day with nothing to do", () => {
     expect(forced.calls).toEqual(["review", "discover", "periodicals", "upkeep"]);
   });
 
+  it('reads the feeds of every member on an admin\'s "Run now", however many there are', async () => {
+    const at = Date.now();
+    const members = [(await createUser()).id, (await createUser()).id];
+    for (const id of members) await pageAndEntry(id, at - DAY);
+    const read = new Set<string>();
+    const runtime = {
+      run: async (id: string, task: AgentTask) => {
+        if (task.kind === "periodicals") read.add(id);
+        return { runId: "", status: "skipped" as const };
+      },
+    } as unknown as AgentRuntime;
+    await librarianSchedule(testEnv, runtime, at, { force: true, limit: 1 });
+    expect(members.filter((id) => !read.has(id))).toEqual([]);
+  });
+
   it("tends pages daily while material arrives, and weekly when none does", async () => {
     const { id } = await createUser();
     const at = Date.now();
