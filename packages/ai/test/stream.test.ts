@@ -57,7 +57,7 @@ describe("an answer read while it is written", () => {
 
   it("is ended once it holds what was asked, and counts what was written by then", async () => {
     const { stream, cancelled } = body([event(line(10), 20), event(line(600), 40), event("x", 60)]);
-    const read = await readAsWritten("m", stream, { enough: saidUntil(600) });
+    const read = await readAsWritten("m", stream, { enough: saidUntil({ start: 0, end: 600 }) });
     expect(read.stopped).toBe("enough");
     expect(read.candidates[0]?.content.parts[0]?.text).toBe(line(10) + line(600));
     expect(read.usageMetadata).toMatchObject({ candidatesTokenCount: 40 });
@@ -93,9 +93,12 @@ describe("an answer read while it is written", () => {
 });
 
 it("knows by the last time written, as a number or a clock, how far an answer has come", () => {
-  const until = saidUntil(3_600);
+  const until = saidUntil({ start: 1_800, end: 3_600 });
   expect(until('{"start": 3599, "end"')).toBe(false);
   expect(until('{"start": "1:00:00", "end"')).toBe(true);
   expect(until(line(3_600))).toBe(true);
   expect(until("")).toBe(false);
+  // Times that count from the stretch's own start.
+  expect(until(line(5) + line(1_790))).toBe(false);
+  expect(until(line(5) + line(1_800))).toBe(true);
 });

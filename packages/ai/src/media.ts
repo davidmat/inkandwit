@@ -198,11 +198,17 @@ function inVideo(cues: Cue[], clip?: { start: number; end: number }): Cue[] {
 /** Times that begin before this second are a stretch's own: one begins no earlier in the video. */
 export const OWN_START = 60;
 
-/** Whether an answer as written so far has come to what is said from `end` on. */
-export function saidUntil(end: number): (text: string) => boolean {
-  return (text) => {
-    const last = [...text.slice(-2_000).matchAll(/"start"\s*:\s*"?([\d.:]+)/g)].at(-1)?.[1];
-    return last !== undefined && (seconds(last) ?? 0) >= end;
+/**
+ * Whether an answer as written so far has come to what is said from the stretch's end on. Its times
+ * count from the start of the video, or from the stretch's own, as `inVideo` finds them.
+ */
+export function saidUntil({ start, end }: { start: number; end: number }) {
+  const begins = /"start"\s*:\s*"?([\d.:]+)/;
+  return (text: string): boolean => {
+    const first = seconds(begins.exec(text)?.[1]);
+    const last = seconds([...text.slice(-2_000).matchAll(new RegExp(begins, "g"))].at(-1)?.[1]);
+    if (first === null || last === null) return false;
+    return last >= (first < Math.min(OWN_START, start) ? end - start : end);
   };
 }
 
@@ -229,7 +235,7 @@ export async function watchTranscript(
       low: true,
       thinking: "low",
       maxTokens: TRANSCRIPT_TOKENS,
-      listening: { enough: clip ? saidUntil(clip.end) : () => false },
+      listening: { enough: clip ? saidUntil(clip) : () => false },
       ...(clip ? { clip } : {}),
     },
   );

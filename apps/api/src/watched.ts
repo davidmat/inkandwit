@@ -208,7 +208,8 @@ export async function watchWhole(
   }
   const heard = all.flatMap((stretch) => stretch.heard ?? []);
   const partial = heard.length < all.length || heard.some((part) => part.partial);
-  // Kept while something is missing: who has it made again starts from there, with calls to spare.
+  // The stage ends here, so nothing tries again by itself: the count over its tries was kept above.
+  // Kept while something is missing: a member who has it made again starts there, with calls to spare.
   asked = 0;
   if (partial) await keep();
   else await bucket.delete(key);
