@@ -586,6 +586,15 @@ describe('taking "do not process" off (#1034)', () => {
     expect((await itemOf(cookie, id)).enrichment).toBe("done");
   });
 
+  it("asks nothing when there was no mark to take off", async () => {
+    const { cookie } = await createUser();
+    const short = article("A short one", ["Only these few words."]);
+    const id = await saveAndProcess(cookie, "https://example.com/short-unmarked", short);
+    expect((await itemOf(cookie, id)).enrichment).toBe("skipped");
+    await mark(cookie, id, false);
+    expect(queued).toHaveLength(0);
+  });
+
   it("leaves an item alone that has its summary", async () => {
     const { cookie } = await createUser();
     const id = await saveAndProcess(cookie, "https://example.com/marked-later", PAGE);

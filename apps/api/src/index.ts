@@ -1166,6 +1166,8 @@ api.patch("/items/:id", async (c) => {
   const body = ItemUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   const library = new Library(c.env.DB, c.var.userId);
+  const marked =
+    body.data.doNotProcess === false && (await library.getItem(c.req.param("id")))?.doNotProcess;
   const item = await library.update(
     c.req.param("id"),
     body.data,
@@ -1178,9 +1180,9 @@ api.patch("/items/:id", async (c) => {
       console.error("passages not removed", item.id, error),
     );
   if (!item) return c.json({ error: "not found" }, 404);
-  // No longer "do not process": it is summarised now (decision 1842). Asked of the item as it is,
-  // so a request that failed after the mark was taken off does the rest when it comes again.
-  if (body.data.doNotProcess === false && (await waitsForSummary(library, item))) {
+  // No longer "do not process": it is summarised now (decision 1842). Only when this request took
+  // the mark off: an item with too little text stays without, and is not read at each repeat.
+  if (marked && (await waitsForSummary(library, item))) {
     await enrichNow(c.env, library, item.id);
     return c.json((await library.getItem(item.id)) ?? item);
   }
