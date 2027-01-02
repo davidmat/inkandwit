@@ -25,7 +25,8 @@ struct LibrarianScreen: View {
             .heading("Librarian", isShown: hasRoom)
             .onPaper()
             .navigationTitle("Librarian")
-            .tabTitle(hasSwitch: true)
+            // Only a title in the middle of the bar gives way to the heading.
+            .tabTitle(isInline: hasRoom, hasSwitch: true)
             .toolbar { LibraryToolbar() }
             .keys(keys)
             .libraryPlaces()
