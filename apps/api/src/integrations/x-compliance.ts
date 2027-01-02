@@ -318,7 +318,7 @@ export async function removeCaptures(
   ids: string[],
   now = Date.now(),
   api: XApi | null = null,
-): Promise<{ captures: number; items: number; trimmed?: number }> {
+): Promise<{ captures: number; items: number; trimmed?: number; unreached?: number }> {
   if (!ids.length) return { captures: 0, items: 0 };
   const gone = new Set(ids);
   const captures = await env.DB.prepare(
@@ -330,11 +330,18 @@ export async function removeCaptures(
     (JSON.parse(row.all_ids) as string[]).some((id) => gone.has(id)),
   );
   if (!hit.length) return { captures: 0, items: 0 };
-  const threadIds = new Set(hit.flatMap((row) => JSON.parse(row.post_ids) as string[]));
+  // The posts that are gone too: a new copy, when one is asked about again, does not name them.
+  const threadIds = new Set([
+    ...ids,
+    ...hit.flatMap((row) => JSON.parse(row.post_ids) as string[]),
+  ]);
   // Every server snapshot (a link save) of an item whose address is a post of a removed capture,
   // trashed items and older snapshots included: each stored copy of the API's text is overwritten.
   // The item's content is replaced only when its current snapshot is one of these; an item
   // captured again with the extension since keeps that capture.
+  // A store that cannot be asked holds up no other library's removal: its items are found by a
+  // later check (below, and `coverItems`).
+  const unreached: string[] = [];
   const rows = (
     await everyLibrary(
       env,
@@ -353,6 +360,7 @@ export async function removeCaptures(
               Omit<Held, "library"> & { deleted_at: number | null; r2_key: string; current: number }
             >()
         ).results,
+      unreached,
     )
   ).flatMap((row) => {
     const post = postOf(row.url);
@@ -385,6 +393,21 @@ export async function removeCaptures(
   }
   const comesBack = new Set([...waiting.values()].flatMap(({ posts }) => posts));
 
+  // A new copy that the next check finds by the posts that are gone, as the old one was.
+  const askAgain = async () => {
+    if (!copies.length) return;
+    await env.DB.batch(
+      copies.map((key) =>
+        env.DB.prepare(
+          `UPDATE x_captures SET all_ids =
+             (SELECT json_group_array(value) FROM (SELECT value FROM json_each(x_captures.all_ids)
+                UNION SELECT value FROM json_each(?)))
+           WHERE post_id = ?`,
+        ).bind(JSON.stringify(ids), key),
+      ),
+    );
+  };
+
   let items = 0;
   let trimmed = 0;
   try {
@@ -408,20 +431,11 @@ export async function removeCaptures(
       items++;
     }
   } catch (error) {
-    // The job is collected again: a new copy has to be found by it as the old one was, so that
-    // the items this run did not reach are.
-    await env.DB.batch(
-      copies.map((key) =>
-        env.DB.prepare(
-          `UPDATE x_captures SET all_ids =
-             (SELECT json_group_array(value) FROM (SELECT value FROM json_each(x_captures.all_ids)
-                UNION SELECT value FROM json_each(?)))
-           WHERE post_id = ?`,
-        ).bind(JSON.stringify(ids), key),
-      ),
-    ).catch(() => {});
+    // The job is collected again, and has to find the items this run did not reach.
+    await askAgain().catch(() => {});
     throw error;
   }
+  if (unreached.length) await askAgain();
   // The captures are marked removed last: if this run stops part way, the job is collected again
   // and finds them still, and scrubbing an item twice does no harm.
   const old = hit.filter((row) => !copies.includes(row.post_id));
@@ -434,7 +448,12 @@ export async function removeCaptures(
         ).bind(now, rest ? JSON.stringify(rest) : null, row.post_id);
       }),
     );
-  return { captures: hit.length, items, ...(trimmed ? { trimmed } : {}) };
+  return {
+    captures: hit.length,
+    items,
+    ...(trimmed ? { trimmed } : {}),
+    ...(unreached.length ? { unreached: unreached.length } : {}),
+  };
 }
 
 /**
@@ -562,6 +581,7 @@ async function coverItems(env: Compliance, now: number): Promise<Record<string, 
           )
           .all<{ id: string; user_id: string; url: string; r2_key: string; created_at: number }>()
       ).results,
+    [], // a store that cannot be asked is looked into before the next check
   );
   if (!items.length) return {};
   const { results: copies } = await env.DB.prepare(

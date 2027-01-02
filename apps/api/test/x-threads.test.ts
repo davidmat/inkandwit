@@ -12,7 +12,7 @@ import {
   xCapture,
   xPostsToday,
 } from "../src/integrations/x-api";
-import { X_NO_ANSWER } from "../src/integrations/x-capture";
+import { X_NO_ANSWER, X_POST_UNAVAILABLE } from "../src/integrations/x-capture";
 import {
   PART_REMOVED_BLOCKS,
   REMOVED_BLOCKS,
@@ -520,6 +520,19 @@ describe("a thread its author goes on with (#1146)", () => {
     expect(await again()).toBeGreaterThan(0);
     expect(await item(saved.id)).toMatchObject({ status: "ready" });
     expect((await item(saved.id)).text).toContain("2/ Later.");
+
+    // X says that the post is gone: nobody is given the kept copy of it any more.
+    x.state.lookup = undefined;
+    (posts[0] as Made).deleted = true;
+    await readAgo(DAY);
+    const grace = await createUser();
+    const hers = await saveLink(grace.cookie, posts[0]);
+    await drainQueue(x.deps);
+    expect(await item(hers.id)).toMatchObject({
+      status: "failed",
+      error: X_POST_UNAVAILABLE,
+      text: "",
+    });
   });
 
   it("is not read again when its copy was made long after it ended", async () => {
@@ -697,6 +710,20 @@ describe("a post deleted on X (#1137)", () => {
       expect((await item(there.id, store)).text).toContain("Kept in a store, read again.");
 
       (posts[1] as Made).deleted = true;
+      // A store that cannot be asked holds up no other library, and is reached by the next check.
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      const away = { ...testEnv, MEMBER_STORE: {} as typeof testEnv.MEMBER_STORE };
+      expect(await removeCaptures(away, [posts[1]?.id ?? ""], Date.now(), x.api)).toEqual({
+        captures: 1,
+        items: 0,
+        trimmed: 1,
+        unreached: 1,
+      });
+      await drainQueue(x.deps);
+      expect((await item(here.id)).text).not.toContain("Soon gone.");
+      expect((await item(there.id, store)).text).toContain("Soon gone.");
+      errors.mockRestore();
+
       const counts = await removeCaptures(testEnv, [posts[1]?.id ?? ""], Date.now(), x.api);
       expect(counts).toEqual({ captures: 1, items: 1, trimmed: 2 });
       await drainQueue(x.deps);

@@ -1153,7 +1153,7 @@ export interface XCaptureOptions {
  * is not a post, no token is set, the admin has switched X off, the member's account rests, or X
  * has nothing to give (the caller then fetches the page). Throws `XDayFull` when the member or
  * the deployment has read its posts for the day. A whole copy that is out of date is read again,
- * and is what the save is given when that brings nothing newer, for whatever reason.
+ * and is what the save is given when that brings nothing newer, unless X says the post is gone.
  */
 export async function xCapture(
   library: D1Database,
@@ -1175,7 +1175,8 @@ export async function xCapture(
     const read = await readOnce(db, api, target.id, url, options);
     if (read) return read;
   } catch (error) {
-    if (!old) throw error;
+    // A post X no longer shows is given to nobody, though its copy waits for the next check.
+    if (!old || error instanceof XPostUnavailable) throw error;
     console.warn("X gave no newer copy of a kept post; the kept one is used", error);
   }
   return old ? renderXCapture(old, url) : null;

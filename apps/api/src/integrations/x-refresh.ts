@@ -57,15 +57,27 @@ const STORES_AT_ONCE = 6;
 
 /**
  * Asks every library the same: those in the database together, in one call, and each one in its
- * member's own store there (decision 1909). One that cannot be asked fails the whole: a step that
- * has to reach every item of a post must not take a part of them for all.
+ * member's own store there (decision 1909). A store that cannot be asked fails the whole, so that
+ * a part of a post's items is not taken for all of them, unless the caller takes the accounts of
+ * such stores (`unreached`) and sees to them later.
  */
 export async function everyLibrary<T extends object>(
   env: Libraries,
   ask: (library: D1Database) => Promise<T[]>,
+  unreached?: string[],
 ): Promise<(T & { library: D1Database })[]> {
   const of = async (library: D1Database) =>
     (await ask(library)).map((row) => ({ ...row, library }));
+  const ofStore = async (id: string) => {
+    try {
+      return await of(libraryOf(env, id, "own"));
+    } catch (error) {
+      if (!unreached) throw error;
+      unreached.push(id);
+      console.error("A member's store could not be asked for its posts from X", error);
+      return [];
+    }
+  };
   const found = await of(env.DB);
   // Asked for after the database was read: a library that moves meanwhile is then in one of the two.
   const { results: stores } = await env.DB.prepare("SELECT id FROM users WHERE store = 'own'").all<{
@@ -74,9 +86,7 @@ export async function everyLibrary<T extends object>(
   for (let from = 0; from < stores.length; from += STORES_AT_ONCE)
     found.push(
       ...(
-        await Promise.all(
-          stores.slice(from, from + STORES_AT_ONCE).map(({ id }) => of(libraryOf(env, id, "own"))),
-        )
+        await Promise.all(stores.slice(from, from + STORES_AT_ONCE).map(({ id }) => ofStore(id)))
       ).flat(),
     );
   return found;

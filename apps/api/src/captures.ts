@@ -4,6 +4,7 @@
  * by the capture itself, not by a model.
  */
 import type { Block, Inline, Item } from "@library/schema";
+import { USER_AGENT } from "@library/schema/robot";
 import { retryIfFailed, startProcessing } from "./actions";
 import { changeRow } from "./changes";
 import { DayFull } from "./fair-use";
@@ -16,6 +17,8 @@ const LINKS_TO = "rel-links-to";
 /** X's own short address: it is never saved as it is, only where it leads. */
 const SHORT_HOST = "t.co";
 const FOLLOW_TIMEOUT_MS = 5_000;
+/** At most this many short addresses of one thread are followed: each may take its whole time. */
+export const MAX_FOLLOWED = 10;
 /** Hosts that are X itself or its media: mentions, hashtags, other posts and images. */
 const X_HOSTS = /(^|\.)(x\.com|twitter\.com|twimg\.com)$/i;
 
@@ -76,6 +79,7 @@ export const followShortLink: FollowLink = async (address) => {
   try {
     const answer = await fetch(address, {
       redirect: "manual",
+      headers: { "User-Agent": USER_AGENT },
       signal: AbortSignal.timeout(FOLLOW_TIMEOUT_MS),
     });
     await answer.body?.cancel().catch(() => {});
@@ -93,8 +97,10 @@ async function articlesOf(
   follow: FollowLink,
 ): Promise<SharedLink[]> {
   const found = new Map<string, string>();
+  let followed = 0;
   for (const { url, text } of candidates(blocks, shared)) {
     if (found.size >= MAX_THREAD_ARTICLES) break;
+    if (isShort(url) && followed++ >= MAX_FOLLOWED) continue;
     const leads = isShort(url) ? await follow(url) : url;
     for (const link of leads ? threadArticleLinks([], [{ url: leads, text }]) : [])
       if (!found.has(link.url)) found.set(link.url, link.text);

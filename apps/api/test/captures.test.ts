@@ -1,7 +1,14 @@
 import { env } from "cloudflare:test";
 import { type Block, LinkList, SaveResponse } from "@library/schema";
-import { beforeEach, describe, expect, it } from "vitest";
-import { threadArticleLinks } from "../src/captures";
+import { USER_AGENT } from "@library/schema/robot";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  followShortLink,
+  MAX_FOLLOWED,
+  saveThreadArticles,
+  threadArticleLinks,
+} from "../src/captures";
+import { Library } from "../src/library";
 import {
   call,
   createUser,
@@ -9,6 +16,7 @@ import {
   noFetch,
   queued,
   resetModels,
+  testEnv,
   withPortalSetting,
 } from "./helpers";
 
@@ -108,6 +116,24 @@ describe("a saved thread's linked articles", () => {
     expect(
       threadArticleLinks(blocks, [{ url: "https://example.net/shared#top", text: " Shared " }]),
     ).toEqual([{ url: "https://example.net/shared", text: "Shared" }]);
+  });
+
+  it("are found behind X's short addresses, a few of them and by our own name", async () => {
+    const asked: Request[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      asked.push(new Request(input, init));
+      return new Response(null, { status: 301, headers: { location: "https://example.net/a" } });
+    });
+    expect(await followShortLink("https://t.co/abc")).toBe("https://example.net/a");
+    expect(asked[0]?.headers.get("user-agent")).toBe(USER_AGENT);
+    vi.restoreAllMocks();
+
+    const { id } = await createUser();
+    const follow = vi.fn(async () => null);
+    const links = Array.from({ length: 30 }, (_, i) => ({ url: `https://t.co/${i}`, text: "" }));
+    const library = new Library(testEnv.DB, id);
+    expect(await saveThreadArticles(testEnv, library, "thread", [], links, follow)).toEqual([]);
+    expect(follow).toHaveBeenCalledTimes(MAX_FOLLOWED);
   });
 
   it("are not saved past the member's saves for the day, and the thread is kept all the same", async () => {
