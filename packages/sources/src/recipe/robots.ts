@@ -1,7 +1,6 @@
 /** robots.txt (RFC 9309), for the pages a feed is made from (decision 1015). */
 
-/** The name this app reads pages under, as a robots.txt addresses it. */
-export const ROBOT = "LibraryBot";
+import { ROBOT } from "@library/schema/robot";
 
 interface Rule {
   allow: boolean;
@@ -25,6 +24,20 @@ export function robotsAllow(robots: string, address: string, robot = ROBOT): boo
     if (longer > 0 || (longer === 0 && rule.allow)) best = rule;
   }
   return best?.allow ?? true;
+}
+
+/**
+ * What of a robots.txt is about this robot, as a robots.txt of its own: `robotsAllow` says the
+ * same of both. The rest of a file (other robots, sitemaps, comments) can be a hundred times as
+ * long. Null when the rules alone are longer than `most` characters.
+ */
+export function robotsFor(robots: string, most: number, robot = ROBOT): string | null {
+  const groups = readGroups(robots);
+  const rules = groups.get(robot.toLowerCase()) ?? groups.get("*") ?? [];
+  if (!rules.length) return "";
+  const lines = new Set(rules.map(({ allow, path }) => `${allow ? "Allow" : "Disallow"}: ${path}`));
+  const kept = ["User-agent: *", ...lines].join("\n");
+  return kept.length > most ? null : kept;
 }
 
 /** The rules by robot. Groups that name the same robot are one. */

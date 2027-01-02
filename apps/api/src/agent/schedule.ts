@@ -2,12 +2,14 @@
  * When the Librarian runs on a schedule (decision 36): the cron trigger calls this every 15
  * minutes. A user whose daily review is due gets one, and a discovery run on the web once a week
  * (decision 186; a day it is skipped, as when the budget is past 80%, the next review tries
- * again); a user with unread feed entries gets a reading run at most once an hour.
+ * again); a user whose feeds have brought enough gets a reading run, four a day at most (`idle.ts`).
  * Operation ids make a repeated call the same run. `force` (the portal's "Run now", decision
  * 370) treats every account as due, with no limit on how many; the operation ids still allow one review a day, one discovery
- * a week and one reading an hour.
+ * a week and one forced reading an hour.
  */
 import type { JobName } from "@library/schema";
+import { askAgain } from "../encyclopedia/ask";
+import { askAgainAt } from "../encyclopedia/comments";
 import { backfillDaily, SETTLE_MS } from "../encyclopedia/pending";
 import { backfillSourcePages } from "../encyclopedia/sources";
 import type { PipelineMessage } from "../pipeline";
@@ -15,7 +17,14 @@ import { countCheck, MAX_CHECKS, stalledChecks, withholdUnchecked } from "../pub
 import { registerOf } from "../store/database";
 import { TICK_MS } from "../store/upkeep";
 import { now } from "../util";
-import { SEEN_WITHIN_MS, SLICE_EVERY_MS, seenSql } from "./idle";
+import {
+  feedsGathered,
+  feedsSlot,
+  noteFeedsRead,
+  SEEN_WITHIN_MS,
+  SLICE_EVERY_MS,
+  seenSql,
+} from "./idle";
 import { type AgentRuntime, agentRuntime } from "./runtime";
 
 /**
@@ -58,11 +67,16 @@ export async function librarianSchedule(
     // others' stay unread, and are read once their member is back, unless they expired by then.
     env.DB.prepare(
       // Asked of the accounts, not of the entries: with nobody here it reads no entry at all, and
-      // for a member who is here one look in `entries_waiting` answers it (issue #506).
-      `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store = 'shared'
-         AND EXISTS (SELECT 1 FROM entries e WHERE e.user_id = u.id AND e.state = 'unread'
-           AND e.deleted_at IS NULL AND e.expires_at > ?)
-       LIMIT ?`,
+      // for a member who is here one look in `entries_waiting` answers it (issue #506). An account
+      // whose feeds were read in the last six hours waits outside the tick (decision 1820).
+      force
+        ? `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store = 'shared'
+             AND EXISTS (SELECT 1 FROM entries e WHERE e.user_id = u.id AND e.state = 'unread'
+               AND e.deleted_at IS NULL AND e.expires_at > ?2)
+           LIMIT ?3`
+        : `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")} AND u.store = 'shared'
+             AND COALESCE(u.librarian_feeds_at, 0) <= ?2 AND ${feedsGathered("u.id", "?2")}
+           ORDER BY u.librarian_feeds_at LIMIT ?3`,
     )
       .bind(seenAfter, at, limit)
       .all<{ id: string }>(),
@@ -88,7 +102,8 @@ export async function librarianSchedule(
       .catch((error) => console.error("Librarian discovery failed", id, error));
   for (const { id } of reading.results)
     await runtime
-      .run(id, { kind: "periodicals" }, `periodicals:${hour}`)
+      .run(id, { kind: "periodicals" }, force ? `periodicals:${hour}` : feedsSlot(at))
+      .then(() => noteFeedsRead(env.DB, id, at))
       .then(() => readings++)
       .catch((error) => console.error("Librarian reading failed", id, error));
   return { reviews, readings };
@@ -131,7 +146,7 @@ export async function publicistSchedule(
   let pitchRuns = 0;
   for (const { id } of due.results)
     await runtime
-      .run(id, { kind: "pitches" }, `pitches:${day}`)
+      .run(id, force ? { kind: "pitches", always: true } : { kind: "pitches" }, `pitches:${day}`)
       .then(() => pitchRuns++)
       .catch((error) => console.error("Publicist pitch run failed", id, error));
   let rechecks = 0;
@@ -177,7 +192,8 @@ export async function dueForCompile(
 /**
  * When the Encyclopedia is worked on (decisions 214 and 215): source pages that still lack a body
  * are written (no model); a user whose new material has settled for `SETTLE_MS` gets a compile
- * run; and once a day each user with pages gets an upkeep run. `force` compiles waiting material
+ * run; once a day each user with pages gets an upkeep run; and a comment nobody answered is asked
+ * about again. `force` compiles waiting material
  * without waiting for it to settle and runs upkeep for every account with pages; the operation
  * ids still allow one compile a minute and one upkeep a day.
  */
@@ -186,7 +202,7 @@ export async function encyclopediaSchedule(
   runtime: AgentRuntime = agentRuntime(env),
   at = now(),
   { force = false, limit = USERS_PER_RUN }: { force?: boolean; limit?: number } = {},
-): Promise<{ sources: number; compiles: number; upkeeps: number }> {
+): Promise<{ sources: number; compiles: number; upkeeps: number; comments: number }> {
   const sources = await backfillSourcePages(env.DB).catch((error) => {
     console.error("Source page backfill failed", error);
     return 0;
@@ -232,7 +248,38 @@ export async function encyclopediaSchedule(
       .run(id, { kind: "upkeep" }, `upkeep:${day}`)
       .then(() => upkeeps++)
       .catch((error) => console.error("Encyclopedia upkeep failed", id, error));
-  return { sources, compiles, upkeeps };
+  const comments = await askAgainEverywhere(env, runtime, at, force ? EVERY_USER : limit).catch(
+    (error) => {
+      console.error("Asking about waiting comments failed", error);
+      return 0;
+    },
+  );
+  return { sources, compiles, upkeeps, comments };
+}
+
+/** Comments that still wait for an answer, in the libraries of the shared database. */
+async function askAgainEverywhere(
+  env: Env,
+  runtime: AgentRuntime,
+  at: number,
+  limit: number,
+): Promise<number> {
+  const { results } = await env.DB.prepare(
+    // From the comments that wait, which are few, to their accounts.
+    `SELECT DISTINCT u.id FROM page_comments c INDEXED BY page_comments_waiting
+     CROSS JOIN users u ON u.id = c.user_id
+     WHERE c.state <> 'answered' AND c.deleted_at IS NULL AND ${askAgainAt("c")} <= ?
+       AND u.paused_at IS NULL AND u.store = 'shared' LIMIT ?`,
+  )
+    .bind(at, limit)
+    .all<{ id: string }>();
+  let asked = 0;
+  for (const { id } of results)
+    asked += await askAgain(env, id, at, runtime).catch((error) => {
+      console.error("Asking about a member's comments failed", id, error);
+      return 0;
+    });
+  return asked;
 }
 
 const DAY_MS = 24 * 3600_000;
@@ -272,7 +319,7 @@ export async function memberSchedule(
   const library = env.DB;
   const account = await registerOf(library)
     .prepare(
-      `SELECT paused_at, seen_at, librarian_review_at, publicist_pitch_at, encyclopedia_upkeep_at
+      `SELECT paused_at, seen_at, librarian_review_at, librarian_feeds_at, publicist_pitch_at, encyclopedia_upkeep_at
        FROM users WHERE id = ?`,
     )
     .bind(id)
@@ -280,6 +327,7 @@ export async function memberSchedule(
       paused_at: number | null;
       seen_at: number | null;
       librarian_review_at: number | null;
+      librarian_feeds_at: number | null;
       publicist_pitch_at: number | null;
       encyclopedia_upkeep_at: number | null;
     }>();
@@ -291,12 +339,13 @@ export async function memberSchedule(
   const run = (task: Parameters<AgentRuntime["run"]>[1], operation: string) =>
     runtime.run(id, task, operation).catch((error) => {
       console.error("A store's scheduled run failed", task.kind, error);
+      return null;
     });
 
-  // The Librarian: the day's review, the week's discovery and the hour's reading.
+  // The Librarian: the day's review, the week's discovery and the reading of new entries.
   // "Run now" of the Librarian's step is the shared schedule's forced one: a review whether or not
   // one is due or the library has changed, under an operation of its own, the week's discovery
-  // and the hour's reading for a member who is away too.
+  // and a reading for a member who is away too.
   const librarian = asked === "librarian";
   if (librarian) await run({ kind: "review", always: true }, `review:${day}:now`);
   else if (account.librarian_review_at === null || account.librarian_review_at <= at)
@@ -306,16 +355,21 @@ export async function memberSchedule(
     (seen && (account.librarian_review_at === null || account.librarian_review_at <= at))
   )
     await run({ kind: "discover" }, `discover:${isoWeek(at)}`);
-  if (seen || librarian) {
+  if (librarian || (seen && (account.librarian_feeds_at ?? 0) <= at)) {
     const unread = await library
       .prepare(
-        `SELECT 1 FROM entries WHERE user_id = ? AND state = 'unread' AND deleted_at IS NULL
-           AND expires_at > ? LIMIT 1`,
+        librarian
+          ? `SELECT 1 WHERE EXISTS (SELECT 1 FROM entries WHERE user_id = ?1 AND state = 'unread'
+               AND deleted_at IS NULL AND expires_at > ?2)`
+          : `SELECT 1 WHERE ${feedsGathered("?1", "?2")}`,
       )
       .bind(id, at)
       .first();
-    if (unread)
-      await run({ kind: "periodicals" }, `periodicals:${new Date(at).toISOString().slice(0, 13)}`);
+    const operation = librarian
+      ? `periodicals:${new Date(at).toISOString().slice(0, 13)}`
+      : feedsSlot(at);
+    if (unread && (await run({ kind: "periodicals" }, operation)))
+      await noteFeedsRead(library, id, at);
   }
 
   // The Publicist: the day's pitches, and a check that did not finish.
@@ -326,7 +380,10 @@ export async function memberSchedule(
     account.publicist_pitch_at === null ||
     account.publicist_pitch_at <= at
   )
-    await run({ kind: "pitches" }, `pitches:${day}`);
+    await run(
+      asked === "publicist" ? { kind: "pitches", always: true } : { kind: "pitches" },
+      `pitches:${day}`,
+    );
   for (const stalled of await stalledChecks(library, at)) {
     if (stalled.checks >= MAX_CHECKS) {
       await withholdUnchecked(library, stalled.userId, stalled.pitchId, at);

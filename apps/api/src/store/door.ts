@@ -12,7 +12,7 @@ import { closed, MOVING, MOVING_RETRY_SECONDS } from "./moving";
  * request chooses it. So another member's id can never reach a store, whatever a route does with
  * it afterwards.
  *
- * A member whose library is in D1 (`shared`, everybody today) passes through. For a member whose
+ * A member whose library is still in D1 (`shared`) passes through. For a member whose
  * library is their `own`, a route is answered by the store once it is in `IN_STORE`, by the
  * register's database when it reads nothing of a library (`AT_REGISTER`), and otherwise not at
  * all: answering from D1 would show an empty library as if it were theirs. #556 brings the routes
@@ -72,6 +72,7 @@ export const IN_STORE = [
   "GET /page-kinds",
   "GET /pages",
   "GET /pages/:id",
+  "GET /pages/:id/revisions/:revision",
   "GET /changes",
   "GET /sync",
   "GET /sources",
@@ -106,6 +107,7 @@ export const IN_STORE = [
   "PUT /items/:id/progress",
   "POST /items/:id/opened",
   "POST /pages/:id/opened",
+  "POST /pages/:id/revisions/:revision/restore",
   "DELETE /highlights/:id",
   "POST /collections",
   "PATCH /collections/:id",
@@ -142,11 +144,15 @@ export const IN_STORE = [
   "POST /items/:id/enrich",
   "DELETE /notes/:id",
   "POST /sources/:id/check",
+  "POST /sources/check",
+  "POST /sources/folder",
   // Changes measured on a library made ready for them: an item in Deleted, a recording in a
   // body, a video, a card with something to do, an answer that cites the library.
   "POST /uploads",
   "DELETE /items/:id",
   "POST /items/:id/restore",
+  "POST /deleted/empty",
+  "POST /collections/:id/restore",
   "PUT /items/:id/media/place",
   "POST /items/:id/media/transcript",
   "POST /items/:id/transcript",
@@ -170,6 +176,8 @@ export const IN_STORE = [
   "POST /webmcp/pages/:id/comments",
   // Changes that ask the Librarian, whose runs and tools work where the library is (#557).
   "POST /chat",
+  "GET /webmcp/pages/:id",
+  "GET /webmcp/bulletin",
   "POST /webmcp/ask",
   "POST /pitches/:id/draft",
 ] as const;
@@ -190,6 +198,8 @@ export const WITH_REGISTER: Record<string, string> = {
     "the account's own row and the tables it keeps outside the library, each read where it lives",
   "PATCH /membership": "the month's fair-use level",
   "POST /activity/:id/undo": "the ledger, when a page it brings back is embedded again",
+  "POST /pages/:id/revisions/:revision/restore":
+    "the ledger, when the page is embedded again with what it says now",
   "POST /items": "the day's saves, held in the ledger before the item is made (decision 1007)",
   "POST /uploads":
     "room for the file and the day's saves, both held before the item is made (decisions 870 and 1007)",
@@ -214,6 +224,8 @@ export const WITH_REGISTER: Record<string, string> = {
   "POST /webmcp/items/:id/notes": MARKED,
   "POST /webmcp/pages/:id/comments": MARKED,
   "POST /chat": "the ledger, and where the member's Librarian is",
+  "GET /chat": "where the member's Librarian is, for an answer that seems lost",
+  "GET /chat/:id/stream": "where the member's Librarian is, which holds the answer being written",
   "POST /webmcp/ask": "where the member's Librarian is, whose run asks the ledger",
   "POST /pitches/:id/draft": "where the member's Librarian is, whose run asks the ledger",
 };
@@ -227,12 +239,14 @@ export const AT_REGISTER = [
   "GET /membership/email",
   "GET /membership/ways",
   "GET /membership/extensions",
+  "GET /membership/assistants",
   "GET /membership/data-requests",
   "GET /invites",
   "GET /push/devices",
   "GET /push/key",
   // Changes.
   "DELETE /membership/extensions/:id",
+  "DELETE /membership/assistants/:id",
   "POST /invites",
   "DELETE /invites/:id",
   "POST /membership/data-requests",

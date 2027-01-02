@@ -17,9 +17,9 @@ import { AssistantService } from "../src/assistant-service";
 import { APP_TOKEN } from "../src/auth";
 import { EXTENSION_ROUTES } from "../src/extension-routes";
 import { useLinkWeb } from "../src/link-check";
-import type { PipelineMessage } from "../src/pipeline";
 import { randomToken, sha256Hex } from "../src/util";
 import { newVapidKey } from "../src/web-push";
+import { answersPlainly } from "./agent";
 import { BODIES, QUERIES } from "./bodies";
 import {
   call,
@@ -31,6 +31,7 @@ import {
   testEnv,
 } from "./helpers";
 import { addressOf, CANARY, everythingOf, type Library, PAGE, seed } from "./isolation-seed";
+import { MESSAGES } from "./messages";
 import { OWNED, pathFor } from "./owned";
 
 /**
@@ -63,6 +64,7 @@ const NO_TEXT = [
   "reembeds",
   "report_marks",
   "run_scores",
+  "search_entries",
   "sessions",
   "sign_in_flows",
   "snapshots",
@@ -159,6 +161,8 @@ describe("every library stays private", () => {
       const path = pathFor(o, library);
       if (path === null) continue;
       const sent = BODIES[o.id]?.(library);
+      // A question whose run fails is a 502, so the model has an answer to give.
+      if (o.id === "webmcpAsk") answersPlainly();
       const names = o.path.includes("{") || sent?.outcome === "not found";
       const response = await call(
         path + (QUERIES[o.id]?.(library) ?? ""),
@@ -221,6 +225,8 @@ describe("every library stays private", () => {
     "askDataRequest",
     "extensionConnections",
     "disconnectExtension",
+    "assistantConnections",
+    "disconnectAssistant",
   ];
 
   // Criterion 20: a second member's extension reaches only their own library. The extension has
@@ -338,7 +344,7 @@ describe("every library stays private", () => {
       source: library.source,
       before: Date.now() + 86_400_000,
     });
-    expect(await marked.json()).toEqual({ marked: 0 });
+    expect(await marked.json()).toEqual({ marked: 0, ids: [] });
     const named = await send("POST", "/entries/read", { ids: [library.entry], read: true });
     expect(await named.json()).toEqual({ marked: 0 });
     // Lists narrowed to Alice's things come back empty.
@@ -346,6 +352,7 @@ describe("every library stays private", () => {
       `/items?collection=${library.collection}`,
       `/items?topic=${library.topic}`,
       `/entries?source=${library.source}`,
+      `/entries?q=${CANARY}`,
       `/search?q=${CANARY}`,
       `/search?q=keeping&collection=${library.collection}`,
       `/pages?q=${CANARY}`,
@@ -370,40 +377,6 @@ describe("every library stays private", () => {
       expect(response.status, o.id).toBe(401);
     }
   });
-
-  /**
-   * A queue message carries the person and the thing by id. One that names Alice's thing under
-   * Bob's account does nothing. A new stage does not compile until it has a message here.
-   */
-  const MESSAGES: {
-    [Stage in PipelineMessage["stage"]]: (bobId: string, a: Library) => PipelineMessage[];
-  } = {
-    snapshot: (userId, a) => [{ stage: "snapshot", userId, itemId: a.item }],
-    extract: (userId, a) => [{ stage: "extract", userId, itemId: a.item }],
-    transcribe: (userId, a) => [{ stage: "transcribe", userId, itemId: a.item }],
-    enrich: (userId, a) => [{ stage: "enrich", userId, itemId: a.item }],
-    visual: (userId, a) => [{ stage: "visual", userId, itemId: a.item, requested: true }],
-    media: (userId, a) => [
-      {
-        stage: "media",
-        userId,
-        itemId: a.item,
-        src: `https://media.example/${CANARY}.mp3`,
-        requested: true,
-      },
-    ],
-    picture: (userId, a) => [{ stage: "picture", userId, itemId: a.item, picture: "a".repeat(64) }],
-    connect: (userId, a) => [
-      { stage: "connect", userId, itemId: a.item, highlightId: a.highlight },
-    ],
-    index: (userId, a) => [{ stage: "index", userId, noteId: a.note }],
-    ground: (userId, a) => [{ stage: "ground", userId, pitchId: a.pitch, check: 1 }],
-    check: (userId, a) => [{ stage: "check", userId, sourceId: a.source }],
-    // Names no thing: it goes through the library of the person it names.
-    reembed: () => [],
-    // Names no thing either, and nobody asked for Bob's library to be moved: it does nothing.
-    move: (userId) => [{ stage: "move", userId }],
-  };
 
   it("a queue message cannot work on Alice's things under Bob's account", async () => {
     const before = await everythingOf(alice.id);
@@ -453,12 +426,14 @@ describe("every library stays private", () => {
     /** `refused`: the call names a thing of Alice's and must come back as a refusal. */
     const CALLS: Record<string, { call: Call; refused?: boolean }> = {
       search: { call: (b) => service.search(b.userId, { query: CANARY }) },
+      listItems: { call: (b) => service.listItems(b.userId, {}) },
+      listTags: { call: (b) => service.listTags(b.userId, {}) },
       readItem: { call: (b, a) => service.readItem(b.userId, { itemId: a.item }), refused: true },
       readHighlights: {
         call: (b, a) => service.readHighlights(b.userId, { itemId: a.item }),
         refused: true,
       },
-      listCollections: { call: (b) => service.listCollections(b.userId) },
+      listCollections: { call: (b) => service.listCollections(b.userId, {}) },
       save: { call: (b) => service.save(b, { url: "https://example.com/bobs-connector" }) },
       tag: { call: (b, a) => service.tag(b, { itemId: a.item, tags: ["bob"] }), refused: true },
       highlight: {
@@ -481,13 +456,13 @@ describe("every library stays private", () => {
           service.commentOnPage(b, { pageId: a.page, kind: "question", body: "Bob asks" }),
         refused: true,
       },
-      listAcquisitions: { call: (b) => service.listAcquisitions(b.userId) },
+      listAcquisitions: { call: (b) => service.listAcquisitions(b.userId, {}) },
       acceptAcquisition: {
         call: (b, a) => service.acceptAcquisition(b, { acquisitionId: a.acquisition }),
         refused: true,
       },
       listCards: { call: (b) => service.listCards(b.userId, {}) },
-      listSources: { call: (b) => service.listSources(b.userId) },
+      listSources: { call: (b) => service.listSources(b.userId, {}) },
       listEntries: {
         call: (b, a) => service.listEntries(b.userId, { sourceId: a.source }),
       },
@@ -502,6 +477,7 @@ describe("every library stays private", () => {
       "constructor",
       "signIn",
       "userActive",
+      "connectionEnded",
       "userGone",
       "fetch",
       "actions",

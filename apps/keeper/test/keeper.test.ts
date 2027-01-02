@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import removal from "../../api/src/account-removal.ts?raw";
 import {
   backUp,
+  type Chunk,
   FILE_PLACES,
   failure,
   type Manifest,
@@ -11,8 +12,9 @@ import {
   storeManifestKey,
 } from "../src/backup";
 import { goneFromLibrary, REPLACED } from "../src/gone";
-import { empty, type RestoreRequest, restore, STORES_TESTED } from "../src/restore";
-import { nextRows, pack, writeRows } from "../src/rows";
+import { troubles } from "../src/health";
+import { empty, MAY_BE_LOST, type RestoreRequest, restore, STORES_TESTED } from "../src/restore";
+import { hashOf, nextRows, pack, writeRows } from "../src/rows";
 import { inOrder, LEFT_OUT, readSchema, type Table } from "../src/schema";
 import type { Steps } from "../src/steps";
 import { inStore, useStores } from "../src/stores";
@@ -154,6 +156,17 @@ async function everythingOf(member: string, from = db): Promise<Record<string, u
   }
   return all;
 }
+
+/** Entries of the search index that the API finds: by their number, each under its own name. */
+const numbered = (member: string, from = db) =>
+  from
+    .prepare(
+      `SELECT COUNT(*) AS n FROM search_entries e JOIN search_index s ON s.rowid = e.entry
+         AND s.user_id = e.user_id AND s.kind = e.kind AND s.target_id = e.target_id
+         AND s.item_id = e.item_id WHERE e.user_id = ?`,
+    )
+    .bind(member)
+    .first("n");
 
 async function forget(member: Member, account = true): Promise<void> {
   const { tables } = await readSchema(db);
@@ -367,6 +380,51 @@ describe("the weekly test", () => {
     await backup();
   });
 
+  it("says so when files left the library while their rows stayed (#839)", async () => {
+    const members = [];
+    for (let n = 0; n <= MAY_BE_LOST; n++) members.push(await aMember(`Member ${n}`));
+    const manifest = await backup();
+    const files = members.map((member) => member.file);
+    await env.FILES.delete(files);
+    const night = await backup();
+    const row = await env.KEEPER.prepare("SELECT files_gone, files_lost FROM backups WHERE id = ?")
+      .bind(night.id)
+      .first();
+    expect(row).toEqual({ files_gone: files.length, files_lost: files.length });
+    expect(await troubles(env, Date.now())).toContainEqual({ what: "files" });
+    // Their copies are all there, in `gone/`: the backup is good, and the library is not.
+    for (const { id } of [manifest, night])
+      expect(await refused({ kind: "test", backup: id })).toContain("restore of files");
+    await put({ kind: "files" });
+    expect(await troubles(env, Date.now() + 1)).not.toContainEqual({ what: "files" });
+    expect(await put({ kind: "test", backup: night.id })).toMatchObject({ error: null });
+  });
+
+  it("says nothing of files whose rows went with them", async () => {
+    const members = [];
+    for (let n = 0; n <= MAY_BE_LOST; n++) members.push(await aMember(`Member ${n}`));
+    // What was heard so far of a recording is deleted once its transcript is whole.
+    const passing = `renditions/${members[0]?.id}/${members[0]?.item}/transcript.partial.json`;
+    await env.FILES.put(passing, "{}");
+    const before = await backup();
+    // An account that is being deleted loses its files first, and its rows in a later run.
+    const leaves = await aMember("Dee");
+    await backup();
+    await db.prepare("UPDATE users SET removal_at = 1 WHERE id = ?").bind(leaves.id).run();
+    await env.FILES.delete([passing, leaves.file, ...members.map((member) => member.file)]);
+    for (const { item } of members) {
+      await db.prepare("DELETE FROM snapshots WHERE item_id = ?").bind(item).run();
+      await db.prepare("DELETE FROM items WHERE id = ?").bind(item).run();
+    }
+    // Also in the test of a day on which they were still there.
+    expect(await put({ kind: "test", backup: before.id })).toMatchObject({ error: null });
+    const night = await backup();
+    const row = await env.KEEPER.prepare("SELECT files_gone, files_lost FROM backups WHERE id = ?")
+      .bind(night.id)
+      .first();
+    expect(row).toEqual({ files_gone: members.length + 2, files_lost: 0 });
+  });
+
   it("takes no day whose files could not be copied", async () => {
     await aMember("Ann");
     await backup();
@@ -465,6 +523,7 @@ describe("one member", () => {
     expect(now.snapshots).toHaveLength(1);
     expect(now.items?.[0]).toContain("Newer");
     expect(now.search_index).toHaveLength(1);
+    expect(await numbered(ann.id)).toBe(1);
   });
 
   it("gets the library of that day in place of a damaged one, which is kept", async () => {
@@ -644,6 +703,162 @@ describe("devices that follow the change log", () => {
   });
 });
 
+describe("what opens an account, or a page of it, to somebody", () => {
+  const identity = (ann: Member) => ({
+    id: id(),
+    user_id: ann.id,
+    provider: "google",
+    subject: id(),
+    created_at: 1,
+  });
+  const passkey = (ann: Member) => ({
+    id: id(),
+    user_id: ann.id,
+    public_key: "pQECAyYgASFYIA",
+    counter: 0,
+    created_at: 2,
+  });
+  /** An account with every one of them, and what they are called. */
+  async function open(name: string) {
+    const ann = await aMember(name);
+    await insert("identities", identity(ann));
+    await insert("push_devices", {
+      id: id(),
+      user_id: ann.id,
+      endpoint: `https://push.test/${id()}`,
+      p256dh: "",
+      auth: "",
+      time_zone: "UTC",
+      name: "Phone",
+      created_at: 1,
+    });
+    await insert("push_sends", { user_id: ann.id, last_push_at: 1 });
+    const share = id();
+    await insert("reports", {
+      id: share,
+      user_id: ann.id,
+      item_id: ann.item,
+      note: "what is wrong",
+      activity_id: id(),
+      created_at: 1,
+      updated_at: 1,
+      expires_at: Date.now() + 1e9,
+    });
+    await insert("report_marks", { id: share, user_id: ann.id, expires_at: Date.now() + 1e9 });
+    return ann;
+  }
+  const CLOSED = ["credentials", "identities", "push_devices", "push_sends"];
+  const SHARED = ["reports", "report_marks"];
+  // Nobody opens these pages, which is a trouble of its own after three days (health.test.ts).
+  afterEach(async () => {
+    for (const table of SHARED) await db.prepare(`DELETE FROM ${table}`).run();
+  });
+  async function close(ann: Member) {
+    for (const table of [...CLOSED, ...SHARED])
+      await db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(ann.id).run();
+  }
+  const counts = async (ann: Member, from = db) => {
+    const found: Record<string, number> = {};
+    for (const table of [...CLOSED, ...SHARED])
+      found[table] =
+        (
+          await from
+            .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`)
+            .bind(ann.id)
+            .first<{ n: number }>()
+        )?.n ?? 0;
+    return found;
+  };
+  const NONE = Object.fromEntries([...CLOSED, ...SHARED].map((table) => [table, 0]));
+
+  it.each([false, true])("stays as its member left it (replace: %s)", async (replace) => {
+    const ann = await open("Ann");
+    const manifest = await backup();
+    await close(ann);
+    const added = passkey(ann);
+    await insert("credentials", added);
+    await db.prepare("DELETE FROM snapshots WHERE user_id = ?").bind(ann.id).run();
+    const asked = { kind: "member", member: ann.id, backup: manifest.id, replace } as const;
+    expect(await put(asked)).toMatchObject({ error: null, skipped: 0 });
+    expect(await counts(ann)).toEqual({ ...NONE, credentials: 1 });
+    expect(
+      await db.prepare("SELECT id FROM credentials WHERE user_id = ?").bind(ann.id).first(),
+    ).toEqual({ id: added.id });
+    expect((await everythingOf(ann.id)).snapshots).toHaveLength(1);
+  });
+
+  it("ends an open share when the library it is of is replaced", async () => {
+    const ann = await open("Ann");
+    const manifest = await backup();
+    const asked = { kind: "member", member: ann.id, backup: manifest.id } as const;
+    await put(asked);
+    expect(await counts(ann)).toMatchObject({ reports: 1, report_marks: 1 });
+    expect(await put({ ...asked, replace: true })).toMatchObject({ error: null });
+    expect(await counts(ann)).toMatchObject({ credentials: 1, reports: 0, report_marks: 0 });
+  });
+
+  it("comes back with an account that was gone, without its shares", async () => {
+    const ann = await open("Ann");
+    const manifest = await backup();
+    await forget(ann);
+    const asked = { kind: "member", member: ann.id, backup: manifest.id, deleted: true } as const;
+    expect(await put(asked)).toMatchObject({ error: null });
+    expect(await counts(ann)).toEqual({
+      ...NONE,
+      ...Object.fromEntries(CLOSED.map((table) => [table, 1])),
+    });
+    expect(
+      await db.prepare("SELECT public_key FROM credentials WHERE user_id = ?").bind(ann.id).first(),
+    ).toEqual({ public_key: "pQECAyYgASFYIGZyb20tYS10ZXN0" });
+  });
+
+  it("is the newest backup's when everything comes back from an older day", async () => {
+    const ann = await open("Ann");
+    const manifest = await backup();
+    await close(ann);
+    const added = passkey(ann);
+    await insert("credentials", added);
+    // Joined since: not among that day's accounts, and so neither are their sign-ins.
+    const ben = await open("Ben");
+    // Two pages shared since: one of that day, and one that was saved after it.
+    const later = id();
+    const at = { user_id: ann.id, created_at: 1, updated_at: 1 };
+    await insert("items", { ...at, id: later, url: "https://example.test/new", status: "ready" });
+    for (const item of [ann.item, later])
+      await insert("reports", {
+        ...at,
+        id: id(),
+        item_id: item,
+        activity_id: id(),
+        expires_at: Date.now() + 1e9,
+      });
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await backup();
+    const into = async (request: Partial<RestoreRequest>) => {
+      await empty(env.TRIAL);
+      await env.TRIAL.batch(manifest.schema.sql.map((sql) => env.TRIAL.prepare(sql)));
+      const instance = id();
+      await restore({ ...env, LIBRARY_DB: env.TRIAL }, atOnce, instance, {
+        kind: "database",
+        backup: manifest.id,
+        ...request,
+      });
+      expect(await outcome(instance)).toMatchObject({ error: null, skipped: 0 });
+      return { ann: await counts(ann, env.TRIAL), ben: await counts(ben, env.TRIAL) };
+    };
+    expect(await into({})).toEqual({
+      ann: { ...NONE, credentials: 1, reports: 1 },
+      ben: NONE,
+    });
+    expect(
+      await env.TRIAL.prepare("SELECT id FROM credentials WHERE user_id = ?").bind(ann.id).first(),
+    ).toEqual({ id: added.id });
+    // When the deletion was the damage, the day is taken as it was.
+    expect((await into({ deleted: true })).ann).toMatchObject({ identities: 1, push_devices: 1 });
+    await empty(env.TRIAL);
+  });
+});
+
 describe("what was deleted for good since", () => {
   /** Another item, with a highlight. */
   async function another(ann: Member) {
@@ -711,6 +926,7 @@ describe("what was deleted for good since", () => {
     expect(now.items).toHaveLength(2);
     expect(now.highlights).toHaveLength(1);
     expect(now.search_index).toHaveLength(2);
+    expect(await numbered(ann.id)).toBe(2);
     expect(JSON.stringify({ ...now, changes: [] })).not.toContain(own.item);
     expect(JSON.stringify(now)).toContain(waits.item);
     // Its ids are not kept with the keeper either.
@@ -900,6 +1116,7 @@ describe("a library in a store of its own", () => {
     const done = await put({ kind: "member", member: ann.id, backup: manifest.id });
     expect(done).toMatchObject({ error: null, skipped: 0 });
     expect(await everythingOf(ann.id, stores)).toEqual(before);
+    expect(await numbered(ann.id, stores)).toBe(1);
     // Nothing of the library went to the database, and nobody else was touched.
     expect(await inDatabase(ann.id)).toEqual([]);
     expect(await everythingOf(ben.id, stores)).toEqual(benBefore);
@@ -1022,6 +1239,7 @@ describe("a library in a store of its own", () => {
     // His is in the database, whole, as that day.
     expect(await storeOf(ben.id)).toBe("shared");
     expect(await everythingOf(ben.id, env.TRIAL)).toEqual(await everythingOf(ben.id));
+    expect(await numbered(ben.id, env.TRIAL)).toBe(1);
     await empty(env.TRIAL);
 
     // A store that cannot be asked is not a reason to stop: the newest backup answers for it.
@@ -1207,6 +1425,46 @@ describe("a library in a store of its own", () => {
     expect(await refused(asked)).toContain("cannot reach");
   });
 
+  it("ends a run that failed with words that name nobody and quote nothing", async () => {
+    const ann = await aMember("Ann");
+    await move(ann);
+    const manifest = await backup();
+    const copy = await storeCopy(manifest.id, ann.id);
+    const chunk = copy?.chunks.items?.[0] as Chunk;
+    const ends = async () => {
+      const instance = id();
+      const request = { kind: "member", member: ann.id, backup: manifest.id } as const;
+      const said = await restore(env, atOnce, instance, request).then(
+        () => "",
+        (error: Error) => error.message,
+      );
+      // The run says what the keeper's own list says.
+      expect((await outcome(instance))?.error).toBe(said);
+      expect(said).not.toContain(ann.id);
+      expect(said).not.toContain("secret");
+      return said;
+    };
+    // No JSON, though the hash is right: written wrong, and not changed since.
+    const lines = ["a secret word"];
+    await spoil(chunk.key, lines);
+    const key = storeManifestKey(manifest.id, ann.id);
+    const wrong = {
+      ...copy,
+      chunks: { ...copy?.chunks, items: [{ ...chunk, hash: await hashOf(lines) }] },
+    };
+    await env.BACKUPS.put(key, JSON.stringify(wrong));
+    expect(await ends()).toBe("a part of the backup could not be read");
+
+    await env.BACKUPS.put(key, JSON.stringify(copy));
+    expect(await ends()).toBe(
+      `a part of the backup was changed: items of a store, up to row ${chunk.last}`,
+    );
+    await env.BACKUPS.delete(chunk.key);
+    expect(await ends()).toBe(
+      `a part of the backup is missing: items of a store, up to row ${chunk.last}`,
+    );
+  });
+
   it("is in the weekly test, a few stores at a time", async () => {
     const members = [];
     for (let n = 0; n <= STORES_TESTED; n++) {
@@ -1223,6 +1481,9 @@ describe("a library in a store of its own", () => {
     expect(done).toMatchObject({ error: null, skipped: 0 });
     expect(done?.rows).toBeGreaterThan(ofDatabase);
     expect((await readSchema(env.TRIAL)).tables).toEqual([]);
+
+    // Their files are looked for too: each of these libraries has one.
+    expect(done?.files).toBeGreaterThanOrEqual(STORES_TESTED);
 
     // A part of every copy is changed: whichever stores have their turn, the test fails.
     for (const member of members) {
@@ -1391,6 +1652,11 @@ describe("rows as text", () => {
       error = thrown;
     }
     expect(failure(error)).not.toContain("secret");
+    // As a step hands it on: a plain error with the same words.
+    expect(failure(new Error((error as Error).message))).not.toContain("secret");
+    expect(failure(new Error(`no answer in "store ${id()} 2"`))).toBe(
+      'no answer in "store (an id) 2"',
+    );
   });
 });
 

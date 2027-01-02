@@ -1,18 +1,21 @@
 /** The calls of the API for the subscriptions and their entries. */
 import { unwrap } from "@library/api-client";
 import {
+  type CheckSources,
   ConnectorList,
   Entry,
   EntryContent,
   EntryList,
   type EntryQuery,
   EntrySaved,
+  FolderUpdated,
   type MarkAllRead,
   MarkedRead,
   Source,
   SourceDiscovery,
   SourceImport,
   SourceList,
+  SourcesChecked,
   type SourceUpdate,
 } from "@library/schema";
 import { type Core, json } from "./core";
@@ -28,7 +31,8 @@ export interface FeedsApi {
   /** Makes a source of a page that leads to none, to look at before subscribing (decision 1012). */
   makeSource(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
   unsubscribe(id: string): Promise<void>;
-  checkSource(id: string): Promise<void>;
+  /** Checks a source, a folder's sources or all of them now; answers which were asked for. */
+  checkSources(scope: CheckSources): Promise<SourcesChecked>;
   entries(query?: Partial<EntryQuery>): Promise<EntryList>;
   /** Saves an entry as an item. */
   saveEntry(id: string): Promise<EntrySaved>;
@@ -39,6 +43,10 @@ export interface FeedsApi {
   markEntryRead(id: string, read: boolean): Promise<Entry>;
   /** Marks a list's unread entries read, up to the newest one the list had loaded. */
   markAllRead(body: MarkAllRead): Promise<MarkedRead>;
+  /** Marks the entries it names, 500 at most, read or unread. */
+  markTheseRead(ids: string[], read: boolean): Promise<MarkedRead>;
+  /** Renames a folder, or takes it apart where the name is null (decision 1689). */
+  updateFolder(folder: string, name: string | null): Promise<FolderUpdated>;
   updateSource(id: string, update: SourceUpdate): Promise<Source>;
   /** Subscribes to every source in a connector's list file (OPML for feeds). */
   importSources(kind: string, file: File): Promise<SourceImport>;
@@ -69,8 +77,8 @@ export const feedsApi = ({ client, id }: Core): FeedsApi => ({
   async unsubscribe(sourceId) {
     await unwrap(client.DELETE("/sources/{id}", id(sourceId)));
   },
-  async checkSource(sourceId) {
-    await unwrap(client.POST("/sources/{id}/check", id(sourceId)));
+  async checkSources(scope) {
+    return SourcesChecked.parse(await unwrap(client.POST("/sources/check", { body: json(scope) })));
   },
   async entries(query = {}) {
     const params = Object.fromEntries(
@@ -105,6 +113,16 @@ export const feedsApi = ({ client, id }: Core): FeedsApi => ({
   },
   async markAllRead(body) {
     return MarkedRead.parse(await unwrap(client.POST("/entries/read", { body: json(body) })));
+  },
+  async markTheseRead(ids, read) {
+    return MarkedRead.parse(
+      await unwrap(client.POST("/entries/read", { body: json({ ids, read }) })),
+    );
+  },
+  async updateFolder(folder, name) {
+    return FolderUpdated.parse(
+      await unwrap(client.POST("/sources/folder", { body: json({ folder, name }) })),
+    );
   },
   async updateSource(sourceId, update) {
     return Source.parse(

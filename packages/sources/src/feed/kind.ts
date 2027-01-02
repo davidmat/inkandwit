@@ -5,6 +5,7 @@
  * feed sent it or as its page. The rule is measured on the feed corpus, where every entry is
  * labelled by hand, and must class at least 90% of them like their label (decision 446).
  */
+import { enclosureKind } from "@library/schema/enclosures";
 import type { ContentKind } from "../connector";
 
 /** What the rule reads of an entry. */
@@ -50,10 +51,10 @@ export function contentKind(entry: Classed, uniform = false): ContentKind {
   const image = /<img\b/i.test(html);
   // A post without a title (a social or micro-blog post) is whole however short.
   if (!entry.title && words > 0) return "full";
+  // Audio or video is the piece; the text, if there is any, is its notes.
+  if (entry.enclosures.some(isMedia)) return "full";
   if (!image && (words === 0 || LINK_ONLY.test(text))) return "none";
   if (!image && words <= 4 && !/[.!?…]$/u.test(text)) return "none";
-  // Audio or video is the piece; the text is its notes.
-  if (entry.enclosures.some(isMedia)) return "full";
   const paragraphs = paragraphCount(html, text);
   if (endsTruncated(text, paragraphs)) return "excerpt";
   if (uniform) return "excerpt";
@@ -85,7 +86,7 @@ function cutToLength(entries: Classed[]): boolean {
 
 function isMedia(enclosure: { url: string; type: string | null }): boolean {
   return (
-    /^(?:audio|video)\//.test(enclosure.type ?? "") ||
+    /^(?:audio|video)$/.test(enclosureKind(enclosure)) ||
     /^https?:\/\/(?:www\.)?youtube\.com\/(?:v|embed|watch)\b/.test(enclosure.url)
   );
 }

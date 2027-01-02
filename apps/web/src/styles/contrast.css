@@ -32,6 +32,11 @@
     outline-offset: -2px;
   }
 
+  /* A heading of the contents has a line beside it only where the reader is. */
+  .rail-contents button:not([aria-current]) {
+    border-left-color: Canvas;
+  }
+
   /* Every tab is given an underline, which is how the one that is open is told. */
   .view-tabs a:not([aria-current="page"]) {
     border-bottom-color: Canvas;

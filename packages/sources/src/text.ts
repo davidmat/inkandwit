@@ -125,12 +125,37 @@ export function truncate(text: string, max: number): string {
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-/** A short, stable hash of a string (FNV-1a, 64 bits as hex), for keys built from content. */
+/**
+ * A short, stable hash of a string (FNV-1a, 64 bits as hex), for keys built from content. Counted
+ * in two halves of 32 bits: with one big integer a large feed took a second of every check.
+ */
 export function hashText(text: string): string {
-  let hash = 0xcbf29ce484222325n;
+  let high = 0xcbf29ce4;
+  let low = 0x84222325;
   for (let i = 0; i < text.length; i++) {
-    hash ^= BigInt(text.charCodeAt(i));
-    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+    low = (low ^ text.charCodeAt(i)) >>> 0;
+    // Times the prime, 2^40 + 0x1b3.
+    const product = low * 0x1b3;
+    high = (high * 0x1b3 + Math.floor(product / 0x100000000) + low * 0x100) % 0x100000000;
+    low = product >>> 0;
   }
-  return hash.toString(16).padStart(16, "0");
+  return high.toString(16).padStart(8, "0") + low.toString(16).padStart(8, "0");
+}
+
+const FORMATTING =
+  /<\/?(?:a|abbr|b|big|br|cite|code|em|font|i|mark|q|s|small|span|strong|sub|sup|u|wbr)(?:\s[^<>]*)?\/?>/gi;
+
+/**
+ * A title as one line. RSS does not say whether a title is text or markup, so feeds write both:
+ * entities written twice are decoded once more, and the tags that only dress a few words go, while
+ * a title about `<video>` keeps its word.
+ */
+export function titleLine(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const line = text.replace(FORMATTING, (tag) => (/^<br/i.test(tag) ? " " : ""));
+  return oneLine(
+    /&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/i.test(line)
+      ? decodeHTML(line).replace(FORMATTING, "")
+      : line,
+  );
 }

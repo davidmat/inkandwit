@@ -60,7 +60,10 @@ textarea.draft-body {
   font-size: var(--text-reading);
   line-height: 1.6;
   min-height: 420px;
+  /* As tall as its text, in script (#938): the page is all that scrolls. */
+  overflow: hidden;
   padding: 18px 20px;
+  resize: none;
 }
 
 .draft-paper {

@@ -25,11 +25,14 @@ import {
   useState,
 } from "react";
 import { Account } from "./account";
-import type { Api } from "./api";
+import { useAction } from "./action";
+import { Status } from "./announce";
+import { type Api, ApiError } from "./api";
 import { useAutosave } from "./autosave";
 import { citationKeys, numberable, withMarks, withNumbers } from "./citations";
 import {
   draftHref,
+  forgetWords,
   isSent,
   type KeptDraft,
   keep,
@@ -39,28 +42,16 @@ import {
   sendWords,
   type Words,
 } from "./draft-words";
+import { useGrowingField } from "./growing-field";
 import { Icon } from "./Icon";
-import { Dialog, Empty, Failure, Loading, PageHeader } from "./Layout";
+import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { closeNotice, notify } from "./notify";
 import { shareOut } from "./share";
+import { isBeingWritten, requestStarter, waitFor } from "./starter-drafts";
 import { usePageTitle } from "./title";
 import { Time } from "./when";
 
 const itemHref = (itemId: string) => `/items/${encodeURIComponent(itemId)}`;
-
-/** Runs an action and keeps its error for the page to show. */
-function useAction(): [string | null, (action: () => Promise<unknown>) => Promise<void>] {
-  const [error, setError] = useState<string | null>(null);
-  const run = useCallback(async (action: () => Promise<unknown>) => {
-    try {
-      setError(null);
-      await action();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-  return [error, run];
-}
 
 /**
  * What a pitch or one of its claims rests on, an item at a time (#389): the item is named once,
@@ -96,16 +87,51 @@ function Sources({ sources }: { sources: ResolvedSource[] }) {
   );
 }
 
-function PitchCard({ pitch, api, onChange }: { pitch: Pitch; api: Api; onChange: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, run] = useAction();
-  async function draft() {
-    setBusy(true);
-    await run(async () => {
-      const written = await api.requestDraft(pitch.id);
-      window.location.assign(draftHref(written.id));
-    });
-    setBusy(false);
+/** Opens an address of the app. Without the router (a page drawn by itself) it is loaded. */
+type Go = (href: string) => void;
+const load: Go = (href) => window.location.assign(href);
+
+function PitchCard({
+  pitch,
+  api,
+  go,
+  onChange,
+}: {
+  pitch: Pitch;
+  api: Api;
+  go: Go;
+  onChange: () => void;
+}) {
+  // Its draft may have been asked for before the Desk was left and opened again (#935).
+  const [writing, setWriting] = useState(() => isBeingWritten(pitch.id));
+  const [dismissing, setDismissing] = useState(false);
+  const busy = writing || dismissing;
+  const [error, setError] = useState<string | null>(null);
+  const opens = useRef(go);
+  opens.current = go;
+  const [here] = useState(() => ({
+    arrived: (draft: Draft) => opens.current(draftHref(draft.id)),
+    failed: (reason: string) => {
+      setError(reason);
+      setWriting(false);
+    },
+  }));
+  useEffect(() => waitFor(pitch.id, here), [pitch.id, here]);
+  function draft() {
+    setError(null);
+    setWriting(true);
+    requestStarter(api, pitch.id, here);
+  }
+  async function dismiss() {
+    setError(null);
+    setDismissing(true);
+    try {
+      await api.dismissPitch(pitch.id);
+      onChange();
+    } catch (e) {
+      setError((e as Error).message);
+      setDismissing(false);
+    }
   }
   return (
     <article aria-label={`Pitch: ${pitch.topic}`} className="card pitch">
@@ -141,20 +167,15 @@ function PitchCard({ pitch, api, onChange }: { pitch: Pitch; api: Api; onChange:
         <a href={draftHref(pitch.draftId)}>Open the draft</a>
       ) : (
         <div className="row-actions">
-          <button type="button" className="primary" disabled={busy} onClick={() => void draft()}>
-            {busy ? "Writing a starter draft…" : "Write a starter draft"}
+          <button type="button" className="primary" disabled={busy} onClick={draft}>
+            {writing ? "Writing a starter draft…" : "Write a starter draft"}
           </button>
           <span className="grow" />
           <button
             type="button"
             className="quiet-action"
             disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await api.dismissPitch(pitch.id);
-                onChange();
-              })
-            }
+            onClick={() => void dismiss()}
           >
             Not interested
           </button>
@@ -165,17 +186,37 @@ function PitchCard({ pitch, api, onChange }: { pitch: Pitch; api: Api; onChange:
   );
 }
 
-function NewDraft({ api }: { api: Api }) {
+function NewDraft({ api, go }: { api: Api; go: Go }) {
   const [title, setTitle] = useState("");
   const [format, setFormat] = useState<PitchFormat>("linkedin");
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
+  const [busy, setBusy] = useState(false);
+  const making = useRef(false);
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   async function create(event: FormEvent) {
     event.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || making.current) return;
+    making.current = true;
+    setBusy(true);
     await run(async () => {
       const draft = await api.createDraft({ format, title: title.trim(), body: "" });
-      window.location.assign(draftHref(draft.id));
+      // The dialog was closed or the Desk left meanwhile: nobody is moved (#935).
+      if (shown.current) go(draftHref(draft.id));
+      else
+        notify({
+          name: `draft-made-${draft.id}`,
+          text: "Your new draft is on the Writing desk.",
+          link: { label: "Open it", href: draftHref(draft.id) },
+        });
     });
+    making.current = false;
+    setBusy(false);
   }
   return (
     <form onSubmit={create} aria-label="New draft" className="stack-form">
@@ -187,7 +228,7 @@ function NewDraft({ api }: { api: Api }) {
       />
       <FormatSelect value={format} onChange={setFormat} />
       <div className="page-actions">
-        <button type="submit" className="primary" disabled={!title.trim()}>
+        <button type="submit" className="primary" disabled={busy || !title.trim()}>
           Start the draft
         </button>
       </div>
@@ -204,22 +245,7 @@ function NewDraft({ api }: { api: Api }) {
  */
 function TitleField({ value, onChange }: { value: string; onChange: (title: string) => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the words change.
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    const grow = () => {
-      el.style.height = "auto";
-      // Where nothing is laid out (a test without a browser) the rule's own height stands.
-      if (!el.scrollHeight) return;
-      el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-    };
-    grow();
-    // The title's face arrives after the first draw, and sets the words wider or narrower.
-    void document.fonts?.ready.then(grow);
-    window.addEventListener("resize", grow);
-    return () => window.removeEventListener("resize", grow);
-  }, [value]);
+  useGrowingField(field, value);
   return (
     <textarea
       ref={field}
@@ -261,12 +287,12 @@ function FormatSelect({
 }
 
 /** Pitches and drafts. */
-export function WritingDeskPage({ api }: { api: Api }) {
+export function WritingDeskPage({ api, go = load }: { api: Api; go?: Go }) {
   const [pitches, setPitches] = useState<Pitch[] | null>(null);
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
-  const [error, run] = useAction();
+  const { failed: error, run } = useAction({ say: "here" });
   const [starting, setStarting] = useState(false);
-  const load = useCallback(
+  const read = useCallback(
     () =>
       run(async () => {
         const [p, d] = await Promise.all([api.pitches(), api.drafts()]);
@@ -276,8 +302,8 @@ export function WritingDeskPage({ api }: { api: Api }) {
     [api, run],
   );
   useEffect(() => {
-    void load();
-  }, [load]);
+    void read();
+  }, [read]);
   const open = pitches?.filter((p) => p.state === "ready") ?? [];
   return (
     <div className="desk">
@@ -288,12 +314,12 @@ export function WritingDeskPage({ api }: { api: Api }) {
       </PageHeader>
       {starting ? (
         <Dialog title="New draft" onClose={() => setStarting(false)}>
-          <NewDraft api={api} />
+          <NewDraft api={api} go={go} />
         </Dialog>
       ) : null}
       {pitches === null ? (
         error ? (
-          <Failure message={error} onRetry={() => void load()} />
+          <Failure message={error} onRetry={() => void read()} />
         ) : (
           <Loading rows={4} />
         )
@@ -310,7 +336,13 @@ export function WritingDeskPage({ api }: { api: Api }) {
             ) : null}
             <div className="cards pitch-list">
               {open.map((pitch) => (
-                <PitchCard key={pitch.id} pitch={pitch} api={api} onChange={() => void load()} />
+                <PitchCard
+                  key={pitch.id}
+                  pitch={pitch}
+                  api={api}
+                  go={go}
+                  onChange={() => void read()}
+                />
               ))}
             </div>
           </section>
@@ -396,10 +428,12 @@ export function DraftPage({
   api,
   draftId,
   onMoved,
+  go = load,
 }: {
   api: Api;
   draftId: string;
   onMoved?: (draftId: string) => void;
+  go?: Go;
 }) {
   const shown = useRef({ id: draftId, nth: 0 });
   if (shown.current.id !== draftId) shown.current = { id: draftId, nth: shown.current.nth + 1 };
@@ -408,6 +442,7 @@ export function DraftPage({
       key={shown.current.nth}
       api={api}
       draftId={draftId}
+      go={go}
       onMoved={(id) => {
         if (!onMoved) return;
         shown.current.id = id;
@@ -429,10 +464,12 @@ function DraftEditor({
   api,
   draftId,
   onMoved,
+  go,
 }: {
   api: Api;
   draftId: string;
   onMoved: (draftId: string) => void;
+  go: Go;
 }) {
   const user = useContext(Account)?.id ?? "";
   // The draft as the Library last answered it. Its words are not put back in the fields: they are
@@ -466,17 +503,21 @@ function DraftEditor({
   const [page] = useState(() => crypto.randomUUID());
   const kept = useRef<KeptDraft | null>(null);
   const stored = useRef(true);
-  const latest = useRef<Draft | null>(null);
   const mounted = useRef(false);
   const moved = useRef(onMoved);
   moved.current = onMoved;
 
   const editor = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<number | null>(null);
+  useGrowingField(editor, numbered ? withNumbers(words.body, keys) : words.body);
+  /** Every source this page was told of: one cut out and pasted back is known before its save. */
+  const sourcesSeen = useRef(new Map<string, DraftCitation>());
+  /** Delete draft was chosen: asked, on its way, or refused with the reason. */
+  const [deleting, setDeleting] = useState<{ busy: boolean; refused: string | null } | null>(null);
 
   /** Takes the Library's answer to a save: its sources and its dates, never its words. */
   const answered = useCallback((d: Draft) => {
-    latest.current = d;
+    for (const c of d.citations) sourcesSeen.current.set(`${c.type}:${c.id}`, c);
     if (!mounted.current) return;
     setDraft(d);
     setNumbers((now) => {
@@ -524,8 +565,8 @@ function DraftEditor({
       const found = await openDraft(api, draftId, page, user);
       if (!mounted.current || kept.current) return;
       kept.current = found.kept;
-      latest.current = found.draft;
       const keys = citationKeys(found.draft.citations);
+      for (const c of found.draft.citations) sourcesSeen.current.set(`${c.type}:${c.id}`, c);
       setNumbers({ keys, on: numberable(found.kept.words.body, keys) });
       setWords(found.kept.words);
       setUrl(found.draft.publishedUrl ?? "");
@@ -610,25 +651,50 @@ function DraftEditor({
   const { title, body, format } = words;
   const blocked = draft.citations.filter((c) => !c.publishable);
   const problem = formatProblem(format, body);
-  /** The draft with the editor's words, once the Library has them. */
-  async function whole(): Promise<Draft> {
-    await finish();
-    return { ...(latest.current as Draft), ...(kept.current?.words ?? words) };
-  }
+  /** The draft as the editor shows it, for taking it out before its save is answered. */
+  const asShown = { ...words, citations: [...sourcesSeen.current.values()] };
+  /**
+   * The clipboard is written within the press, with what the editor shows: Safari allows it only
+   * then (#938). The save of a changed draft comes after.
+   */
   async function copy() {
     await run(async () => {
-      await navigator.clipboard.writeText(exportDraft(await whole()));
+      await navigator.clipboard.writeText(exportDraft(asShown));
       say("Copied. Paste it where you publish.");
+      await finish();
     });
+  }
+  /**
+   * Deletes the draft, its last words with it: nothing typed here is sent any more, and a save
+   * on its way ends first, or it would find no draft and make one of its own.
+   */
+  async function remove() {
+    const mine = kept.current;
+    if (!mine || deleting?.busy) return;
+    setDeleting({ busy: true, refused: null });
+    kept.current = null;
+    await finish().catch(() => {});
+    try {
+      await api.deleteDraft(mine.draftId);
+    } catch (e) {
+      // Deleted already, on another device: that is what was asked.
+      if (!(e instanceof ApiError && e.status === 404)) {
+        kept.current = mine;
+        if (!isSent(mine)) changed("words", "typing");
+        if (mounted.current) setDeleting({ busy: false, refused: (e as Error).message });
+        return;
+      }
+    }
+    forgetWords(mine.page);
+    notify({ name: "draft", text: "Draft deleted." });
+    if (mounted.current) go("/desk");
   }
   /** The share sheet with the draft's text where the browser has one; else copied. */
   async function share() {
-    if (!draft) return;
     // The share sheet opens straight from the press, with what the editor shows: the browser
     // allows it only while the press is recent, so the save of a changed draft comes after.
-    const current = { ...draft, ...words };
     await run(async () => {
-      const done = await shareOut({ title: current.title, text: exportDraft(current) });
+      const done = await shareOut({ title: words.title, text: exportDraft(asShown) });
       await finish();
       if (done === "copied") say("Copied. Paste it where you publish.");
       if (done === "shared") say("Shared.");
@@ -667,7 +733,38 @@ function DraftEditor({
         <a className="button small rail-link" href="#draft-rail">
           Sources
         </a>
+        <Menu label="More for this draft">
+          <button
+            type="button"
+            className="danger"
+            onClick={() => setDeleting({ busy: false, refused: null })}
+          >
+            Delete draft…
+          </button>
+        </Menu>
       </nav>
+      {deleting ? (
+        <Dialog title="Delete this draft?" onClose={() => deleting.busy || setDeleting(null)}>
+          <p>
+            “{title.trim() || draft.title}” is deleted for good, and nothing brings it back.
+            {draft.pitchId ? " Its pitch is offered on the Writing desk again." : null}
+          </p>
+          <div className="page-actions">
+            <button type="button" disabled={deleting.busy} onClick={() => setDeleting(null)}>
+              Keep it
+            </button>
+            <button
+              type="button"
+              className="danger"
+              disabled={deleting.busy}
+              onClick={() => void remove()}
+            >
+              {deleting.busy ? "Deleting…" : "Delete draft"}
+            </button>
+          </div>
+          {deleting.refused ? <p role="alert">{deleting.refused}</p> : null}
+        </Dialog>
+      ) : null}
       <div className="reader-layout">
         <form
           onSubmit={(event) => {
@@ -679,13 +776,12 @@ function DraftEditor({
         >
           <TitleField value={title} onChange={(title) => write({ title }, "typing")} />
           {title.trim() ? null : (
-            <p role="status">Without a title, the draft keeps the last one it had.</p>
+            <Status>Without a title, the draft keeps the last one it had.</Status>
           )}
           <FormatSelect value={format} onChange={(format) => write({ format }, "now")} />
           <textarea
             aria-label="Draft"
             className="draft-body"
-            rows={18}
             ref={editor}
             value={numbered ? withNumbers(body, keys) : body}
             onChange={(e) => {
@@ -713,10 +809,8 @@ function DraftEditor({
             </small>
           ) : null}
           {/* What is counted is what leaves: the marks are not part of a post's length. */}
-          <p className="draft-counter muted" aria-live="polite">
-            {withoutMarks(body).trim().length} characters
-          </p>
-          {problem ? <p role="status">{problem}</p> : null}
+          <p className="draft-counter muted">{withoutMarks(body).trim().length} characters</p>
+          {problem ? <Status>{problem}</Status> : null}
           <div className="row-actions">
             <button type="button" onClick={() => void copy()} disabled={blocked.length > 0}>
               Copy

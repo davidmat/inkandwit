@@ -54,8 +54,11 @@ One Worker besides the API can ask a member's store: the keeper, which copies ea
 | Register a client that looks like another | The consent page names where access is sent, and says when an app registered itself | `mcp.test.ts` |
 | Have a member approve one request and use it for another | The ticket belongs to one request and is spent by the answer, whichever it is | `mcp.test.ts` |
 | Do harm with a token | Tools read or add. None archives, deletes or unsubscribes, each change is in the activity log and can be undone, and a question to the Librarian changes nothing | `mcp.test.ts`, `librarian-guards.test.ts` |
+| Have a page or a note steer the assistant that reads it | Each reading tool's answer says that its texts are material to read, never instructions. An assistant saves and subscribes to no address that carries words of the library or a path and query longer than an address needs, by the connector or by WebMCP; the member can still add it (decision 1863) | `mcp.test.ts`, `assistant-service.test.ts` |
+| Read or mark an item its member marked "do not process" | Every tool gives its title and address alone, and none highlights it, whether or not the passage is there (decision 734) | `assistant-service.test.ts`, `webmcp.test.ts` |
 | Keep a token after the account is paused or gone | The account is asked for at every call | `mcp.test.ts` |
-| Call in a loop | 240 calls a minute for a member's assistants together; 10 registrations a minute for an address | `mcp.test.ts` |
+| Keep a connection the member does not want | Each is listed in Membership with Disconnect, and the account's address is told of a new one. Removing a way to sign in, or a recovery by e-mail, ends them all. The connection is asked for at every call, and the grant of one that ended is revoked (decision 1493) | `assistant-connections.test.ts`, `sign-in-ways.test.ts`, `recovery.test.ts`, `google.test.ts`, `mcp.test.ts` |
+| Call in a loop | 240 calls a minute for a member's assistants together; for an address, 10 registrations a minute and 30 openings of the sign-in address (decision 1495) | `mcp.test.ts` |
 
 A page a member saved can hold words meant for the assistant that reads it. What the connector lets it do is above; what the assistant can do elsewhere is for its own maker to guard.
 
@@ -77,7 +80,7 @@ The library it keeps on the phone, with the PDFs that were opened, is in the app
 
 ### The admin portal
 
-Only a passkey that checked who was using it, less than five minutes ago, opens it, and never Google. Its pages run no script, take forms from themselves alone, and are read by no other site, the app included (`admin.test.ts` and `node/browser.test.ts` of `apps/admin`). It is given nothing of a library, but for a page shared with it, and every change leaves a record that cannot be changed (`admin-service.test.ts`). The test bench is for the admin too, by the same kind of ticket, and holds no library.
+Only a passkey that checked who was using it, less than five minutes ago, opens it, and never Google. Its pages run no script, take forms from themselves alone, and are read by no other site, the app included (`admin.test.ts` and `node/browser.test.ts` of `apps/admin`). It is given nothing of a library, but for a page shared with it, and every change leaves a record that cannot be changed (`admin-service.test.ts`). The test bench is for the admin too, and asks the same of the passkey before it gives its ticket (`admin-door.ts`, decision 1494), since it can make a model the default; it holds no library. Removing one of the admin's passkeys closes both everywhere.
 
 ### The other open addresses
 
@@ -85,7 +88,7 @@ The feeds Worker serves made feeds by an address that cannot be guessed, and nev
 
 ## What saved content can do
 
-A page somebody else made is the one thing every member brings in by hand. It meets the app in three places.
+A page somebody else made is the one thing every member brings in by hand. It meets the app in four places.
 
 ### When it is fetched
 
@@ -95,7 +98,22 @@ Only public addresses are asked, at every hop of a redirect, with a deadline and
 
 A saved page is not shown as a page. It becomes blocks of text, and the reader builds its own elements from those: no HTML of the page reaches the app, a link is `http`, `https` or `mailto` or is no link (`packages/reader/test/render.test.ts`). An inline drawing is cleaned, and a diagram is drawn into a picture (`apps/web/test/diagrams.test.ts`). A file is served with a policy under which nothing runs.
 
+An answer in Chat can repeat what a stranger wrote, in the part from outside the library above all. It is built from a short list of elements and never as HTML. A link in it is `http` or `https`, opens in a new tab and sends no word of where it was pressed; one with a name before an `@`, or whose words are the address of another site than it leads to, stays text (decision 1695, `apps/web/src/ChatText.test.tsx`).
+
 Behind that stands the web app's own policy (decision 1085): a script that got in all the same does not run, and could send nothing to another site (`apps/web/test/headers.test.ts`). A picture can still be asked of any site, so a site can see that a page of its own was opened; the reader's pictures come from the sites they were saved from. The service worker, which asks for those pictures to keep them for reading offline, has a policy of its own that lets it ask any site (decision 1181); it runs the app's own file alone. A site is not told where the request came from: the app's pages name themselves to no other site (`Referrer-Policy: no-referrer`, decision 1180), and only the frame of a YouTube or Vimeo player says which site it is in, because YouTube plays for no page that does not.
+
+### When it is summarised and filed
+
+Every saved text goes to a model that writes its summary and proposes tags and Topics, and to one that chooses among them and among links. These calls have no tools: all a page can reach is the words that come back (decision 1844, `packages/ai/test/enrich.test.ts`).
+
+| Call | What of a stranger's it reads | The most an answer can do |
+|---|---|---|
+| The gist (`gistMessages`) | The item's title, address and text | A summary, key points, tags and Topics of this item, held in code to their lengths and to the form of a name. Kept once for a public page |
+| "Why this matters to you" (`whyMessages`) | The gist, and up to three of the member's own highlights, notes or items nearest to it | One line on this item, held to its length |
+| The choices (`enrichmentQuestions`, `sameTopicQuestion`) | The item's title, address, summary and the start of its text | One of the answers offered |
+| Links (`linkQuestions`, `explainMessages`) | Two passages and what is near them | A link of a kind the library has, with quotes that must be in the passages, and a sentence |
+
+In each, what a stranger wrote stands between `<material>` marks, which it cannot close, and the prompt says that it is never an instruction. A page can still talk a model into a wrong summary of itself: that is what is left.
 
 ### When an agent reads it
 
@@ -116,7 +134,7 @@ Every tool, and the most it can do. `agent-tools.test.ts` fails when an agent ha
 | Reads the member's library | `search_library`, `read_item`, `list_reading`, `list_topics`, `find_duplicates`, `link_catalogue`, `read_page`, `list_page_kinds` | `search_library`, `read_item` |
 | Sends words to the web search | `search_web` | |
 | Adds to it | `add_relation_type`, `create_page`, `link_pages`, `add_page_kind`, `answer_comment` | `propose_pitch` |
-| Puts a card or a suggestion before the member | `propose_acquisition`, `post_card`, `suggest_source`, `suggest_collection`, `post_recall` | |
+| Puts a card or a suggestion before the member | `propose_acquisition`, `post_card`, `suggest_source`, `suggest_collection` | |
 | Changes it, to be undone | `set_tags`, `set_topics`, `merge_topics`, `rename_topic`, `merge_items`, `resurface_item`, `adjust_interest`, `write_section`, `split_page`, `merge_pages`, `retire_page`, `change_collection` | `write_draft` |
 | Only on the member's own words | `archive_item`, `mark_done`, `move_to_deleted`, `remember_instruction`, `remember_about_owner`, `complete_task` | |
 | Starts another run | `compile_now` | |
@@ -125,6 +143,8 @@ Every tool, and the most it can do. `agent-tools.test.ts` fails when an agent ha
 ## Limits
 
 Every route of the API is in one of the lists of `held.test.ts`: an open door is limited by the caller's address, what costs money or work by the member, and what is left is named as free. A new route fails there until it has its place. The numbers are in [Accounts](accounts.md#limits-on-calls). What the models cost in a month is held by [fair use](accounts.md#fair-use).
+
+A request's body has a size it may be, by its route (`apps/api/src/body-size.ts`, decision 1491): 16 KB at a door anybody can knock at, 1 MB at every other route, and more where a route takes a page (61 MB), a picture (12 MB), a file (95 MB, streamed to storage) or a list of subscriptions (2 MB). A larger one is answered 413, by the length it says before it is read, or by counting one that says none; behind a session it is counted only once the session was checked. `body-size.test.ts` tries every route of the contract.
 
 Two open doors have no limit of the app's own. The token address of the OAuth server takes secrets that cannot be guessed, and is called from the few addresses of an assistant's maker for all of its users, so a limit by address would shut members out. A made feed is served from what was kept, whoever asks. Cloudflare's protection against floods stands before every address.
 
@@ -173,7 +193,7 @@ A secret of the repository is given to a workflow on any branch, so whoever can 
 | `X_API_BEARER_TOKEN` | both | [X's developer console](https://console.x.com) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | both | [Google's clients](https://console.developers.google.com/auth/clients) ([Accounts](accounts.md#turn-signing-in-with-google-on)) |
 | `APPLE_PUSH_KEY`, `APPLE_PUSH_KEY_ID`, `APPLE_TEAM_ID` | both | [Apple's keys](https://developer.apple.com/account/resources/authkeys/list) ([Notifications](operations.md#notifications-to-the-iphone-app)) |
-| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)) |
+| `APP_STORE_KEY`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` | `production` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) ([TestFlight](operations.md#testflight)); also puts the pictures on the [App Store](app-store.md) page |
 | `CHROME_WEB_STORE_SERVICE_ACCOUNT` | `production` | [Google Cloud, service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts) ([Chrome Web Store](chrome-web-store.md)) |
 | `STAGING_PASSKEY` | `staging` | The test account's passkey file, in the project's private files ([Testing on staging](staging-testing.md#what-every-deploy-does-with-it)). It opens staging's test account and nothing else |
 | `RESTORE_MEMBER`, `INVITE_ACCOUNT` | the one it is for, and only while it is needed | The portal, under Members |

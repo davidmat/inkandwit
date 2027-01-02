@@ -14,6 +14,7 @@ import type {
 } from "@library/schema";
 import type { FC } from "hono/jsx";
 import { When } from "./layout";
+import { Sure } from "./sure";
 
 const PROBLEMS: Record<FeedProblem, string> = {
   address: "the address is not on the public web",
@@ -26,6 +27,7 @@ const PROBLEMS: Record<FeedProblem, string> = {
   "too-large": "the page is too large",
   empty: "the recipe finds nothing on the page, which may have changed",
   recipe: "a selector of the recipe cannot be read",
+  paused: "the feed is paused",
   full: "there are as many feeds as there may be",
 };
 
@@ -65,7 +67,7 @@ export const FeedsPage: FC<{ feeds: ManagedFeed[] }> = ({ feeds }) => (
       <p class="muted">No feed has been made yet.</p>
     ) : (
       <section class="table-wrap" aria-label="Feeds" tabindex={0}>
-        <table>
+        <table class="stacked">
           <thead>
             <tr>
               <th scope="col">Feed</th>
@@ -88,13 +90,17 @@ export const FeedsPage: FC<{ feeds: ManagedFeed[] }> = ({ feeds }) => (
                   <State feed={feed} />
                   {feed.ownFeed ? <div class="muted">Has a feed of its own now</div> : null}
                 </td>
-                <td>
+                <td data-label="Last read">
                   <When at={feed.lastRunAt} />
                 </td>
-                <td class="num">{feed.lastFound ?? "–"}</td>
-                <td>
-                  <When at={feed.failingSince} />
-                  {feed.problem ? <div class="muted">{PROBLEMS[feed.problem]}</div> : null}
+                <td class="num" data-label="Entries found">
+                  {feed.lastFound ?? "–"}
+                </td>
+                <td data-label="Failing since">
+                  <div>
+                    <When at={feed.failingSince} />
+                    {feed.problem ? <div class="muted">{PROBLEMS[feed.problem]}</div> : null}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -172,22 +178,52 @@ export interface Trial {
   repaired?: boolean;
 }
 
-export const FeedPage: FC<{ feed: ManagedFeedDetail; trial?: Trial }> = ({ feed, trial }) => {
+/** What stands in a page of Feeds when there is nothing to show: a feed that is gone, or no Worker. */
+export const FeedsMissing: FC<{ failed: Failed; list: boolean }> = ({ failed, list }) => (
+  <>
+    <h1>{list ? "Feeds" : "A feed"}</h1>
+    <p class="error" role="alert">
+      {failed.error}
+    </p>
+    {failed.kind === "away" ? (
+      <p>
+        What its readers were given last stays with them. <a href="/app-health">Health</a> shows the
+        errors of every Worker.
+      </p>
+    ) : null}
+    {list ? null : (
+      <p>
+        <a class="alone" href="/feeds">
+          All feeds
+        </a>
+      </p>
+    )}
+  </>
+);
+
+export const FeedPage: FC<{
+  feed: ManagedFeedDetail;
+  trial?: Trial;
+  /** Why the last press changed nothing. */
+  refused?: Failed;
+}> = ({ feed, trial, refused }) => {
   const recipe = trial?.recipe ?? feed.recipe;
   return (
     <>
       <header class="head">
         <div>
           <p class="muted">
-            <a href="/feeds">Feeds</a>
+            <a class="alone" href="/feeds">
+              Feeds
+            </a>
           </p>
           <h1 class="shared-title">{feed.title}</h1>
         </div>
       </header>
 
-      {trial?.refused ? (
+      {(refused ?? trial?.refused) ? (
         <p class="error" role="alert">
-          {trial.refused.error}
+          {(refused ?? trial?.refused)?.error}
         </p>
       ) : null}
       {trial?.preview ? (
@@ -217,7 +253,7 @@ export const FeedPage: FC<{ feed: ManagedFeedDetail; trial?: Trial }> = ({ feed,
         </h2>
         {feed.problem ? (
           <p class="error">
-            Failing since <When at={feed.failingSince} />: {PROBLEMS[feed.problem]}.
+            Failing, first <When at={feed.failingSince} />: {PROBLEMS[feed.problem]}.
           </p>
         ) : null}
         {feed.ownFeed ? (
@@ -332,11 +368,7 @@ export const FeedPage: FC<{ feed: ManagedFeedDetail; trial?: Trial }> = ({ feed,
             stays in their libraries. Somebody who asks for a feed of this page again gets a new
             one.
           </p>
-          <p>
-            <label>
-              <input type="checkbox" name="sure" value="1" required /> Delete this feed for everyone
-            </label>
-          </p>
+          <Sure>Delete this feed for everyone</Sure>
           <button type="submit" class="danger">
             Delete the feed
           </button>

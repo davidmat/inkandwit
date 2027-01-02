@@ -328,4 +328,63 @@ describe("AddDialog", () => {
     fireEvent.change(input, { target: { files: [other, other] } });
     expect(screen.getAllByRole("button", { name: "Remove notes.pdf" })).toHaveLength(1);
   });
+
+  it("names a link that is kept already, with its shelf and a way to it, before Save (#881)", async () => {
+    const onClose = vi.fn();
+    const api = {
+      checkLinks: vi.fn(async (urls: string[]) => ({
+        links: urls.map((url) => ({
+          url,
+          source: null,
+          ...(url.endsWith("/kept")
+            ? { kept: { id: "i7", title: "An old friend", shelf: "stacks" as const } }
+            : {}),
+        })),
+      })),
+      save: vi.fn(async () => ({ id: "i8", type: "article", status: "queued", shelf: "reading" })),
+    } as unknown as Api;
+    render(<AddDialog api={api} onClose={onClose} />);
+    const field = screen.getByRole("textbox");
+    fireEvent.change(field, { target: { value: "example.com/kept" } });
+    const row = (await screen.findByText(/^Already in your library, in the Archive\./)).closest(
+      "li",
+    );
+    expect(within(row as HTMLElement).queryByRole("combobox")).toBeNull();
+    const open = within(row as HTMLElement).getByRole("link", { name: "Open it: An old friend" });
+    expect(open.getAttribute("href")).toBe("/items/i7");
+    // There is nothing for Save to do.
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    // With a new one beside it, Save saves that one, and leads to it.
+    fireEvent.change(field, { target: { value: "example.com/kept\nexample.com/new" } });
+    await waitFor(() => expect(screen.queryByText("Checking…")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText(/^Saved 1 item\./);
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(api.save).toHaveBeenCalledWith("https://example.com/new");
+    expect(document.activeElement).toBe(field);
+    const made = screen.getByRole("link", { name: "Open it" });
+    expect(made.getAttribute("href")).toBe("/items/i8");
+    fireEvent.click(made);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why Save is off when what was typed holds no address (#882)", () => {
+    render(<AddDialog api={{} as Api} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "A good essay." } });
+    screen.getByText("No link found. An address looks like example.com/page.");
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("refuses a file that is too large as it is chosen, by name (#885)", () => {
+    const upload = vi.fn();
+    render(<AddDialog api={{ upload } as unknown as Api} onClose={() => undefined} />);
+    const large = new File(["x"], "atlas.pdf", { type: "application/pdf" });
+    Object.defineProperty(large, "size", { value: 120 * 1024 * 1024 });
+    fireEvent.change(screen.getByLabelText("Choose PDF or EPUB files"), {
+      target: { files: [large] },
+    });
+    screen.getByText("Too large, a file can be at most 95 MB; skipped atlas.pdf.");
+    expect(screen.queryByRole("list", { name: "Files to add" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });

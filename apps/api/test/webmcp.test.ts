@@ -7,6 +7,8 @@ import { env } from "cloudflare:test";
 import type { Block } from "@library/schema";
 import {
   ActivityList,
+  AssistantCards,
+  AssistantPage,
   ChatHistory,
   LibrarianAnswer,
   WebMcpCommented,
@@ -60,6 +62,64 @@ async function post<T>(
 }
 
 describe("the WebMCP routes", () => {
+  it("hold back an item marked do not process as the connector does (decision 734)", async () => {
+    const { id, cookie } = await createUser();
+    const item = await readyItem(id);
+    const { highlight } = await post(
+      `/webmcp/items/${item.id}/highlights`,
+      cookie,
+      { quote: "Backpressure tells the producer" },
+      WebMcpHighlighted,
+      201,
+    );
+    const page = await new EncyclopediaActions(env.DB, id).createPage({
+      kind: "concept",
+      title: "Queues",
+      summary: "",
+      body: `Producers are told to slow down [highlight:${highlight.id}].`,
+      reason: "test",
+    });
+    if ("error" in page) throw new Error(page.error);
+    const at = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO cards (id, user_id, kind, body, refs, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', 'About a queue', ?, ?, ?, ?)",
+    )
+      .bind(
+        `webmcp-card-${id}`,
+        id,
+        JSON.stringify([{ type: "highlight", id: highlight.id }]),
+        at + 86_400_000,
+        at,
+        at,
+      )
+      .run();
+    const board = async () =>
+      AssistantCards.parse(await (await call("/webmcp/bulletin", { cookie })).json()).cards;
+    const source = async () =>
+      AssistantPage.parse(await (await call(`/webmcp/pages/${page.pageId}`, { cookie })).json())
+        .sources[0];
+    expect((await board()).map((c) => c.body)).toEqual(["About a queue"]);
+    expect((await source())?.quote).toBe("Backpressure tells the producer");
+
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(item.id).run();
+    expect(await board()).toEqual([]);
+    expect(await source()).toMatchObject({ itemId: item.id, quote: null, withheld: true });
+    // The same answer whether or not the passage is there.
+    for (const quote of ["will run out of memory", "not in the item at all"]) {
+      const refused = await call(`/webmcp/items/${item.id}/highlights`, {
+        method: "POST",
+        cookie,
+        body: JSON.stringify({ quote }),
+      });
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({
+        error: "the owner marked this item “do not process”; it cannot be highlighted here",
+      });
+    }
+    expect((await call("/webmcp/bulletin?cursor=nonsense", { cookie })).status).toBe(400);
+    expect((await call("/webmcp/pages/nowhere", { cookie })).status).toBe(404);
+  });
+
   it("refuse to save anything but a web address (#250)", async () => {
     const { id, cookie } = await createUser();
     for (const url of ["file:///etc/passwd", "javascript:alert(1)", "data:text/html,hi"]) {
@@ -146,6 +206,10 @@ describe("the WebMCP routes", () => {
     expect(mine.find((a) => a.action === "annotate")?.targetId).toBe(noted.note.id);
     expect(mine.find((a) => a.action === "comment_on_page")?.targetId).toBe(commented.commentId);
 
+    // Each change says which record undoes it, for the page's notice (#1046).
+    const records = [saved, highlighted, noted, commented].map((change) => change.activityId);
+    expect(records.sort()).toEqual(mine.map((a) => a.id).sort());
+
     for (const activity of mine)
       expect((await call(`/activity/${activity.id}/undo`, { method: "POST", cookie })).status).toBe(
         200,
@@ -219,10 +283,12 @@ describe("the WebMCP routes", () => {
     ]);
   });
 
-  it("offer only routes that add", () => {
+  it("offer only routes that read or add", () => {
     const routes = CONTRACT.filter((op) => op.path.startsWith("/webmcp/"));
     expect(routes.map((op) => `${op.method} ${op.path}`).sort()).toEqual(
       [
+        "get /webmcp/bulletin",
+        "get /webmcp/pages/{id}",
         "post /webmcp/ask",
         "post /webmcp/items",
         "post /webmcp/items/{id}/highlights",

@@ -9,6 +9,7 @@ import {
   addressChangedMail,
   addressInUseMail,
   alreadyMemberMail,
+  assistantConnectedMail,
   confirmAddressMail,
   dataAnswerMail,
   haveAccountMail,
@@ -52,6 +53,7 @@ const EVERY: [Mail, label: string | null][] = [
   [addressInUseMail(TO), null],
   [haveAccountMail(TO), null],
   [dataAnswerMail(TO), null],
+  [assistantConnectedMail(TO, SITE), "Get help"],
 ];
 
 describe("every message", () => {

@@ -49,7 +49,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Workflow | Runs | What it does |
 |---|---|---|
 | CI | Every pull request, and inside Deploy | Lint, type-check, tests, build and MCP conformance: on a pull request what reads the change, inside Deploy everything |
-| Secret scan | Every pull request, by hand | gitleaks over the history of `main` and of the pull request (decisions 238 and 1539); by hand from `main`, over every branch. The allowances are those in `.gitleaks.toml` on the base branch, so a pull request cannot allow its own leak (decision 711) |
+| Secret scan | Every pull request | gitleaks over the history of `main` and of the pull request (decisions 238 and 1539); the Watch scans every branch. The allowances are those in `.gitleaks.toml` on the base branch, so a pull request cannot allow its own leak (decision 711) |
 | Claude code review | Every pull request | An independent review by Claude (decisions 236 and 279) |
 | Capture corpus pages | A pull request with the label `capture` | Fetches the pages in `corpus/capture.txt` the feeds in `feed-corpus/capture.txt` and the listing pages in `listing-corpus/capture.txt` and commits them to the branch ([Test corpus](test-corpus.md), [Feed corpus](feed-corpus.md), [Generated feeds](generated-feeds.md#the-listing-corpus)); slugs are plain names and addresses named public hosts (decision 711) |
 | Deploy | Every merge to `main`, by hand | Staging, the smoke check, then production (above) |
@@ -64,6 +64,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Chrome Web Store | After production in Deploy, daily, by hand | Builds the extension for the store and uploads and submits it when it changed ([Chrome Web Store](chrome-web-store.md)) |
 | iPhone app | Pull requests that touch the app | Builds it and runs its tests in a simulator on a Mac, unless exactly this app passed before in the same pull request (decision 1538); one part alone when none of the app's own files changed (decision 1601; [The iPhone app](apple-app.md#building-and-testing)) |
 | TestFlight | By hand, from `main` | Builds, signs and uploads the iPhone app ([below](#testflight)) |
+| App Store pictures | By hand, from `main` | Puts the pictures of the App Store page on the version being prepared ([App Store](app-store.md)) |
 | Bench run | By hand, from `main` | Starts a run on the model test bench and reports its comparison ([Model test bench](test-bench.md)) |
 
 ## Alerts
@@ -75,17 +76,28 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 | An address that does not answer | Three tries in a row failed at the API, the web app, the MCP Worker, the portal, the bench, the feeds Worker, the keeper or the landing page, or the keeper could not say whether all is well | The last deploy; Cloudflare's status page; the Worker's log in the Cloudflare dashboard |
 | The library's database | The keeper could not read it | [Backups and restores](backups.md#which-way-back) |
 | The schedule | No scheduled step has started for 45 minutes; they run every 15 | The API Worker's cron events in the Cloudflare dashboard |
-| A scheduled step | Its last three runs failed | **Background jobs** in the portal |
+| A scheduled step | Its last three runs failed, or eight ticks of the schedule (two hours) brought no good run of it. A run that never ended counts as one that failed, and so does one whose own work was done while a part beside it failed, such as trying again what failed for a passing reason. When a step takes each tick down with it, the steps behind it are named too, because they do not get their turn | **Background jobs** in the portal; for a run that did not finish, the API Worker's cron events in the Cloudflare dashboard |
 | The backup | No good one for 36 hours | **Health** in the portal, then **Back up or restore** with `backup` |
 | The restore test | None passed for nine days | **Health** in the portal, then **Back up or restore** with `test` |
 | A package with a known vulnerability | `pnpm audit` names one that is high or critical, in what the app runs on | The advisory it links: take the version that puts it right, by an override in `pnpm-workspace.yaml` when another package asks for the old one |
 | Work that was given up on | Messages failed for a whole day and are no longer tried again | **Health** in the portal, under **Work that failed**: send them again once what was wrong is over |
 | Saves that failed through a fault of ours | At least one save failed for good in the last 24 hours, and not because of its page | **Health** in the portal, which names the stage; the API's **Issues** and log in the Cloudflare dashboard have the reason |
-| Many errors | 25 or more within an hour that nobody caught, those of the web app and failed saves not counted | **Health** in the portal, which says where |
+| The Librarian's runs keep failing | Five runs or more of the Librarian or the Publicist failed in the last 24 hours through a fault of ours (decision 1810) | **Health** in the portal, which names the kind of run and why; then the models on the portal's **AI** page and the provider's own status |
+| Feeds made from pages | At least one that somebody reads has found or reached nothing for a week | **Feeds** in the portal, failing ones first: read the page now, repair the recipe, or pause or delete the feed |
+| Members' stores | In the last 24 hours the work members' stores do by themselves (feeds, the Librarian's runs, retention) failed at three different times or more, or one store stopped trying after a day of failures. One failure that passed at the next look is none | **Health** in the portal, which names the part; the API's log in the Cloudflare dashboard has the reason |
+| Many errors | 25 or more within any hour of the last 24 that nobody caught, those of the web app, failed saves, failed runs and failed stores not counted | **Health** in the portal, which says where |
+| Files that were lost | A night's backup found files gone from the library's bucket that a library still needs. It stays until the restore of **files** ran for everybody, and at most 28 days, which is how long the copies are kept | [Files](backups.md#files), at once: first what deletes them, then the restore |
+| A request about personal data | It is due within seven days, or was due already | **Data requests** in the portal |
+| A page shared to have a problem looked at | Nobody opened it for three days | **Reports** in the portal |
+| A request for an invitation | It has waited for seven days | **Requests** in the portal |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
+| What is live | Something in production or staging runs another commit than `main`'s newest, no deploy waits or runs, no issue holds the deploys, and the merge is more than half an hour old. A deploy that was cancelled or cut at its time limit leaves it so, and so does a rollback of staging | The run it names; then start **Deploy** by hand, unless the rollback is meant to stay |
+| Chrome's trial token | The token in the web app's page ends within three weeks, has ended or cannot be read; without one the browser's own agent finds no tools | [Cloud setup](cloud-setup.md), section 6 |
 | A branch that holds something like a key | gitleaks found it in a branch, which may have no pull request | The newest run of Watch, which names the file and the commit. Replace a real key where it was made, at once |
 
-All but the first and the last come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so the issue is made of fixed words only: no error's text, no address of a page, nothing of a member. When the keeper does not answer, what it said last stays in the issue.
+An address that does not answer, a package, the deploy, what is live, the trial token and a branch are what Watch finds by itself. All the others come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so the issue is made of fixed words only: no error's text, no address of a page, nothing of a member. When the keeper does not answer, what it said last stays in the issue.
+
+The three that wait for the admin are named by their kind alone: not whose they are, how many wait or since when. They are looked at on production only, because on staging nobody waits, and each ends by itself once the thing was answered (decision 1524).
 
 An issue somebody closes by hand is opened again at the next look while the thing is still wrong. GitHub stops the scheduled runs of a public repository in which nothing happened for 60 days; the workflow is turned on again in the Actions tab.
 
@@ -139,6 +151,8 @@ The workflow **TestFlight** builds the iPhone app on GitHub's Mac, signs it and 
 The staging app is another app to Apple: for it, steps 3 and 4 are done again with `app.inkandwit.staging`, `app.inkandwit.staging.share` and `group.app.inkandwit.staging`.
 
 **Links of the web app in the iPhone app** (decision 1140): turn on Associated Domains for `app.inkandwit` on the same page, add the repository variable `APP_LINKS` with the value `on`, and then deploy and run TestFlight once more. Without the variable the app is uploaded without them.
+
+**Widgets** (decision 1584): under Identifiers on the same page, register the App ID `app.inkandwit.widgets` with App Groups, open it, choose Configure beside App Groups and tick `group.app.inkandwit`. Then add the repository variable `APP_WIDGETS` with the value `on` and run TestFlight once more. Without the variable the app is uploaded without its widgets and its control. The staging app needs the same with `app.inkandwit.staging.widgets` and `group.app.inkandwit.staging` before it is uploaded while the variable is on.
 
 No phone has to be registered with Apple, and none has to be connected to a Mac (decision 1119).
 

@@ -204,15 +204,24 @@ export class Library {
       shelf?: Shelf | undefined;
       type?: ItemType | undefined;
       collection?: string | undefined;
+      tag?: string | undefined;
+      topic?: string | undefined;
+      /** Only what was saved at this moment or later. */
+      since?: number | undefined;
+      /** Leaves out items marked "do not process" (decision 734). */
+      skipWithheld?: boolean | undefined;
     } = {},
   ): Promise<{ items: Item[]; next: string | null }> {
-    const { shelf, type, collection } = filter;
+    const { shelf, type, collection, tag, topic, since, skipWithheld } = filter;
     const [beforeAt, beforeId] = parseCursor(before);
     const { results } = await this.db
       .prepare(
         `SELECT ${ITEM_COLUMNS} FROM items WHERE user_id = ? AND deleted_at IS NULL
          ${shelf ? "AND shelf = ?" : ""} ${type ? "AND type = ?" : ""}
          ${collection ? "AND id IN (SELECT ci.item_id FROM collection_items ci JOIN collections c ON c.id = ci.collection_id AND c.user_id = ci.user_id WHERE ci.user_id = ? AND ci.collection_id = ? AND ci.deleted_at IS NULL AND c.deleted_at IS NULL)" : ""}
+         ${tag ? "AND id IN (SELECT item_id FROM item_tags WHERE user_id = ? AND tag_id = ? AND deleted_at IS NULL)" : ""}
+         ${topic ? "AND id IN (SELECT item_id FROM item_topics WHERE user_id = ? AND topic_id = ? AND deleted_at IS NULL)" : ""}
+         ${since === undefined ? "" : "AND created_at >= ?"} ${skipWithheld ? "AND do_not_process = 0" : ""}
          AND (created_at < ? OR (created_at = ? AND id > ?)) ORDER BY created_at DESC, id LIMIT ?`,
       )
       .bind(
@@ -220,6 +229,9 @@ export class Library {
         ...(shelf ? [shelf] : []),
         ...(type ? [type] : []),
         ...(collection ? [this.userId, collection] : []),
+        ...(tag ? [this.userId, tag] : []),
+        ...(topic ? [this.userId, topic] : []),
+        ...(since === undefined ? [] : [since]),
         beforeAt,
         beforeAt,
         beforeId,
@@ -235,15 +247,19 @@ export class Library {
    * How many items each Library view holds, and how many wait in Deleted. Those are in no view,
    * but a library whose items are all there is not one that holds nothing (decision 848). One
    * statement, answered from the index `items_shelf_counts` in its own order: grouped by anything
-   * the index does not sort by, every row is read a second time to be sorted (issue #505).
+   * the index does not sort by, every row is read a second time to be sorted (issue #505). What is being deleted for
+   * good is in Deleted no more (decision 1516): those few are counted through their own index.
    */
   async shelfCounts(): Promise<ShelfCounts> {
     const { results } = await this.db
       .prepare(
-        "SELECT shelf, COUNT(*) AS n, COUNT(deleted_at) AS gone FROM items WHERE user_id = ? GROUP BY shelf",
+        `SELECT shelf, COUNT(*) AS n, COUNT(deleted_at) AS gone,
+           (SELECT COUNT(*) FROM items INDEXED BY items_purging
+            WHERE user_id = ?1 AND purging_at IS NOT NULL) AS going
+         FROM items WHERE user_id = ?1 GROUP BY shelf`,
       )
       .bind(this.userId)
-      .all<{ shelf: Shelf; n: number; gone: number }>();
+      .all<{ shelf: Shelf; n: number; gone: number; going: number }>();
     const counts: ShelfCounts = {
       reading: 0,
       reference: 0,
@@ -257,6 +273,7 @@ export class Library {
       counts[row.shelf] = row.n - row.gone;
       counts.all += row.n - row.gone;
     }
+    counts.deleted -= results[0]?.going ?? 0;
     return counts;
   }
 
@@ -761,7 +778,7 @@ export class Library {
       }
       const blocks = withTranscript(stored.blocks, src, transcript);
       const text = contentText(blocks);
-      const enrich = item.do_not_process !== 1 && item.enrichment !== "skipped";
+      const enrich = item.do_not_process !== 1;
       const place = item.reading_offset
         ? movedOffset(contentText(stored.blocks), text, item.reading_offset)
         : item.reading_offset;
@@ -806,7 +823,7 @@ export class Library {
         await this.jobDone(itemId, "visual", at, target).run();
         return;
       }
-      const enrich = !item.doNotProcess && item.enrichment !== "skipped";
+      const enrich = !item.doNotProcess;
       await this.db.batch([
         this.contentUnchanged(itemId, stored),
         appendToItemIndex(this.db, this.userId, itemId, description),
@@ -834,7 +851,9 @@ export class Library {
   async wordsUnderWay(itemId: string): Promise<boolean> {
     const row = await this.db
       .prepare(
-        "SELECT 1 FROM jobs WHERE user_id = ? AND item_id = ? AND (stage = 'transcribe' OR (stage = 'visual' AND target_id <> '')) AND status IN ('queued', 'running') LIMIT 1",
+        // `+` keeps SQLite from the index by member, which reads every job there ever was; the
+        // item's own are a handful (#831).
+        "SELECT 1 FROM jobs WHERE +user_id = ? AND item_id = ? AND (stage = 'transcribe' OR (stage = 'visual' AND target_id <> '')) AND status IN ('queued', 'running') LIMIT 1",
       )
       .bind(this.userId, itemId)
       .first();
@@ -942,11 +961,12 @@ export class Library {
     const places = JSON.parse(state?.media_places ?? "[]") as MediaPlace[];
     const addresses = new Set(mediaOf(content.blocks).map((block) => block.src));
     const held = places.filter((place) => addresses.has(place.src));
-    // Enrichment runs once per item; an item marked "do not process" is never sent to a model.
+    // Enrichment runs once per item; an item marked "do not process" is never sent to a model. One
+    // that was passed over for want of words, or while it was marked, has its turn now.
     const enrichment: EnrichmentStatus | null =
       state?.do_not_process === 1
         ? "skipped"
-        : state?.enrichment === "pending" || state?.enrichment === "failed"
+        : state && state.enrichment !== "done"
           ? "pending"
           : null;
     const settled = content.type
@@ -1041,6 +1061,14 @@ export class Library {
     });
     if (statements.length > 0) await this.db.batch(statements);
     return this.getItem(itemId);
+  }
+
+  /** Statements that have the item enriched (again); the caller sends the message. */
+  enrichAgain(itemId: string, at = now()): D1PreparedStatement[] {
+    return [
+      ...this.itemUpdate(itemId, { enrichment: "pending" }, at),
+      this.jobRow(itemId, "enrich", "queued", at),
+    ];
   }
 
   /**
@@ -1176,13 +1204,18 @@ export class Library {
 
   /**
    * Records that the owner opened an item, which touches it. Opening an archived item the Librarian
-   * resurfaced returns it to Reading (decision 207).
+   * resurfaced returns it to Reading (decision 207). `made` is when it was opened: one sent late
+   * touches the item then, and not at all when it was touched since (decision 1106).
    */
-  async recordOpened(itemId: string): Promise<Item | null> {
+  async recordOpened(itemId: string, made?: number): Promise<Item | null> {
     const item = await this.getItem(itemId);
     if (!item) return null;
     const at = now();
-    const statements = [this.event("opened", itemId, at), ...this.touchStatements(itemId, at)];
+    const opened = made ?? at;
+    const statements = [
+      this.event("opened", itemId, opened),
+      ...this.touchStatements(itemId, opened),
+    ];
     if (item.resurfaced)
       statements.push(
         ...this.shelfStatements(itemId, "reading", "owner", at),
@@ -1199,7 +1232,7 @@ export class Library {
           touchedAt: at,
           updatedAt: at,
         }
-      : { ...item, touchedAt: at };
+      : { ...item, touchedAt: Math.max(item.touchedAt, opened) };
   }
 
   private event(kind: string, itemId: string, at: number, data?: unknown): D1PreparedStatement {
@@ -1245,7 +1278,8 @@ export class Library {
    * Marks a stage as failed for good. The item stays usable with what earlier stages produced: a
    * failed snapshot or extraction fails the item, a failed enrichment only its enrichment, and a
    * failed transcript, visual pass or connect stage only its job. One that failed for a `passing`
-   * reason is tried again later (`again.ts`).
+   * reason is tried again later (`again.ts`). An item in Deleted stays as it is: the answer is then
+   * false, and the caller tells no fault and starts nothing that follows a failure.
    */
   async recordFailure(
     itemId: string,
@@ -1253,9 +1287,20 @@ export class Library {
     error: string,
     target = "",
     passing = false,
-  ): Promise<void> {
+  ): Promise<boolean> {
     // A stage that finished is not failed by an error that came after it (issue #260).
-    if ((await this.jobStatus(itemId, stage, target)) === "done") return;
+    if ((await this.jobStatus(itemId, stage, target)) === "done") return true;
+    // Nor is one whose item was moved to Deleted meanwhile (decision 1513): it waits, to run from
+    // the start should the item be restored.
+    const waits = await this.db
+      .prepare(
+        `UPDATE jobs SET status = 'queued', attempts = 0, updated_at = ?1
+         WHERE user_id = ?2 AND item_id = ?3 AND stage = ?4 AND target_id = ?5
+           AND EXISTS (SELECT 1 FROM items WHERE id = ?3 AND user_id = ?2 AND deleted_at IS NOT NULL)`,
+      )
+      .bind(now(), this.userId, itemId, stage, target)
+      .run();
+    if (waits.meta.changes) return false;
     // Every caller's failure is kept as a sentence of the app's (decision 1167). The error's own
     // words are logged here, once, since this is a stage's last try.
     const words = error;
@@ -1288,6 +1333,7 @@ export class Library {
       );
     }
     await this.db.batch(statements);
+    return true;
   }
 
   /**
@@ -1519,7 +1565,7 @@ export class Library {
   }
 }
 
-function parseCursor(cursor: string | undefined): [number, string] {
+export function parseCursor(cursor: string | undefined): [number, string] {
   if (!cursor) return [Number.MAX_SAFE_INTEGER, ""];
   const dot = cursor.indexOf(".");
   const at = Number(cursor.slice(0, dot));

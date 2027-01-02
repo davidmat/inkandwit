@@ -22,6 +22,8 @@
   .reader-rail > :not(.sources),
   .reader-rail .sources details:not([open]),
   .reader-page .reader-progress-away,
+  .content .next-item,
+  .content details.page-contents,
   .content .page-bar,
   .floating,
   .dialog-backdrop,

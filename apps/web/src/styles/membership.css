@@ -594,6 +594,15 @@
   font-weight: 700;
 }
 
+.activity-summary a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.activity-summary a:hover {
+  text-decoration: underline;
+}
+
 .activity-row.undone .activity-summary {
   color: var(--ink-muted);
   text-decoration: line-through;

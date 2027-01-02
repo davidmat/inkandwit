@@ -92,6 +92,16 @@ export async function fill(
       ),
     ],
     [
+      "search entries",
+      db
+        .prepare(
+          `INSERT INTO search_entries (entry, user_id, kind, target_id, item_id)
+         SELECT rowid, user_id, kind, target_id, item_id FROM search_index
+         WHERE user_id = ?2 AND target_id >= ?1 || '-i' AND target_id < ?1 || '-j'`,
+        )
+        .bind(key, userId),
+    ],
+    [
       "tags",
       made(
         `INSERT INTO tags (id, user_id, name, created_at, updated_at)
@@ -193,8 +203,9 @@ export async function fill(
       // A comment with its answer on every page: a read of one page must not read the others'.
       "page_comments",
       made(
-        `INSERT INTO page_comments (id, user_id, page_id, kind, body, author, created_at, updated_at)
-         SELECT ?1 || '-pc' || i, ?2, ?1 || '-p' || i, 'question', ${pick("?5")}, 'owner', ?4, ?4 FROM n`,
+        // Answered, as all but a few are: the schedule asks again about the ones that wait.
+        `INSERT INTO page_comments (id, user_id, page_id, kind, body, author, state, created_at, updated_at)
+         SELECT ?1 || '-pc' || i, ?2, ?1 || '-p' || i, 'question', ${pick("?5")}, 'owner', 'answered', ?4, ?4 FROM n`,
         Math.ceil(items / 10),
         SHORT,
       ),

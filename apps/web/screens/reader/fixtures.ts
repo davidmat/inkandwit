@@ -32,6 +32,20 @@ export const MIXED_ITEM = item({
   createdAt: NOW - 3 * HOUR,
 });
 
+/** An episode, left where its transcript is being read; in no list, only by address. */
+export const AUDIO_ITEM = item({
+  id: "au1",
+  type: "audio",
+  title: "The quiet half of a print shop",
+  author: "Shop Talk",
+  site: "media.example.org",
+  url: "https://media.example.org/quiet-half.mp3",
+  progress: "in_progress",
+  readingFraction: 0.3,
+  mediaPosition: 20,
+  createdAt: NOW - 5 * HOUR,
+});
+
 /** An article with drawings, diagram source, an embedded post and a gist (step 4 of that page). */
 export const DRAWN_ITEM = item({
   id: "mm2",
@@ -42,6 +56,17 @@ export const DRAWN_ITEM = item({
   createdAt: NOW - 4 * HOUR,
 });
 
+/** An article whose summary could not be made (#1034); in no list, only by address. */
+export const UNSUMMARISED_ITEM = item({
+  id: "ns1",
+  title: "Notes from a small print shop",
+  author: "Ines Prado",
+  site: "print.example.org",
+  url: "https://print.example.org/notes",
+  enrichment: "failed",
+  createdAt: NOW - 5 * HOUR,
+});
+
 const said = (start: number, text: string): Block => ({
   type: "paragraph",
   content: [{ text }],
@@ -49,10 +74,69 @@ const said = (start: number, text: string): Block => ({
 });
 
 /** A poster drawn here, so a test asks no site for a picture. */
-const poster = (words: string) =>
+export const poster = (words: string) =>
   `data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#2f5ae0"/><circle cx="930" cy="330" r="210" fill="#ff7fb6"/><text x="70" y="640" font-family="sans-serif" font-size="76" font-weight="800" fill="#fff">${words}</text></svg>`,
   )}`;
+
+/** A small picture with a file of its own, where a drawing would not be offered for capture. */
+const PICTURE =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAEOAgMAAAAs9Cz0AAAACVBMVEUvWuD/f7b///++jAYtAAADpUlEQVR42u2cMY7bMBBFRa7Us3ByhJyDRQ6gIgFyxmwKH0HHSJk+W6i3EKUIsNj1ktL/1JCBFv83hkXaz39mSI5cqOskSZIkSZIkSZIkSZIkSZKkrFyVbx3Grlt/NAe7L/9eb9eNSQ/1uN3Dp58twc/cbbI9+OvLb//4KzfNW3M/bLyrCXbx9fuxFfhyv7Aage8N5y37uobzliFwKDectQyBP5cbzlpGwEPKSFIRvgiBAxrrAQ4DBHYxvyiQWnCl4D4bLqC0suUFgMdsuBK/EL6+D3bwsR2YM9+DS2Qsj3T6wx5cIn15pNMjHlwiwFIOVH/l0a8LZbtHdsijiRugIsSD4eHExeIUJ8c8nLhQnOJkNDy8RIbyFKcGPR6/eODOILDgcfeUQVKcGvW4DVec4tRnPdFRjMUpTgx7YjqwbeLyREextW06drF5ZnYora3EuGfOuaG8A3YMuGcryCrHI9gwQj8p4mBHlNB+axRwcF9izCLUI9ycI0u8h8GOCel+f+Jg8AVvzm1DHZmYArmPIHhgm2crx4G5jtxoBAycdTZUdtxTuUcOzB4Dj2S1Wzl23MmL/GPgIPCFOjsMHUeun4TWWATArryDPub4AjfbxE8JADge6N2POB5K/3M4CmZvDLEQ9LvgXUdDJcc9uTLMwPs7xIXfuO5r3xetU1fFMXIKjDXAka5QGzBUsq8LH6y1uA3GKiXYO44Fu4EFGNwcDm+bvjSGgV9cYQsMOxmMHeO5i7ZgfGe4mIKJvdCZghkboyWYSVxvCKZK9XkB9CW/1B/YCIOZY3I7GszAbNaOLOVXrNtj9x3+5J9vlf4DqSyBBRZYYIGbgpeSeQq1wAKntILzZoX6vOCpYJpCfS7wXLDcFeqKLciiULc6nub3FOqJn3RyxzNfCCd3vPBzTu545evg7FvmRE85u+OZLgMj8ELPOHuoVzoZVo4ndsLpW5+ZzYUVeGHHrcArG5Hzt7cTOWwGnslMmIEXctQMvJLxsCuuiRu0A89cOOzACzdmB165aBhuIBM1ZAieqWAYghdqxBC8ZmN9rfxXxMyUnSV4Ya5bgnOxvtYGZ2K9dtXBt+TVp/rg9B4yNQA/wWEwBqfK69oCnLB865qA31q+tgG/sXzrGoHvLV9bgbvfG+/q3km8fFbUbWoIfvGUqq2nRlW4d3ombz6tqu8qkB+B53PVAHfd7bHd3eJ/u00VWGCBBRZYYIEFliRJkiRJkiRJkiRJkiRJelf6C+gchlUJLJuFAAAAAElFTkSuQmCC";
+
+/** The start of a saved book, with a picture from it. */
+export const BOOK: Block[] = [
+  { type: "heading", level: 2, content: [{ text: "Light on two sides" }] },
+  p(
+    "A room with windows in one wall only is a room people leave. The far side stays dim, faces are hard to read against the glare, and nobody can say why they would rather sit in the kitchen.",
+  ),
+  {
+    type: "image",
+    src: PICTURE,
+    alt: "A small house under a large sun",
+    caption: [{ text: "A house one room deep gets the sun from both sides." }],
+  },
+  p("Three rooms, measured through one winter day, with the lamps off:"),
+  // Wider than a phone's column, and than the text's own where the details stand beside it.
+  {
+    type: "table",
+    rows: [
+      ["Room", "Windows", "Nine o'clock", "Noon", "Three o'clock", "Lamps on at"],
+      ["Kitchen", "East and south", "420 lux", "610 lux", "380 lux", "A quarter past four"],
+      ["Study", "North", "90 lux", "160 lux", "80 lux", "All day"],
+      ["Bedroom", "West", "110 lux", "210 lux", "340 lux", "Half past four"],
+    ].map((row, at) => ({
+      cells: row.map((text) => ({ header: at === 0, content: [{ text }] })),
+    })),
+  },
+  {
+    type: "paragraph",
+    content: [
+      {
+        text: "Give each room daylight from two sides and the shadows soften. It costs a more wrinkled outline and a few more corners, and it is worth both.",
+      },
+      { text: "1", marks: ["sup"], id: "ref-1", to: "note-1" },
+    ],
+  },
+  { type: "heading", level: 2, content: [{ text: "Notes" }] },
+  {
+    type: "list",
+    ordered: true,
+    items: [
+      [
+        {
+          type: "paragraph",
+          content: [
+            {
+              text: "The idea is older than its name: see the long houses of the coast. ",
+              id: "note-1",
+            },
+            { text: "↩", to: "ref-1" },
+          ],
+        },
+      ],
+    ],
+  },
+];
 
 export const MIXED: Block[] = [
   p(
@@ -186,6 +270,15 @@ export const VIDEO: Block[] = [
   said(20, "An agent that forgets what it was doing is not much of an agent."),
   said(40, "So every step is written down before it runs, and every tool call can be replayed."),
   said(60, "That is the whole trick: a log, and tools that are safe to call twice."),
+];
+
+/** An episode's transcript. */
+export const EPISODE: Block[] = [
+  p("What a print shop does when the presses are off."),
+  { type: "heading", level: 2, content: [{ text: "Transcript" }] },
+  said(0, "People picture the drum turning. Most of the day it does not."),
+  said(20, "Most of the day is paper: counting it, drying it, and keeping it flat."),
+  said(40, "The ink is the loud half. Paper is the quiet half, and it decides the print."),
 ];
 
 export const ARTICLE: Block[] = [

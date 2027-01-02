@@ -268,11 +268,13 @@ export async function moveStep(env: MoveEnv, userId: string, at = now()): Promis
       if (given) return given;
     }
     // Counted, and tried again: also after the flag turned, when giving up is no longer a way
-    // out and the rows that are left here wait for a step that gets through.
+    // out and the rows that are left here wait for a step that gets through. Its message is on
+    // its way (below), so the schedule is told that the move is looked after: it would otherwise
+    // send one more at each of its steps, and each would go on for good.
     await env.DB.prepare(
-      "UPDATE store_moves SET lease_until = 0, tries = MIN(tries + 1, ?2) WHERE user_id = ?1",
+      "UPDATE store_moves SET lease_until = 0, tries = MIN(tries + 1, ?2), touched_at = ?3 WHERE user_id = ?1",
     )
-      .bind(userId, MOVE_TRIES)
+      .bind(userId, MOVE_TRIES, now())
       .run();
     next = { again: 30 * Math.min(taken.tries + 1, 2 * MOVE_TRIES) };
   }

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { type Block, Block as BlockSchema, type Inline } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { codeText, htmlToBlocks, isPixel, pictureAddress } from "../src/blocks";
@@ -253,6 +254,20 @@ describe("places in the text", () => {
       expect(all.filter((run) => run.to && run.href)).toEqual([]);
       const wanted = new Set(all.map((run) => run.to));
       expect(all.filter((run) => run.id && !wanted.has(run.id))).toEqual([]);
+    }
+  });
+
+  it("leads from each of a real page's five notes back to its number (#1102)", async () => {
+    const dir = new URL("../../../corpus/danluu-bug-blindness/", import.meta.url);
+    const html = readFileSync(new URL("source.html", dir), "utf8");
+    const { url } = JSON.parse(readFileSync(new URL("meta.json", dir), "utf8"));
+    const all = runs((await extract({ html, url })).blocks);
+    const back = all.filter((run) => run.text.includes("↩"));
+    expect(back).toHaveLength(5);
+    for (const run of back) {
+      const number = all.find((other) => run.to && other.id === run.to);
+      expect(number?.text).toMatch(/\d|\*/);
+      expect(all.some((other) => number?.to && other.id === number.to)).toBe(true);
     }
   });
 

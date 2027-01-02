@@ -58,8 +58,9 @@ export function isEscape(event: KeyboardEvent): boolean {
   return event.key === "Escape" && !composing(event);
 }
 
+/** A box to tick takes no letters: the page's keys go on working from one (#872). */
 const FIELDS =
-  "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], .menu-items, .account-menu";
+  "input:not([type='checkbox']), textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], .menu-items, .account-menu";
 
 /** A key press that is meant for a field, a menu or a dialog, or that something already took. */
 export function typing(event: KeyboardEvent): boolean {
@@ -70,6 +71,7 @@ export function typing(event: KeyboardEvent): boolean {
     event.altKey ||
     event.defaultPrevented ||
     composing(event) ||
+    (event.key === " " && target instanceof HTMLInputElement) ||
     (target instanceof HTMLElement && target.isContentEditable) ||
     (target instanceof Element && !!target.closest(FIELDS))
   );

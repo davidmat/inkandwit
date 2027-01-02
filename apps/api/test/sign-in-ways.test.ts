@@ -20,6 +20,7 @@ import {
   WEB_ORIGIN,
 } from "./helpers";
 import { mailTo } from "./mail";
+import { EVERYTHING, openEverything } from "./opened";
 
 const EXTENSION = env.EXTENSION_ORIGINS.split(",")[0] as string;
 const address = (name: string) => `${name}-${newId().toLowerCase()}@example.test`;
@@ -154,6 +155,8 @@ describe("the ways to sign in", () => {
       call("/me", { headers: { Origin: EXTENSION, Authorization: `Bearer ${extension}` } });
     expect((await fromExtension()).status).toBe(200);
 
+    const open = await openEverything(cy.id);
+    expect(await open()).toEqual(EVERYTHING);
     const removed = await remove(old, other);
     expect(removed.status).toBe(200);
     expect(SignInWays.parse(await removed.json()).passkeys.map((p) => p.id)).not.toContain(old);
@@ -162,13 +165,18 @@ describe("the ways to sign in", () => {
     expect((await call("/me", { cookie: other })).status).toBe(200);
     expect((await call("/me", { cookie: cy.cookie })).status).toBe(401);
     expect((await fromExtension()).status).toBe(401);
+    // So does what they opened: an assistant, and an admin's portal and bench (#809, #810).
+    expect(await open()).toEqual([]);
     await settleBackground();
     expect(mailTo(to)?.text).toContain("A passkey was removed from your Ink & Wit account.");
 
     // The one that is left stays: it is the only way in.
     const last = (await ways(other)).passkeys[0]?.id as string;
+    const again = await openEverything(cy.id);
     const kept = await remove(last, other);
     expect(kept.status).toBe(409);
+    // Nothing was removed, so nothing ended.
+    expect(await again()).toEqual(EVERYTHING);
     expect(await kept.json()).toEqual({
       error:
         "This is the only way to sign in to your account. Add another passkey before you remove it.",
