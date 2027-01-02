@@ -712,6 +712,19 @@ final class ScreensTests: XCTestCase {
         XCTAssert(blank.isEmpty, "nothing was painted at opening \(blank.joined(separator: ", "))")
     }
 
+    func testALinkInsideATextOffersTheWayBack() {
+        let app = open(["-item", "e1"])
+        let link = app.webViews.links["Read the last words first."].firstMatch
+        XCTAssert(link.waitForExistence(timeout: 60))
+        link.tap()
+        let back = app.buttons["Go back"].firstMatch
+        XCTAssert(back.waitForExistence(timeout: 10), "no way back is offered")
+        picture("text-moved", dark: false)
+        back.tap()
+        XCTAssert(back.waitForNonExistence(timeout: 10))
+        XCTAssert(link.isHittable, "the link is not in sight again")
+    }
+
     /// The first text after a launch was now and then blank, and only the first. An even launch opens
     /// it at once, an odd one when a web view was made ready for it. `TEST_RUNNER_LAUNCHES=30` looks
     /// harder than the run of every day.

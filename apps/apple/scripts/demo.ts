@@ -46,6 +46,8 @@ const BOOK: Block[] = [
       {
         text: "Each pattern describes a problem that comes back again and again, and then the heart of its solution, so that you can use it a million times without doing it the same way twice.",
       },
+      { text: " " },
+      { text: "Read the last words first.", to: "last" },
     ],
   },
   {
@@ -55,6 +57,10 @@ const BOOK: Block[] = [
     caption: [{ text: "Paths and goals: people walk to what they can see." }],
   },
   ...F.ARTICLE.slice(0, 2),
+  {
+    type: "paragraph",
+    content: [{ text: "A pattern is finished when nobody asks what it is for.", id: "last" }],
+  },
 ];
 
 /** A plate in three flat colours, as a PNG: lines and a round square. */
