@@ -144,8 +144,9 @@ export function blockedMessage(url: string, vendor: string, from: "client" | "se
  * called with `off` when a browser was needed and page rendering is switched off, whether the page
  * is then kept as the plain fetch got it or fails, so it can be tried again once the switch is on
  * (decision 1031), and with `failed` when the plain fetch's short page is kept because a browser
- * did not get the page either (decision 1510). The browser opens the address as it was saved, and
- * says nothing of where it ended: that is taken from the plain fetch (decision 1871).
+ * did not get the page either (decision 1510). The browser opens the address the page is
+ * kept under: where the plain fetch ended, or the one that was saved when the item stays there. It
+ * says nothing of where it ended itself (decision 1871).
  */
 export async function fetchPage(
   env: Pick<Env, "BROWSER" | "DB">,
@@ -236,7 +237,9 @@ export async function fetchPage(
   try {
     // Through the integrations gateway (decision 844), which throws while the admin has page
     // rendering switched off.
-    const rendered = await renderPage(env, url);
+    // The browser opens the address the page is kept under, where that is another than the link's:
+    // a site may send our fetch one way and a browser another.
+    const rendered = await renderPage(env, movedTo(url, address) ?? url);
     const site = rendered.site ?? 200;
     if (rendered.html) {
       const renderedWall = botWall(rendered.html);

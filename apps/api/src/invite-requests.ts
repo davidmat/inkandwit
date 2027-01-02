@@ -12,6 +12,7 @@
  * a member's, was invited or already waits, so the form tells nobody who is a member. Where a
  * request came from is not kept.
  */
+import { sitePath } from "@library/i18n/languages";
 import {
   type CreatedInvite,
   type Invite,
@@ -77,10 +78,12 @@ export async function requestInvite(c: Context<{ Bindings: Env }>): Promise<Resp
   const length = Number(c.req.header("Content-Length") ?? Number.NaN);
   if (!Number.isFinite(length) || length > MAX_BODY)
     return c.text("That is more than the form sends.", 413);
-  const to = (page: string) => c.redirect(new URL(page, site).toString(), 303);
+  const fields = new URLSearchParams((await c.req.text()).slice(0, MAX_BODY));
+  // The page the form was on says its language, and the answer is a page in it (decision 1920).
+  const under = sitePath(fields.get("language") ?? "");
+  const to = (page: string) => c.redirect(new URL(`${under}${page}`, site).toString(), 303);
   if (!(await withinLimit(c.env, "REQUEST_LIMIT", callerAddress(c.req.raw))))
     return to(REQUEST_PAGES.again);
-  const fields = new URLSearchParams((await c.req.text()).slice(0, MAX_BODY));
   // A person never sees this field. A program that fills it is told its request was taken.
   if ((fields.get("website") ?? "") !== "") return to(REQUEST_PAGES.taken);
   const form = InviteRequestForm.safeParse({

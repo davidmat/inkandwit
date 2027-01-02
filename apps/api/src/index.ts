@@ -182,6 +182,7 @@ import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
 import { checkLinks, keptAs } from "./link-check";
 import { makeSource } from "./made-feeds";
+import { knowLanguage } from "./mail-language";
 import { fileKey, forgetCopy, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture, describeAgain } from "./media-captures";
 import { leave, tellClosed, tellWays } from "./members";
@@ -289,6 +290,7 @@ app.use("*", (c, next) =>
     maxAge: 7200,
   })(c, next),
 );
+app.use("*", knowLanguage);
 app.use("*", sameOrigin);
 // No body is read past what its route takes (decision 1491).
 app.use("*", refuseLargeBodies);

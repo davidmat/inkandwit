@@ -17,7 +17,7 @@ const ROOT = new URL("..", import.meta.url).pathname;
 const MARK = "$TURBO_ROOT$/";
 
 /** Packages that also build paths from the repository's root. */
-const BY_HAND = ["scripts", "apps/api", "apps/site", "packages/sources"];
+const BY_HAND = ["scripts", "apps/api", "apps/site", "packages/i18n", "packages/sources"];
 
 /** Paths in code that no test, type check or build reads. */
 const NOT_READ: Record<string, string> = {

@@ -8,22 +8,24 @@ import { useEffect, useState } from "react";
 import type { Api } from "./api";
 import { formatBytes } from "./offline";
 
-const counted = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
-
 /** What is in one archive, and its number among those of its kind when there are more. */
 export function partLabel(part: ExportPart, parts: ExportPart[]): { name: string; what: string } {
   const alike = parts.filter((p) => p.kind === part.kind);
-  const place = alike.length > 1 ? ` ${alike.indexOf(part) + 1} of ${alike.length}` : "";
+  const place = alike.length > 1 ? `${alike.indexOf(part) + 1} of ${alike.length}` : null;
   if (part.kind === "data")
     return { name: "Data", what: "Your pages and drafts, and everything else kept about you" };
   if (part.kind === "items")
     return {
-      name: `Items${place}`,
-      what: `${counted(part.count, "item")} with their text, highlights and notes`,
+      name: place ? `Items ${place}` : "Items",
+      what:
+        part.count === 1
+          ? "1 item with its text, highlights and notes"
+          : `${part.count} items with their text, highlights and notes`,
     };
+  const files = part.count === 1 ? "1 file" : `${part.count} files`;
   return {
-    name: `Files${place}`,
-    what: `${counted(part.count, "file")}${part.bytes === null ? "" : `, ${formatBytes(part.bytes)}`}`,
+    name: place ? `Files ${place}` : "Files",
+    what: part.bytes === null ? files : `${files}, ${formatBytes(part.bytes)}`,
   };
 }
 

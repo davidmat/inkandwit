@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { LANGUAGES } from "@library/i18n/languages";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addresses, LISTED, robots, sitemap } from "../addresses";
@@ -161,7 +162,7 @@ describe("built pages", () => {
     // Links may go elsewhere; stylesheets, fonts, images and icons come from this site.
     const loaded = [...html(page).matchAll(/<(?:link|img|source)\b[^>]*>/g)]
       .map((m) => m[0])
-      .filter((tag) => !/rel="canonical"/.test(tag))
+      .filter((tag) => !/rel="(?:canonical|alternate)"/.test(tag))
       .flatMap((tag) => [...tag.matchAll(/\b(?:href|src|srcset)="([^"]+)"/g)].map((m) => m[1]));
     expect(loaded.length).toBeGreaterThan(0);
     for (const url of loaded) expect(url, url).toMatch(/^\//);
@@ -237,7 +238,9 @@ describe("built pages", () => {
     const listed = PAGES.filter((page) => !html(page).includes('content="noindex"')).map(
       (page) => `/${page.replace(/(index)?\.html$/, "")}`,
     );
-    expect(listed.sort()).toEqual([...LISTED].sort());
+    // Each language has the title page and the support page of its own; the legal ones are English.
+    const own = LANGUAGES.flatMap(({ code }) => [`/${code}/`, `/${code}/support`]);
+    expect([...listed, ...own].sort()).toEqual([...LISTED].sort());
   });
 
   it("answers the commonest troubles, each with its guide (#788)", () => {
@@ -267,7 +270,7 @@ describe("built pages", () => {
     const fields = [...text.matchAll(/<(?:input|textarea|select)\b[^>]*\bname="([^"]+)"/g)].map(
       (m) => m[1],
     );
-    expect(fields).toEqual(["email", "words", "website"]);
+    expect(fields).toEqual(["language", "email", "words", "website"]);
     expect(text).toMatch(/<input[^>]*name="email"[^>]*required/);
     expect(text).toMatch(/<input[^>]*name="words"[^>]*maxlength="200"/);
     expect(text).toContain('id="ask"');
@@ -432,8 +435,16 @@ describe("accessibility", () => {
     try {
       await page.goto(origin + path);
       await page.evaluate(() => document.fonts.ready);
-      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-      await page.waitForLoadState("networkidle");
+      // Every picture is asked for, those far down too, and has come or was refused. A wait for a
+      // quiet network ran out of its 30 seconds on a busy runner (#1222).
+      await page.evaluate(() =>
+        Promise.all(
+          [...document.images].map((image) => {
+            image.loading = "eager";
+            return image.decode().catch(() => {});
+          }),
+        ),
+      );
       expect(blocked).toEqual([]);
       // The faces came from this site: Spectral is drawn, not a fallback.
       expect(await page.evaluate(() => document.fonts.check("16px Spectral"))).toBe(true);
@@ -643,6 +654,7 @@ describe("the request slip in a browser", () => {
       email: "ada@example.test",
       words: "A friend of Grace.",
       website: "",
+      language: "en",
     });
   });
 

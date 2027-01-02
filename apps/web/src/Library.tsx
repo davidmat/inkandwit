@@ -1,3 +1,4 @@
+import { heard } from "@library/i18n";
 import {
   type Collection,
   type Item,
@@ -364,7 +365,7 @@ function UpNextBlock({
               <a className="item-title" href={`/items/${encodeURIComponent(item.id)}`}>
                 {item.title ?? item.url}
               </a>
-              <small className="meta">{reason}</small>
+              <small className="meta">{heard(reason)}</small>
               <ProgressBar item={item} onFinish={() => void actions.move([item], "done")} />
             </div>
           </li>

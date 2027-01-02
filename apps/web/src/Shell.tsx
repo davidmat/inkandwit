@@ -1,3 +1,4 @@
+import { heard } from "@library/i18n";
 /**
  * The app shell (milestone 15, decision 296). The app has four sections (decision 850): Reading,
  * Reference, Feeds and the Librarian, whose Bulletin, Chat and Encyclopedia sit under it. On
@@ -95,7 +96,7 @@ const TABS: {
     href: "/periodicals",
     label: "Feeds",
     icon: "periodicals",
-    news: { count: "unread", word: "unread" },
+    news: { count: "unread", word: heard("unread") },
   },
   {
     href: "/bulletin",

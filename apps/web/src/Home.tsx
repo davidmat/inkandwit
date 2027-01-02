@@ -1,3 +1,4 @@
+import { sitePath, spoken } from "@library/i18n";
 import { type Me, notOpenWords, type SignInOffer } from "@library/schema";
 import { useContext, useEffect, useState } from "react";
 import { Account } from "./account";
@@ -128,8 +129,8 @@ export function Home({
   );
 }
 
-/** This environment's support page, as the API names it in the same sentences. */
-const HELP = `${config.siteUrl.replace("https://", "")}/support`;
+/** This environment's support page, as the API names it in the same sentences (`members.ts`). */
+const HELP = `${config.siteUrl.replace("https://", "")}${sitePath(spoken())}/support`;
 
 /**
  * What the sign-in card says after a round trip to Google that signed nobody in (decision 816).
@@ -186,7 +187,7 @@ const keeping = {
  * The landing page of this environment, which says what this is, at its request slip (decision
  * 810): a try on staging asks staging.
  */
-export const ASK_FOR_INVITATION = `${config.siteUrl}/#invitation`;
+export const ASK_FOR_INVITATION = `${config.siteUrl}${sitePath(spoken())}/#invitation`;
 const SITE = config.siteUrl.replace(/^https?:\/\//, "");
 
 /**

@@ -55,8 +55,9 @@ const READY_RETRY_MS = 2000;
 
 /** "Saved to Reading"; a video and a thread say what they are. */
 function savedTitle(type: ItemType, shelf: Shelf | null): string {
-  const what = type === "video" ? "Video saved" : type === "tweet" ? "Thread saved" : "Saved";
-  return `${what} to ${shelf ? SHELVES[shelf] : "Ink & Wit"}`;
+  const place = shelf ? SHELVES[shelf] : "Ink & Wit";
+  if (type === "video") return `Video saved to ${place}`;
+  return type === "tweet" ? `Thread saved to ${place}` : `Saved to ${place}`;
 }
 
 function start(): void {
@@ -269,7 +270,8 @@ function start(): void {
           itemId: saved,
           title: kept ? "Already in your library" : savedTitle(command.itemType, shelf),
           line: kept
-            ? shelf && `It is in ${shelf === "stacks" ? "the Archive" : SHELVES[shelf]}.`
+            ? shelf &&
+              (shelf === "stacks" ? "It is in the Archive." : `It is in ${SHELVES[shelf]}.`)
             : byAddress === "too-large"
               ? "Saved by its address. This page was too large to send as you see it."
               : byAddress === "unread"

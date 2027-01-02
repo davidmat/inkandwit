@@ -33,6 +33,7 @@ const sections = [
     items: [
       { text: "Product spec", link: "/product-spec" },
       { text: "Brand guide", link: "/brand" },
+      { text: "Translations", link: "/translations" },
       { text: "Design system", link: "/design-system" },
       { text: "Design review", link: "/design-review" },
     ],

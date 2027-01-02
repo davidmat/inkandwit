@@ -6,6 +6,7 @@
  * The words are also how a page's failure box tells the kinds apart (`failureKind`), since a
  * page keeps a failure as the sentence it shows.
  */
+import { heard } from "@library/i18n";
 import { OFFLINE_MESSAGE } from "./offline-rules";
 
 /** No answer came at all, though the device says it has a network. */
@@ -99,6 +100,9 @@ export async function plainAnswer(response: Response): Promise<Response> {
   if (error !== null && /^invalid request$/i.test(error)) return saying(response, NOT_DONE);
   // What the API says of a call without a session is a note to a program.
   if (response.status === 401 && error === "sign in first") return saying(response, SIGNED_OUT);
-  if (error !== null) return response;
+  if (error !== null) {
+    const inTheirs = heard(error);
+    return inTheirs === error ? response : saying(response, inTheirs);
+  }
   return saying(response, response.status >= 500 ? NO_ANSWER : NOT_DONE);
 }
