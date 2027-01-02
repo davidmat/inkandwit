@@ -147,8 +147,9 @@ export async function runDue(
        ORDER BY next_run_at LIMIT ${failing === "= 0" ? RUN_LIMIT : FAILING_LIMIT})`;
   const picked = `id IN (${due("= 0")} UNION ALL ${due("> 0")})`;
   const bounds = [at, at - REST_AFTER_MS] as const;
-  // A feed is held for its read by counting the read as failed before it begins; a read that works
-  // clears it.
+  // A feed is held for its read by counting the read as failed before it begins. One that never
+  // comes back, because the platform ended the run, has then backed off and says that it fails,
+  // and does not stand first in line again at the next run. A read that works clears it.
   const [taken] = await db.batch<FeedRow>([
     db
       .prepare(`SELECT * FROM feeds WHERE ${picked} ORDER BY failures > 0, next_run_at`)

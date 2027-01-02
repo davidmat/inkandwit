@@ -1,7 +1,7 @@
 /**
  * A web page as the elements a recipe looks through, in the order of the document. Each knows where
  * it begins and ends in that order and which it is among its siblings, so a selector is answered by
- * going over the list.
+ * going over the list and never by climbing or searching from one element to others (#1166).
  */
 import { Parser } from "htmlparser2";
 import { MAX_DEPTH, PART } from "../feed/xml";
