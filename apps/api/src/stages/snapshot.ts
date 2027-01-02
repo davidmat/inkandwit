@@ -5,11 +5,13 @@ import {
   MAX_PDF_BYTES,
   MAX_UPLOAD_BYTES,
   savedAddress,
+  serverPost,
   youtubeVideoId,
 } from "@library/schema";
 import { fileItemType, fileSnapshotKey, hashObject } from "../documents";
 import { fetchFile } from "../file-fetch";
 import { podcastCapture } from "../integrations/podcasts";
+import { postsCapture } from "../integrations/posts";
 import { xPostCapture } from "../integrations/x-capture";
 import { LibrarianActions } from "../librarian";
 import type { Library } from "../library";
@@ -196,10 +198,18 @@ async function snapshotPage(
   const incoming = await env.SNAPSHOTS.get(incomingKey(library.userId, item.id));
   // An episode on Apple Podcasts is looked up in Apple's directory, whatever the client sent:
   // its page plays nothing a save can find (decision 852).
-  const episode = await podcastCapture(env.DB, item.url, deps.fetchDirectory);
+  // A post whose page is an app's shell is asked of its service likewise
+  // (decision 1639). One the service does not show anybody is what the client sent of it.
+  const written =
+    (await podcastCapture(env.DB, item.url, deps.fetchDirectory)) ??
+    (await postsCapture(env.DB, item.url, {
+      fetch: deps.fetchPosts,
+      last,
+      sent: incoming !== null,
+    }));
   // The schedule leaves a page here too, one it read itself (`unrendered.ts`).
   const captureMethod =
-    incoming && !episode && incoming.customMetadata?.captureMethod !== "server"
+    incoming && !written && incoming.customMetadata?.captureMethod !== "server"
       ? "client"
       : "server";
   // A link to an X post is read through the X API, once for every member (decision 667).
@@ -218,7 +228,7 @@ async function snapshotPage(
   let page: Page;
   try {
     page =
-      (episode === null ? null : at(episode)) ??
+      (written === null ? null : at(written)) ??
       (incoming
         ? at(await incoming.text(), incoming.customMetadata?.address)
         : ((await xPage(item.url)) ??
@@ -262,14 +272,16 @@ async function snapshotPage(
       ...(name ? { name } : {}),
     },
   });
+  // The server of such a post may be any host, so what it answers is trusted no more than its page.
+  const directory = written !== null && !serverPost(new URL(item.url));
   await library.recordSnapshot(item.id, {
     key,
     captureMethod,
     // Both addresses have to be ones a stranger would be given the same page at.
     origin:
-      captureOrigin({ url: address, by: captureMethod, directory: episode !== null }) === "private"
+      captureOrigin({ url: address, by: captureMethod, directory }) === "private"
         ? "private"
-        : captureOrigin({ url: item.url, by: captureMethod, directory: episode !== null }),
+        : captureOrigin({ url: item.url, by: captureMethod, directory }),
     contentHash: hash,
     contentType: media,
     size: bytes.byteLength,

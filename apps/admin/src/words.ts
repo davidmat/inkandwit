@@ -343,6 +343,11 @@ export const INTEGRATION_WORDS: Record<
     does: "Looks up an episode linked from Apple Podcasts in Apple's public directory, which needs no key, to find its audio file, title, show and notes, so the episode is saved as audio with a player and a transcript (decision 852).",
     off: "A link to an episode on Apple Podcasts is read as a web page, which plays nothing: it is saved as a page, without its audio or a transcript. Links from other podcast apps, and episodes from feeds, are not affected.",
   },
+  posts: {
+    name: "Mastodon and Bluesky",
+    does: "Reads a saved link to a post with the rest of its author's thread: from the Mastodon server the link names, or from Bluesky's public service (decision 1639). Neither needs a key or costs anything. A post that is gone, and one Mastodon server that does not answer, are not counted as failed calls.",
+    off: "A link to a post is read as a web page: it keeps what the page says of itself, which is the post's own words without its pictures or the rest of the thread.",
+  },
   transcripts: {
     name: "Transcripts",
     does: "A model listens to a recording or watches a video: the transcript of a video or an episode whose platform publishes no captions, a video's visual pass, and the description of a moment captured from a video.",

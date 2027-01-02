@@ -22,6 +22,7 @@ A guide to the two ways a page gets into the library, and which one to use for w
 | Podcasts and audio files | Whole, with a transcript | Not needed |
 | GitHub repositories | Whole | Whole |
 | An X post | Whole, through the X API, a long one too. The post it answers, when that is somebody else's, stands above it as a quote, and a poll is a list with each option's share (decision 1905) | The post |
+| A post on Mastodon or Bluesky | Whole, with the rest of its author's thread, its pictures and the post it quotes. A Bluesky account can ask to be shown only to people who are signed in: its posts are refused, with a note saying so | The same; a post that is refused as a link is kept as you see it |
 | An X thread | Whole thread by the author, up to its first 200 posts, with quoted posts, pictures and videos that play | Whole thread, as you see it; a video is its poster |
 | An X Article (X's long-form posts) | Title, cover, text, pictures and videos that play. X's API gives the text without its layout, so headings are guessed and lists, quotes and embedded posts stay plain paragraphs (decision 672). When X gives only the title, the reader says so and links to the Article (decision 670) | Whole Article, with its headings and the pictures inside it; a video is its poster |
 | **Paywalled pages** you subscribe to (news, Substack, Medium) | The teaser, or nothing | **Whole**, as you can read it |

@@ -122,6 +122,13 @@ describe("the integrations gateway's boundary", () => {
     expect(SOURCES[`${GATEWAY}podcasts.ts`]).toMatch(/recordCall\(db, "podcasts"/);
   });
 
+  it("Bluesky and the Mastodon servers are asked only from the gateway (decision 1639)", () => {
+    const posts = /public\.api\.bsky\.app|\/api\/v1\/statuses/;
+    expect(outside(posts)).toEqual([]);
+    expect(inside(posts)).toEqual(["posts.ts"]);
+    expect(SOURCES[`${GATEWAY}posts.ts`]).toMatch(/recordCall\(db, "posts"/);
+  });
+
   it("the web is searched only from the gateway", () => {
     const search = /\bAI\s*\.\s*websearch\b|\.websearch\s*\(/;
     expect(outside(search, BENCH.websearch)).toEqual([]);
@@ -175,7 +182,7 @@ describe("the integrations gateway's boundary", () => {
     ).toEqual([]);
     // The switch's row of `portal_settings` is named by `switchKey` alone.
     expect(
-      outside(/integration\.(\$\{|x\b|websearch\b|rendering\b|transcripts\b|podcasts\b)/),
+      outside(/integration\.(\$\{|x\b|websearch\b|rendering\b|transcripts\b|podcasts\b|posts\b)/),
     ).toEqual([]);
   });
 });

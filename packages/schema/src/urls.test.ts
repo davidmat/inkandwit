@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  blueskyPost,
   captureOrigin,
   itemTypeForUrl,
   mayBeShared,
@@ -9,7 +10,9 @@ import {
   platformVideoPage,
   platformVideoStart,
   savedAddress,
+  serverPost,
   sharedAddress,
+  surelyServerPost,
   withoutFragment,
   xPost,
   youtubePlaylistPage,
@@ -300,5 +303,39 @@ describe("where content came from (decision 999)", () => {
     expect(mayBeShared("fetched")).toBe(true);
     expect(mayBeShared("public-id")).toBe(true);
     expect(mayBeShared("private")).toBe(false);
+  });
+});
+
+describe("posts of other services (issue #1123)", () => {
+  const at = (path: string, host = "bsky.app") => new URL(`https://${host}${path}`);
+
+  it("knows a Bluesky post by its author and key", () => {
+    expect(blueskyPost(at("/profile/ada.example/post/3l6oveex3ii2l"))).toEqual({
+      author: "ada.example",
+      key: "3l6oveex3ii2l",
+    });
+    expect(blueskyPost(at("/profile/did:plc:z72i7/post/3l6/"))?.author).toBe("did:plc:z72i7");
+    for (const path of [
+      "/profile/ada.example",
+      "/profile/a/post/b/liked-by",
+      "/profile/a%2Fb/post/c",
+    ])
+      expect(blueskyPost(at(path)), path).toBeNull();
+    expect(blueskyPost(at("/profile/a/post/b", "bsky.app.example"))).toBeNull();
+  });
+
+  it("knows the address the open servers share, whatever the host", () => {
+    expect(serverPost(at("/@ada/123", "social.example"))).toBe("123");
+    expect(serverPost(at("/@ada@other.example/123/", "social.example"))).toBe("123");
+    for (const path of [
+      "/@ada",
+      "/@ada/a-story-123",
+      "/@ada/123/embed",
+      "/@ada/post/1",
+      "/ada/123",
+    ])
+      expect(serverPost(at(path, "social.example")), path).toBeNull();
+    expect(surelyServerPost(at("/@ada/113320000000000001", "social.example"))).toBe(true);
+    expect(surelyServerPost(at("/@ada/2024", "social.example"))).toBe(false);
   });
 });
