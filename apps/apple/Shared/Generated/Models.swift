@@ -351,6 +351,11 @@ nonisolated struct CitationType: RawRepresentable, Codable, Hashable, Sendable {
     }
 }
 
+nonisolated struct CitedPassage: Codable, Hashable, Sendable {
+    var quote: String
+    var verbatim: Bool
+}
+
 nonisolated struct ClaimVerdict: Codable, Hashable, Sendable {
     var claim: Int
     var supported: Bool
@@ -439,6 +444,23 @@ nonisolated struct CommentState: RawRepresentable, Codable, Hashable, Sendable {
     static let open = CommentState(rawValue: "open")
     static let answered = CommentState(rawValue: "answered")
     static let reopened = CommentState(rawValue: "reopened")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+nonisolated struct CommentWaits: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let answering = CommentWaits(rawValue: "answering")
+    static let resting = CommentWaits(rawValue: "resting")
+    static let again = CommentWaits(rawValue: "again")
 
     init(rawValue: String) { self.rawValue = rawValue }
     init(from decoder: Decoder) throws {
@@ -1141,6 +1163,7 @@ nonisolated struct Page: Codable, Hashable, Sendable, Identifiable {
     var updatedAt: Double
     var body: String
     var citations: [PageCitation]
+    var doubts: [PageDoubt]?
     var links: [PageLink]
     var notes: [Note]
     var comments: [PageComment]
@@ -1162,6 +1185,7 @@ nonisolated struct PageCitation: Codable, Hashable, Sendable, Identifiable {
     var shelf: Shelf?
     var asOf: CitationAsOf?
     var capture: PageCitationCapture?
+    var passages: [CitedPassage]?
 }
 
 nonisolated struct PageCitationCapture: Codable, Hashable, Sendable {
@@ -1183,10 +1207,33 @@ nonisolated struct PageComment: Codable, Hashable, Sendable, Identifiable {
     var author: String
     var origin: ActivityOrigin?
     var state: CommentState
+    var waits: CommentWaits?
     var messages: [CommentMessage]
     var moves: [CommentMove]
     var createdAt: Double
     var updatedAt: Double
+}
+
+nonisolated struct PageDoubt: Codable, Hashable, Sendable {
+    var sentence: String
+    var why: PageDoubtWhy
+}
+
+nonisolated struct PageDoubtWhy: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+
+    static let figure = PageDoubtWhy(rawValue: "figure")
+    static let name = PageDoubtWhy(rawValue: "name")
+    static let wording = PageDoubtWhy(rawValue: "wording")
+
+    init(rawValue: String) { self.rawValue = rawValue }
+    init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 nonisolated struct PageLink: Codable, Hashable, Sendable, Identifiable {

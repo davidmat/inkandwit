@@ -6,7 +6,7 @@
  */
 import type { Item, SyncedEntity } from "@library/schema";
 import { passingPrefix } from "./account-removal";
-import { changeRow } from "./changes";
+import { changeRow, changeRows } from "./changes";
 import { wordsAbout } from "./forget";
 import { ITEM_COLUMNS, type ItemRow, parseCursor, rowItem, toItem } from "./library";
 import { forgetCounted, passageCount } from "./passages";
@@ -35,6 +35,13 @@ function objectPrefixes(userId: string, itemId: string): string[] {
     `incoming/${userId}/${itemId}.html`,
   ];
 }
+
+/**
+ * What a restore's batch fails with when the item is no longer in Deleted: an overflow nothing else
+ * in the batch can raise. A JSON error would not do, since a fault in stored data reads the same.
+ */
+const NOT_IN_DELETED = "abs(-9223372036854775808)";
+export const restoredMeanwhile = (error: unknown) => String(error).includes("integer overflow");
 
 /** How long one request to empty Deleted goes on, and the most items it takes (#875). */
 const EMPTY_BUDGET_MS = 8_000;
@@ -131,8 +138,14 @@ export class Deletion {
     }
   }
 
-  /** Moves an item to Deleted. Returns the item as it was, or null when there is none to delete. */
-  async softDelete(itemId: string): Promise<Item | null> {
+  /**
+   * What moves an item to Deleted, and the item as it was; null when there is none to delete. The
+   * caller runs the statements in one batch with what the Encyclopedia has to change for it, so
+   * that either all of it is done or the item is still where it was (decision 1837).
+   */
+  async softDeletion(
+    itemId: string,
+  ): Promise<{ item: Item; statements: D1PreparedStatement[] } | null> {
     const row = await this.db
       .prepare(
         `SELECT ${ITEM_COLUMNS} FROM items WHERE user_id = ? AND id = ? AND deleted_at IS NULL`,
@@ -166,76 +179,81 @@ export class Deletion {
       changeRow(this.db, this.userId, "item", itemId, {}, "delete"),
       this.event("deleted", itemId, at),
     );
-    await this.db.batch(statements);
-    return toItem(row);
+    return { item: toItem(row), statements };
   }
 
-  /** Brings an item back from Deleted with what was deleted with it. */
+  /** Brings an item back from Deleted with what was deleted with it, and nothing of its pages. */
   async restore(itemId: string): Promise<Item | "missing" | "not deleted"> {
+    const restoration = await this.restoration(itemId);
+    if (typeof restoration === "string") return restoration;
+    try {
+      await this.db.batch(restoration.statements);
+    } catch (error) {
+      if (restoredMeanwhile(error)) return "not deleted";
+      throw error;
+    }
+    return restoration.item;
+  }
+
+  /**
+   * What brings an item back from Deleted, and the item as it will be. Like `softDeletion`, it is
+   * run in one batch with the Encyclopedia's half. The batch fails, and changes nothing, when the
+   * item was restored or deleted for good in between (`restoredMeanwhile`).
+   */
+  async restoration(
+    itemId: string,
+  ): Promise<{ item: Item; statements: D1PreparedStatement[] } | "missing" | "not deleted"> {
     const stamp = await this.deletedAt(itemId);
     if (stamp === "missing") return "missing";
     if (stamp === null) return "not deleted";
-    const at = now();
-    const restored: { entity: SyncedEntity; table: string; id: string }[] = [];
-    for (const table of CASCADE) {
-      const entity = ENTITY[table];
-      if (!entity) continue;
-      const { where, values } = this.belonging(table, itemId, stamp);
-      const { results } = await this.db
-        .prepare(`SELECT id FROM ${table} WHERE ${where}`)
-        .bind(...values)
-        .all<{ id: string }>();
-      for (const { id } of results) restored.push({ entity, table, id });
-    }
-    const statements: D1PreparedStatement[] = [];
-    // Each statement holds only while the item is still in Deleted with the stamp read above, so
-    // a restore or purge that ran in between is not undone (#263).
-    const stillDeleted =
-      "EXISTS (SELECT 1 FROM items WHERE user_id = ? AND id = ? AND deleted_at = ?)";
-    const still = [this.userId, itemId, stamp];
-    // Children were stamped with the item's time; restore those only, not ones deleted before.
-    for (const table of [...CASCADE].reverse()) {
-      const { where, values } = this.belonging(table, itemId, stamp);
-      statements.push(
-        this.db
-          .prepare(`UPDATE ${table} SET deleted_at = NULL WHERE ${where} AND ${stillDeleted}`)
-          .bind(...values, ...still),
-      );
-    }
-    statements.push(
-      this.db
-        .prepare(
-          "INSERT INTO events (id, user_id, kind, target_type, target_id, data, created_at) SELECT ?, ?, 'restored', 'item', ?, NULL, ? WHERE " +
-            stillDeleted,
-        )
-        .bind(newId(), this.userId, itemId, at, ...still),
-      this.db
-        .prepare(
-          "UPDATE items SET deleted_at = NULL, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at = ?",
-        )
-        .bind(at, this.userId, itemId, stamp),
-    );
-    const results = await this.db.batch(statements);
-    if (!results.at(-1)?.meta.changes) return "not deleted";
-
-    // The change log gets every restored row whole, as a client dropped it on the delete.
     const row = await this.db
       .prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE user_id = ? AND id = ?`)
       .bind(this.userId, itemId)
       .first<ItemRow>();
     if (!row) return "missing";
-    const item = toItem(row);
-    const { id: _id, ...itemFields } = rowItem(row);
-    const changes = [changeRow(this.db, this.userId, "item", itemId, itemFields)];
-    for (const { entity, table, id } of restored) {
-      const current = await this.db
-        .prepare(`SELECT * FROM ${table} WHERE user_id = ? AND id = ?`)
-        .bind(this.userId, id)
-        .first<Record<string, unknown>>();
-      if (current) changes.push(changeRow(this.db, this.userId, entity, id, rowFields(current)));
+    const at = now();
+    const back = { ...row, deleted_at: null, updated_at: at };
+    const { id: _id, ...itemFields } = rowItem(back);
+    // The change log gets every restored row whole, as a client dropped it on the delete.
+    const changes: Parameters<typeof changeRows>[2] = [
+      { entity: "item", id: itemId, fields: itemFields },
+    ];
+    for (const table of CASCADE) {
+      const entity = ENTITY[table];
+      if (!entity) continue;
+      const { where, values } = this.belonging(table, itemId, stamp);
+      const { results } = await this.db
+        .prepare(`SELECT * FROM ${table} WHERE ${where}`)
+        .bind(...values)
+        .all<Record<string, unknown> & { id: string }>();
+      for (const found of results) changes.push({ entity, id: found.id, fields: rowFields(found) });
     }
-    for (let i = 0; i < changes.length; i += 50) await this.db.batch(changes.slice(i, i + 50));
-    return item;
+    // Every statement after this one may take for granted that the item is in Deleted with the
+    // stamp read above: when it is not, this one fails (an error SQLite raises only then) and
+    // with it the batch, so a restore or purge that ran in between is not undone (#263).
+    const statements: D1PreparedStatement[] = [
+      this.db
+        .prepare(
+          `SELECT CASE WHEN EXISTS (SELECT 1 FROM items WHERE user_id = ? AND id = ? AND deleted_at = ?)
+             THEN 1 ELSE ${NOT_IN_DELETED} END AS there`,
+        )
+        .bind(this.userId, itemId, stamp),
+    ];
+    // Children were stamped with the item's time; restore those only, not ones deleted before.
+    for (const table of [...CASCADE].reverse()) {
+      const { where, values } = this.belonging(table, itemId, stamp);
+      statements.push(
+        this.db.prepare(`UPDATE ${table} SET deleted_at = NULL WHERE ${where}`).bind(...values),
+      );
+    }
+    statements.push(
+      this.event("restored", itemId, at),
+      this.db
+        .prepare("UPDATE items SET deleted_at = NULL, updated_at = ? WHERE user_id = ? AND id = ?")
+        .bind(at, this.userId, itemId),
+      ...changeRows(this.db, this.userId, changes),
+    );
+    return { item: toItem(back), statements };
   }
 
   /**

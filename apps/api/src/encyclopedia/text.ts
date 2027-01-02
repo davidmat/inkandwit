@@ -5,6 +5,15 @@
  * language). Kept pure so the same rules run in tests, in the tools and in the API.
  */
 import type { CitationType } from "@library/schema";
+import {
+  type ClaimSource,
+  type DoubtWhy,
+  doubt,
+  inEnglish,
+  inventedFigures,
+  type Passage,
+  passageOf,
+} from "./claims";
 
 /** A citation mark in a body: `[item:<id>]`, `[highlight:<id>]` or `[note:<id>]`. */
 export const CITATION = /\[(item|highlight|note):([A-Za-z0-9-]+)\]/g;
@@ -117,6 +126,8 @@ export function replaceSection(
 export interface Sentence {
   text: string;
   refs: CitationRef[];
+  /** In a block quotation (`> `), so all of it is the source's words. */
+  quoted?: true;
 }
 
 const MARK_SOURCE = "\\[(?:item|highlight|note):[A-Za-z0-9-]+\\]";
@@ -133,9 +144,11 @@ const SENTENCE_END = new RegExp(
 export function sentencesOf(body: string): Sentence[] {
   const out: Sentence[] = [];
   for (const raw of body.split("\n")) {
+    const quoted = /^\s*>/.test(raw);
     const line = raw
       .trim()
-      .replace(/^(?:[-*+]|\d+[.)]|>)\s+/, "")
+      .replace(/^(?:>\s?)+/, "")
+      .replace(/^(?:[-*+]|\d+[.)])\s+/, "")
       .trim();
     if (!line || /^#{1,6}\s/.test(line) || /^(?:-{3,}|\*{3,})$/.test(line)) continue;
     if (FIGURE_LINE.test(line)) continue;
@@ -143,34 +156,41 @@ export function sentencesOf(body: string): Sentence[] {
       const text = part.trim();
       // A fragment with no words (a lone citation, punctuation) is not a sentence.
       if ((text.replace(CITATION, "").match(/\p{L}/gu) ?? []).length < 3) continue;
-      out.push({ text, refs: citationsIn(text) });
+      out.push({ text, refs: citationsIn(text), ...(quoted ? { quoted } : {}) });
     }
   }
   return out;
 }
 
-/** Passages a body quotes: text in quotation marks, long enough to be a quote, not a name. */
+/**
+ * Passages a body quotes: text in quotation marks, double or single, long enough to be a quote and
+ * not a name. An apostrophe is no quotation mark: a single one opens after a space or a bracket,
+ * and closes before none of a word's letters.
+ */
 export function quotesIn(text: string): string[] {
   const quotes: string[] = [];
   for (const match of text.matchAll(/[“"«„]([^”"»“]{12,})[”"»“]/g))
     if (match[1]) quotes.push(match[1]);
+  for (const match of text.matchAll(
+    /(?<![\p{L}\p{N}])['‘](?![\d\s])((?:[^'‘’“”"]|['’](?=\p{L})){12,}?)['’](?![\p{L}\p{N}])/gu,
+  ))
+    if (match[1]) quotes.push(match[1]);
   return quotes;
+}
+
+/** What a sentence of a block quotation takes from its source, without the marks around it. */
+function blockQuotesIn(text: string): string[] {
+  // Who said it, on a line of its own, is not part of what was said.
+  if (/^\s*[—–-]/.test(text)) return [];
+  return text
+    .replace(CITATION, " ")
+    .split(/\[?(?:…|\.{3})\]?/)
+    .map((part) => part.replace(/[*_]/g, "").replace(/^[\s“”"«»„]+|[\s“”"«»„.,;:!?]+$/gu, ""))
+    .filter((part) => part.length >= 12);
 }
 
 export const normalise = (text: string) =>
   text.replace(/\s+/g, " ").replace(/[‘’]/g, "'").trim().toLowerCase();
-
-const ENGLISH = new Set(
-  "the of and to in is that it for on as with are was be by this which from or an at not have has but their they its can more these also than been were one when how what there such into".split(
-    " ",
-  ),
-);
-/** Common words of the other languages the owner reads, which English text rarely uses. */
-const OTHER = new Set(
-  "le la les des et est une dans pour sur qui que pas avec sont du au aux der die das und ist nicht mit sich auf ein eine den dem zu el los las del por una con para es como pero het een van dat zijn niet ook voor op il della sono non per gli uma não os em para".split(
-    " ",
-  ),
-);
 
 /**
  * Whether a body reads as English (decision 231), leaving out quotes and citations, which stay in
@@ -181,15 +201,7 @@ export function readsAsEnglish(body: string): boolean {
     .replace(CITATION, " ")
     .replace(/[“"«„][^”"»“]*[”"»“]/g, " ")
     .replace(/^#.*$/gm, " ");
-  const words = (prose.toLowerCase().match(/\p{L}+/gu) ?? []) as string[];
-  if (words.length < 20) return true;
-  let english = 0;
-  let other = 0;
-  for (const word of words) {
-    if (ENGLISH.has(word)) english++;
-    else if (OTHER.has(word)) other++;
-  }
-  return english >= other;
+  return inEnglish(prose);
 }
 
 /**
@@ -207,7 +219,7 @@ const ABOUT_LIBRARY = [
   // Reading state, as a label or said of a source; "unread messages" on an email page passes.
   /\((?:unread|being read|partly read)\b[^)]*\)/i,
   /\((?:reference|archive|stacks|done)\)\s*$/i,
-  /\b(?:still|left|remains?) unread\b/i,
+  /\b(?:source|item|post|article|talk|video|report|paper|book|thread|page)s?(?: (?:is|are|was|were|has been|have been))? (?:still|left|remains?) unread\b/i,
   /\b(?:it|which|that|source|item|post|article|talk|video|report) (?:is|was|remains) unread\b/i,
   /\b(?:it|which|that) (?:is|are) being read\b/i,
   /\b(?:from|only) (?:its |the |their )?key points\b/i,
@@ -216,7 +228,13 @@ const ABOUT_LIBRARY = [
   /\bthis page (?:covers|describes|collects|gathers|rests|summari[sz]es|brings)\b/i,
   /\b(?:has|have|had) (?:not |never |yet to )highlighted\b/i,
   /\bnothing (?:in it )?(?:is |was |has been )?highlighted\b/i,
-  /\bknown only from\b/i,
+  /\bknown only from (?:(?:its|the|their|a) )?(?:key points|summar(?:y|ies)|highlights?|notes?|excerpts?)\b/i,
+  // The reader addressed, or spoken of as the one who keeps the library.
+  /\byou(?:['’]ve| have)? (?:saved|highlighted|noted|captured|bookmarked|marked|filed|archived)\b/i,
+  /\byour (?:highlights?|notes?|captures?|library|saved|reading list)\b/i,
+  /\bthe reader(?: has)? (?:saved|highlighted|noted|captured|marked|filed)\b/i,
+  // A summary is what the library wrote about a source, not something it says.
+  /\b(?:its|the|their) (?:summary|key points?) (?:says?|states?|notes?|lists?|mentions?|claims?)\b/i,
 ];
 
 const unquoted = (text: string) =>
@@ -247,13 +265,73 @@ function headingsOf(body: string): string[] {
   return [...body.matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => (m[1] ?? "").trim());
 }
 
-/** A source's text, as the body's quotes are checked against it. */
-export interface SourceText {
+/**
+ * A source, as a body is checked against it: `text` is its own words, which alone may be quoted;
+ * `about` is what was written of it here (its summary and key points, decision 1830).
+ */
+export interface SourceText extends ClaimSource {
   ref: CitationRef;
-  text: string;
   /** A highlight that is a capture, which may be shown as a figure. */
   capture?: boolean;
 }
+
+/** A source with the item it is or is in, as `Encyclopedia.resolve` answers it. */
+export type CitedSource = SourceText & { itemId: string };
+
+/** A sentence of a revision that code found reason to check against its sources (decision 1832). */
+export interface Doubt {
+  sentence: string;
+  why: DoubtWhy;
+  /** How many upkeep runs were handed it. */
+  looked: number;
+}
+
+/** The doubts as `page_revisions.doubts` keeps them. NULL: the revision was never looked at. */
+export function doubtsOf(stored: string | null | undefined): Doubt[] {
+  return stored ? (JSON.parse(stored) as Doubt[]) : [];
+}
+
+/** The sentences of a body to check, with how often each was looked at before. */
+export function doubtsIn(
+  body: string,
+  sources: Map<string, SourceText>,
+  before: Doubt[] = [],
+): Doubt[] {
+  const looked = new Map(before.map((d) => [normalise(d.sentence), d.looked]));
+  return sentencesOf(body).flatMap(({ text, refs }) => {
+    const cited = refs.flatMap((ref) => sources.get(refKey(ref)) ?? []);
+    const why = doubt(text, cited);
+    return why ? [{ sentence: text, why, looked: looked.get(normalise(text)) ?? 0 }] : [];
+  });
+}
+
+/**
+ * For each place a body cites an item, in order, the passage of the item that says it. A highlight
+ * or a note is its own passage and has none.
+ */
+export function passagesIn(
+  body: string,
+  sources: Map<string, SourceText>,
+): Map<string, (Passage | null)[]> {
+  const out = new Map<string, (Passage | null)[]>();
+  for (const line of body.split("\n"))
+    for (const part of line.split(SENTENCE_END))
+      for (const match of part.matchAll(CITATION)) {
+        if (match[1] !== "item") continue;
+        const key = `item:${match[2]}`;
+        const source = sources.get(key);
+        const list = out.get(key) ?? [];
+        list.push(source ? passageOf(part, source) : null);
+        out.set(key, list);
+      }
+  return out;
+}
+
+/** How many upkeep runs are handed a doubted sentence before it is taken as it stands. */
+export const LOOKS_PER_DOUBT = 2;
+
+/** The doubts still to be settled: what the page marks and upkeep is handed. */
+export const openDoubts = (doubts: Doubt[]) => doubts.filter((d) => d.looked < LOOKS_PER_DOUBT);
 
 export interface BodyProblems {
   /** New sentences or headings that talk about the library instead of the subject (decision 561). */
@@ -261,6 +339,8 @@ export interface BodyProblems {
   uncited: string[];
   unknown: string[];
   misquoted: string[];
+  /** New sentences with a figure none of their sources gives (decision 1831). */
+  invented: { sentence: string; figures: string[] }[];
   notEnglish: boolean;
   tooLong: boolean;
 }
@@ -277,7 +357,12 @@ export function checkBody(
   sources: Map<string, SourceText>,
   options: {
     english?: boolean;
-    /** Check the house style (decision 561); off for source pages, written from the item. */
+    /**
+     * Hold the body to what the Librarian is held to when it writes: the house style (decision 561),
+     * quotes of a source's own words and figures a source gives (decisions 1830 and 1831). Off for
+     * what was written before it became a page: a source page is its item's summary, and a saved
+     * answer is kept as it was given.
+     */
     style?: boolean;
     /** The text this revision replaces (body, title and summary), whose sentences are not held against it. */
     before?: string;
@@ -288,6 +373,10 @@ export function checkBody(
   const uncited: string[] = [];
   const unknown = new Set<string>();
   const misquoted: string[] = [];
+  const invented: BodyProblems["invented"] = [];
+  // What the page already said was checked when it was written. Should it fail a check made since,
+  // it is marked on the page and upkeep is handed it; a run that changes another section is not.
+  const stood = new Set(sentencesOf(options.before ?? "").map((s) => normalise(s.text)));
   for (const sentence of sentencesOf(body)) {
     if (!sentence.refs.length) {
       uncited.push(sentence.text);
@@ -300,8 +389,17 @@ export function checkBody(
         return source;
       })
       .filter((s): s is SourceText => Boolean(s));
-    for (const quote of quotesIn(sentence.text))
-      if (!cited.some((s) => normalise(s.text).includes(normalise(quote)))) misquoted.push(quote);
+    if (stood.has(normalise(sentence.text))) continue;
+    const given = options.style === false;
+    const figures = given ? [] : inventedFigures(sentence.text, cited);
+    if (figures.length) invented.push({ sentence: sentence.text, figures });
+    for (const quote of sentence.quoted ? blockQuotesIn(sentence.text) : quotesIn(sentence.text))
+      if (
+        !cited.some((s) =>
+          normalise(given ? `${s.text}\n${s.about ?? ""}` : s.text).includes(normalise(quote)),
+        )
+      )
+        misquoted.push(quote);
   }
   // A figure shows a capture: it must name one of the owner's captures.
   for (const id of figuresIn(body))
@@ -314,6 +412,7 @@ export function checkBody(
     uncited,
     unknown: [...unknown],
     misquoted,
+    invented,
     notEnglish: options.english !== false && !readsAsEnglish(body),
     tooLong: body.length > MAX_PAGE_CHARS,
   };
@@ -325,29 +424,58 @@ export function problemCount(p: BodyProblems): number {
     p.uncited.length +
     p.unknown.length +
     p.misquoted.length +
+    p.invented.length +
     (p.notEnglish ? 1 : 0) +
     (p.tooLong ? 1 : 0)
   );
 }
 
-/** The problems as one message for the model or the API. */
-export function describeProblems(p: BodyProblems): string {
+/** How many sentences of one kind a refusal quotes, and how much of each. */
+const TOLD = 8;
+const TOLD_CHARS = 160;
+
+/**
+ * The problems as one message for the model or the API. Every sentence at fault is named, with its
+ * section when the body is given: a refusal that names one of three costs two more tries, each
+ * with the whole section written again.
+ */
+export function describeProblems(p: BodyProblems, body = ""): string {
   const parts: string[] = [];
+  const split = sections(body);
+  const clip = (text: string) =>
+    text.length > TOLD_CHARS ? `${text.slice(0, TOLD_CHARS).trimEnd()}…` : text;
+  const where = (text: string) => {
+    const section = split.find((s) => s.text.includes(text));
+    return section ? ` (${section.heading ? `under “${section.heading}”` : "in the lead"})` : "";
+  };
+  const list = (texts: string[], more: (i: number) => string = () => "") =>
+    `${texts
+      .slice(0, TOLD)
+      .map((text, i) => `"${clip(text)}"${where(text)}${more(i)}`)
+      .join(", ")}${texts.length > TOLD ? ` and ${texts.length - TOLD} more` : ""}`;
+  const s = (n: number) => (n === 1 ? "" : "s");
   if (p.aboutLibrary.length)
     parts.push(
-      `${p.aboutLibrary.length} sentence${p.aboutLibrary.length === 1 ? "" : "s"} or heading${p.aboutLibrary.length === 1 ? "" : "s"} talk about the library, the owner or a source's reading state instead of the subject (house style: no "the owner", "unread", "key points", "saved post", "in the library"; citations already show the source), such as: "${p.aboutLibrary[0]?.slice(0, 160)}"`,
+      `${p.aboutLibrary.length} sentence${s(p.aboutLibrary.length)} or heading${s(p.aboutLibrary.length)} talk about the library, the owner or a source's reading state instead of the subject (house style: no "the owner", "you saved", "unread", "key points", "saved post", "in the library"; citations already show the source): ${list(p.aboutLibrary)}`,
     );
   if (p.uncited.length)
     parts.push(
-      `${p.uncited.length} sentence${p.uncited.length === 1 ? "" : "s"} cite nothing (every sentence needs [highlight:<id>], [note:<id>] or [item:<id>] from the material you were given), such as: "${p.uncited[0]?.slice(0, 160)}"`,
+      `${p.uncited.length} sentence${s(p.uncited.length)} cite nothing (every sentence needs [highlight:<id>], [note:<id>] or [item:<id>] from the material you were given): ${list(p.uncited)}`,
     );
   if (p.unknown.length)
     parts.push(
-      `these citations name nothing you may cite (only the owner's highlights, their notes on items and highlights, and items in the library; a figure only the owner's captures): ${p.unknown.slice(0, 5).join(", ")}`,
+      `these citations name nothing you may cite (only the owner's highlights, their notes on items and highlights, and items in the library; a figure only the owner's captures): ${p.unknown.slice(0, TOLD).join(", ")}`,
     );
   if (p.misquoted.length)
     parts.push(
-      `these quotes are not word for word in the sources they cite (quote in the source's own language, exactly): "${p.misquoted[0]?.slice(0, 120)}"`,
+      `these quotes are not word for word in the sources they cite (quote in the source's own language, exactly; key points and summaries restate a source and are never quoted, so take the quotation marks off): ${list(p.misquoted)}`,
+    );
+  if (p.invented.length)
+    parts.push(
+      `these sentences give a figure none of their sources gives (cite the source that gives it, as it gives it, or take the figure out): ${list(
+        p.invented.map((i) => i.sentence),
+        (i) => `: ${p.invented[i]?.figures.join(", ")}`,
+      )}`,
     );
   if (p.notEnglish)
     parts.push("the page is not written in English (only quotes stay in their own language)");

@@ -143,7 +143,7 @@ export class MemberStore extends DurableObject<Env> {
     return true;
   }
 
-  /** Whether a statement asked of this store since it was last looked at marked new material. */
+  /** Whether a statement asked of this store since it was last looked at marked new material, or left a comment to answer. */
   private marked = false;
 
   /** The store's SQLite as the library's code expects a database, which says when one marks. */
@@ -152,7 +152,8 @@ export class MemberStore extends DurableObject<Env> {
       only: "store",
       ...(register ? { register } : {}),
       heard: (sql) => {
-        if (/^\s*INSERT INTO encyclopedia_pending\b/i.test(sql)) this.marked = true;
+        if (/^\s*INSERT INTO (?:encyclopedia_pending|page_comments)\b/i.test(sql))
+          this.marked = true;
       },
     });
   }
@@ -160,7 +161,7 @@ export class MemberStore extends DurableObject<Env> {
   /**
    * Sets the alarm, unless one is set for sooner: the store then looks at its own scheduled work
    * (`memberSchedule`) once what was marked has settled. Two things wake a store that sleeps:
-   * new material marked for the Encyclopedia, by whoever marked it, and the member's own
+   * new material marked for the Encyclopedia or a comment on a page, by whoever made it, and the member's own
    * request. Nothing else does, so a member who is away wakes no store (decision 990).
    */
   private async arm(): Promise<void> {

@@ -1011,6 +1011,8 @@ describe.skipIf(Boolean(env.STORE))("the library's changes, in a store", () => {
         "the highlight is handed to the queue, to be indexed and linked",
       "POST /notes": "indexNoteLater hands the note to the queue",
       "PATCH /notes/:id": "indexNoteLater hands the note to the queue",
+      "POST /pages/:id/revisions/:revision/restore":
+        "the page is embedded again: the vectors, and a model whose ledger finds the register (registerOf)",
       "POST /pages/:id/comments": "askAboutComment asks the member's Librarian to answer",
       "POST /comments/:id/replies": "askAboutComment asks the member's Librarian to answer",
       "POST /webmcp/items/:id/highlights": "AssistantActions hands the highlight to the queue",
