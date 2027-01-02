@@ -207,10 +207,11 @@ private struct ChatTable: View {
 
     var body: some View {
         if hasRoom {
-            Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 8) {
+            // Columns of one width. No `Grid`: what is said of its row is said of each cell, and a row is heard once.
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { at, row in
                     if at > 0 { Divider() }
-                    GridRow {
+                    HStack(alignment: .top, spacing: 16) {
                         ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
                             Text(ChatText.styled(cell)).font(at == 0 ? ChatText.strong : .prose)
                                 .frame(maxWidth: .infinity, alignment: .leading)

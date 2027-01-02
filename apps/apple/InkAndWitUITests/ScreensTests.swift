@@ -712,6 +712,17 @@ final class ScreensTests: XCTestCase {
         XCTAssert(blank.isEmpty, "nothing was painted at opening \(blank.joined(separator: ", "))")
     }
 
+    /// A row of a table in an answer is one thing to VoiceOver, with the name of each column.
+    func testATableInAnAnswerIsReadByItsRows() {
+        let app = open(["-place", "librarian", "-librarian", "chat"])
+        XCTAssert(text(app, "small, replaceable tools").waitForExistence(timeout: 60))
+        let row = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", "Every change as a record. What undo costs: One step back"))
+        for _ in 0..<8 where !(row.firstMatch.exists && row.firstMatch.isHittable) { app.swipeDown() }
+        XCTAssertEqual(row.count, 1)
+        picture("chat-table", dark: false)
+    }
+
     func testALinkInsideATextOffersTheWayBack() {
         let app = open(["-item", "e1"])
         let link = app.webViews.links["Read the last words first."].firstMatch
