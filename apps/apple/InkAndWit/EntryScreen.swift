@@ -32,8 +32,13 @@ final class EntryModel {
     func load() async {
         failure = nil
         read()
+        if entry == nil {
+            // Opened before the phone knew of it, as an item is.
+            await library.sync()
+            read()
+        }
         guard let entry else {
-            failure = Failure(
+            failure = library.failure ?? Failure(
                 words: "This entry is not in Feeds any more.", status: 404)
             return
         }

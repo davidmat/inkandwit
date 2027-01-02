@@ -718,10 +718,15 @@ final class ScreensTests: XCTestCase {
         XCTAssert(text(app, "small, replaceable tools").waitForExistence(timeout: 60))
         let row = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", "Every change as a record. What undo costs: One step back"))
-        for _ in 0..<8 where !(row.firstMatch.exists && row.firstMatch.isHittable) { app.swipeDown() }
+        // Slowly, to stop where all of it is in sight. Under the bar it is there to press and not to see.
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for _ in 0..<20 where !row.firstMatch.exists || row.firstMatch.frame.minY < app.frame.height / 3 {
+            middle.press(
+                forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 140)),
+                withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
         XCTAssertEqual(row.count, 1)
-        // Under the bar it is there to press and not to see.
-        for _ in 0..<4 where row.firstMatch.frame.minY < app.frame.height / 3 { app.swipeDown() }
+        XCTAssert(row.firstMatch.isHittable)
         picture("chat-table", dark: false)
     }
 
