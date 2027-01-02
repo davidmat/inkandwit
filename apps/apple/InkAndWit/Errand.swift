@@ -10,10 +10,13 @@ enum Errand {
 
     /// Asks for the next one. One that was asked for before gives way to it.
     static func ask() {
-        let request = BGAppRefreshTaskRequest(identifier: name)
-        request.earliestBeginDate = .now + 30 * 60
-        // Refused in a simulator, and where the member turned Background App Refresh off.
-        BGTaskScheduler.shared.submitTaskRequest(request) { @Sendable _ in }
+        // Not on the main thread: the system may take its time to answer.
+        Task.detached {
+            let request = BGAppRefreshTaskRequest(identifier: name)
+            request.earliestBeginDate = .now + 30 * 60
+            // Refused in a simulator, and where the member turned Background App Refresh off.
+            try? await BGTaskScheduler.shared.submitTaskRequest(request)
+        }
     }
 
     /// Nobody is signed in: there is nothing to bring in step.

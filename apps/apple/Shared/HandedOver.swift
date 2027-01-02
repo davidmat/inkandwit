@@ -16,7 +16,11 @@ extension NSItemProvider {
 
     func linksInText() async -> [String] {
         var text = await object(String.self)
-        if text == nil { text = await data(.plainText).map { String(decoding: $0, as: UTF8.self) } }
+        if text == nil, let data = await data(.plainText) {
+            // Packed as an object of its own, in which only plain English can be read as it is.
+            let packed = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSString.self, from: data)
+            text = packed as String? ?? String(decoding: data, as: UTF8.self)
+        }
         return text.map { sharedLinks(in: $0) } ?? []
     }
 
