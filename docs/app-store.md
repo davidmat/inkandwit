@@ -39,7 +39,7 @@ It is an ordinary member under the ceiling on members, with the same limits, nev
 
 ## Listing
 
-The words follow the positioning of 02/01/2027 ([brand.md](brand.md#positioning), decisions 1955 and 1961): first what kind of place it is, a library with a Librarian, then what only the Librarian makes, and after that what every reading app has. They are true of the build that version 1.0 carries, the first one for iOS 27 ([#1267](https://github.com/davidmat/inkandwit/issues/1267)): it runs on an iPad and keeps Collections for reading without a connection. They name English alone as a language, which is what that build is in.
+The words follow the positioning of 02/01/2027 ([brand.md](brand.md#positioning), decisions 1955 and 1961): first what kind of place it is, a library with a Librarian, then what only the Librarian makes, and after that what every reading app has. They are true of the build that version 1.0 carries, the first one for iOS 27 ([#1267](https://github.com/davidmat/inkandwit/issues/1267)): it runs on an iPad and keeps Collections for reading without a connection. They say nothing of languages, since that build is in English alone.
 
 **Name** (30 characters at most): the owner's choice, which is open. App Store Connect holds "Ink & Wit - Sapere Aude". The recommendation is:
 
