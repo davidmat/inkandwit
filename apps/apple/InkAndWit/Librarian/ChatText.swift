@@ -76,7 +76,6 @@ struct ChatText: View {
     static func settled(_ text: String) -> String {
         let start = text.lastIndex(where: \.isNewline).map { text.index(after: $0) } ?? text.startIndex
         // A row of a table waits for its last bar, and the names of its columns for the rule under them.
-        func isRow(_ line: Substring) -> Bool { line.drop { $0 == " " }.hasPrefix("|") }
         if isRow(text[start...]), String(text[start...]).trimmed.wholeMatch(of: /\|.*[^\\]\|/) == nil {
             return settled(String(text[..<start]))
         }
@@ -125,10 +124,17 @@ struct ChatText: View {
                 let names = cells(line)
                 rest.removeFirst()
                 var rows = [names]
-                while let row = rest.first, row.contains("|") {
-                    // As many as there are columns, whatever the model wrote.
-                    let said = cells(String(rest.removeFirst()))
-                    rows.append(names.indices.map { $0 < said.count ? said[$0] : "" })
+                while let row = rest.first {
+                    let said = cells(String(row))
+                    // A line of prose may hold a bar: a row begins with one, or has a cell for each column.
+                    guard isRow(row) || row.contains("|") && said.count == names.count else { break }
+                    rest.removeFirst()
+                    // As many as there are columns, whatever the model wrote, and no word lost.
+                    rows.append(
+                        names.indices.map { at in
+                            at == names.count - 1
+                                ? said.dropFirst(at).joined(separator: " | ") : at < said.count ? said[at] : ""
+                        })
                 }
                 found.append(Line(kind: .table(rows), words: ""))
                 continue
@@ -167,6 +173,8 @@ struct ChatText: View {
         if row.hasSuffix("|") { row.removeLast() }
         return row.components(separatedBy: "|").map { $0.trimmed.replacingOccurrences(of: bar, with: "|") }
     }
+
+    private static func isRow(_ line: Substring) -> Bool { line.drop { $0 == " " }.hasPrefix("|") }
 
     /// Whether a line is the rule of dashes under the names of a table's columns.
     private static func isRule(_ line: Substring, under names: [String]) -> Bool {
