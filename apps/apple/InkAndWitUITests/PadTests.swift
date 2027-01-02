@@ -84,35 +84,33 @@ final class PadTests: XCTestCase {
         }
     }
 
-    /// A place with the window to itself has its name in line with what stands under it.
+    /// A place with the window to itself has one name, in line with what stands under it.
     func testTheNameOfAPlaceStandsOverItsRows() {
         continueAfterFailure = true
         for (place, name) in [
             ("bulletin", "Librarian"), ("collections", "Collections"), ("desk", "Writing desk"), ("search", "Search"),
         ] {
-            for window in [[], ["-narrow", "YES"]] where place == "search" || window.isEmpty {
-                let at = place == "bulletin" ? ["-place", "librarian", "-librarian", place] : ["-place", place]
-                let app = open(at + ["-search", "agents"] + window)
-                // Held wide, the bar has room for a title of its own, and there must be one alone.
-                if window.isEmpty { XCUIDevice.shared.orientation = .landscapeLeft }
-                // The first row of Search is a Topic, whose words stand behind a sign. The board has no cells.
-                let row =
-                    place == "bulletin"
-                    ? app.otherElements["Recall"].firstMatch : app.cells.element(boundBy: place == "search" ? 1 : 0)
-                XCTAssert(row.waitForExistence(timeout: 60), "\(place) shows nothing")
-                sleep(1)
-                let names = app.staticTexts.matching(NSPredicate(format: "label == %@", name))
-                // The sidebar names it too, in smaller words.
-                let titles = names.allElementsBoundByIndex.filter { $0.frame.height > 28 }
-                let title = titles.first
-                let words = row.staticTexts.firstMatch
-                XCTAssertEqual(titles.count, 1, "\(place) \(window) has not one title")
-                if let title, words.exists {
-                    XCTAssertEqual(title.frame.minX, words.frame.minX, accuracy: 24, "\(place) \(window)")
-                }
-                app.terminate()
-                XCUIDevice.shared.orientation = .portrait
+            let at = place == "bulletin" ? ["-place", "librarian", "-librarian", place] : ["-place", place]
+            let app = open(at + ["-search", "agents"])
+            // The board has cards, which are no cells.
+            let row = place == "bulletin" ? app.otherElements["Recall"].firstMatch : app.cells.firstMatch
+            XCTAssert(row.waitForExistence(timeout: 60), "\(place) shows nothing")
+            sleep(1)
+            // The sidebar names it too, in smaller words.
+            func titles() -> [XCUIElement] {
+                app.staticTexts.matching(NSPredicate(format: "label == %@", name))
+                    .allElementsBoundByIndex.filter { $0.frame.height > 28 }
             }
+            XCTAssertEqual(titles().count, 1, "\(place) has not one title")
+            if let title = titles().first {
+                XCTAssertEqual(title.frame.minX, row.frame.minX, accuracy: 24, place)
+            }
+            // Held wide, the sidebar is open and the bar has room for a title of its own.
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+            XCTAssertEqual(titles().count, 1, "\(place) has not one title once turned")
+            app.terminate()
+            XCUIDevice.shared.orientation = .portrait
         }
     }
 

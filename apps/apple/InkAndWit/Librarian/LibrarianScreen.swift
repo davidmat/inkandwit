@@ -17,16 +17,15 @@ struct LibrarianScreen: View {
                 case .encyclopedia: EncyclopediaView()
                 }
             }
-            .switchBar {
+            .switchBar(heading: hasRoom ? "Librarian" : nil) {
                 Picker("The Librarian's places", selection: $librarian.place) {
                     ForEach(LibrarianModel.Place.allCases) { Text($0.words).tag($0) }
                 }
             }
-            .heading("Librarian", isShown: hasRoom)
             .onPaper()
             .navigationTitle("Librarian")
-            // Only a title in the middle of the bar gives way to the heading.
             .tabTitle(isInline: hasRoom, hasSwitch: true)
+            .withoutBarTitle(hasRoom)
             .toolbar { LibraryToolbar() }
             .keys(keys)
             .libraryPlaces()

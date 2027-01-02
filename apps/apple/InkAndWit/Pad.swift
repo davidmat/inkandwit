@@ -60,14 +60,19 @@ extension View {
 
     /// The name of a place that has an iPad's whole window to itself, in line with its rows
     /// (`readableRows`). The bar's own title starts at the edge of the window, and goes missing
-    /// where the tabs are at the top. Goes outside `switchBar`, to stand over the switch.
+    /// where the tabs are at the top. Over a switch it goes into the switch's bar (`switchBar`).
     @ViewBuilder func heading(_ words: String, isShown: Bool) -> some View {
         if ThisDevice.isPad {
-            toolbar(removing: isShown ? .title : nil)
+            withoutBarTitle(isShown)
                 .safeAreaBar(edge: .top, spacing: 0) { if isShown { Heading(words: words) } }
         } else {
             self
         }
+    }
+
+    /// For a page that has a heading. Only a title in the middle of the bar is taken away.
+    @ViewBuilder func withoutBarTitle(_ isRemoved: Bool) -> some View {
+        if ThisDevice.isPad { toolbar(removing: isRemoved ? .title : nil) } else { self }
     }
 
     /// The account's sheet is a list as long as the screen, and a sheet of the usual height shows half.
@@ -124,7 +129,7 @@ private struct Room: ViewModifier {
     }
 #endif
 
-private struct Heading: View {
+struct Heading: View {
     let words: String
 
     var body: some View {
