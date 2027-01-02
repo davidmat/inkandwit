@@ -198,7 +198,7 @@ extension SyncSource {
     /// those of a program.
     var trouble: String? {
         guard status == .failing else { return nil }
-        guard let error, !error.hasPrefix(String(localized: "the source could not be read")) else {
+        guard let error, !error.hasPrefix("the source could not be read") else {
             return String(localized: "It could not be read the last time.")
         }
         return pageWords(error)
