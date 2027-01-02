@@ -334,10 +334,19 @@ const PAGE: Page = {
     "Measurements from one summer put the difference between a shaded and an open pavement at eleven degrees. [item:p1]",
     "## Room for the roots",
     "Your sources agree that a narrow street is no reason to leave trees out, as long as the roots get their own strip. [item:s1] You marked the bus stop as the example to use for your own street. [note:n1]",
+    // From here on only an iPad shows it: an iPhone's picture ends above.
+    "## Who looks after them",
+    "The first summers decide. A young tree needs water by hand and somebody who notices when it leans. [item:a1] After that it asks for little more than to be left standing, which takes a written reason. [item:a1]",
+    "- Choose the place before the tree: sun in the morning, no drain under the roots. [item:s1]\n- Write down why it was chosen, for the person who wants to cut it down. [item:a1]\n- Count shade as a public service, next to lamps and benches. [highlight:h2]",
+    "## Where your sources differ",
+    "One of them plants in open ground or not at all. The other would rather have a tree in a large pot than no tree, on streets where pipes leave no room below. [item:p1] [item:s1] Both measure success by the hottest afternoon of the year, not by the number of trees planted. [item:p1]",
+    "## What is still open",
+    "None of your sources says what a street loses in the ten years after an old tree is felled. [item:a1] The measurements you saved begin after planting, and compare one street with another instead of with its own past. [item:p1]",
   ].join("\n\n"),
   citations: [
     cited("item", "a1", "a1", null),
     cited("highlight", "h1", "a1", QUOTE),
+    cited("highlight", "h2", "a1", SHADE),
     cited("item", "p1", "p1", null),
     cited("item", "s1", "s1", null),
     cited("note", "n1", "a1", NOTES[0]?.body ?? null),
@@ -392,6 +401,38 @@ const CARDS: Card[] = [
     body: "Three items you saved this week fit “Our street”.",
     refs: [{ type: "collection", id: "c1", label: "Our street" }],
     actions: [{ key: "add", label: "Add to the Collection" }],
+  }),
+  // From here on only an iPad shows them: an iPhone's picture ends above.
+  card({
+    id: "k3",
+    kind: "changes",
+    body: "Housekeeping today: 3 changes.",
+    lines: [
+      {
+        activityId: "ac1",
+        summary: "Revised “Street trees” with 2 new sources",
+        undone: false,
+      },
+      { activityId: "ac2", summary: "Tagged 3 items “trees”", undone: false },
+      {
+        activityId: "ac3",
+        summary: "Moved “Notes on baking with old flour” to the Archive",
+        undone: true,
+      },
+    ],
+    actions: [{ key: "keep", label: "Keep all" }],
+    createdAt: NOW - 7 * HOUR,
+  }),
+  card({
+    id: "k5",
+    kind: "connection",
+    body: "The harbour pilots and the clerk with the ledger do the same work: they write down what they see, for whoever comes next.",
+    refs: [
+      { type: "item", id: "rec1", label: "A night with the harbour pilots" },
+      { type: "item", id: "a1", label: "What a street tree is for" },
+    ],
+    actions: [{ key: "noted", label: "Noted" }],
+    createdAt: NOW - DAY,
   }),
 ];
 

@@ -16,12 +16,32 @@ import type { JobMessage } from "./jobs";
 import { Library, nextTry, type Stage } from "./library";
 import { accountOpenIn, accountOpenSql } from "./members";
 import { messageOf, type PipelineMessage } from "./pipeline";
+import { registerOf } from "./store/database";
 import { newId, now } from "./util";
 
 /** Most stages, and most messages, sent again in one run of the step. */
 const LIMIT = 50;
 
 type Kept = PipelineMessage | JobMessage;
+
+/** The statement that keeps a message, with the time it is sent again. */
+const letter = (db: D1Database, id: string, body: Kept, at: number) =>
+  db
+    .prepare(
+      // One of an account that is gone is not kept: nothing would delete it with the account.
+      `INSERT OR IGNORE INTO dead_letters (id, user_id, kind, message, again_at, created_at)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6
+       WHERE ?2 IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = ?2)`,
+    )
+    .bind(
+      id,
+      "userId" in body ? body.userId : null,
+      body.stage,
+      JSON.stringify(body),
+      // An admin's "Run now" is theirs to press again.
+      body.stage === "job" ? null : nextTry(body.again ?? 0, at),
+      at,
+    );
 
 /**
  * Keeps what arrives in the dead-letter queue. A failure here leaves it there for the next try:
@@ -36,28 +56,33 @@ export async function keepDeadLetters(
     const { body } = message;
     const at = now();
     try {
-      await db
-        .prepare(
-          // By the message's own id: one delivered twice is kept once.
-          // One of an account that is gone is not kept: nothing would delete it with the account.
-          `INSERT OR IGNORE INTO dead_letters (id, user_id, kind, message, again_at, created_at)
-           SELECT ?1, ?2, ?3, ?4, ?5, ?6
-           WHERE ?2 IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = ?2)`,
-        )
-        .bind(
-          message.id || newId(),
-          "userId" in body ? body.userId : null,
-          body.stage,
-          JSON.stringify(body),
-          // An admin's "Run now" is theirs to press again.
-          body.stage === "job" ? null : nextTry(body.again ?? 0, at),
-          at,
-        )
-        .run();
+      // By the message's own id: one delivered twice is kept once.
+      await letter(db, message.id || newId(), body, at).run();
       message.ack();
     } catch (error) {
       console.error("could not keep a dead letter", body.stage, (error as Error).message);
       message.retry({ delaySeconds: (message.attempts <= 8 ? 15 : 60) * 60 });
+    }
+  }
+}
+
+/**
+ * Sends a message that has no job, or keeps it for the step `stalled` to send in an hour when the
+ * queue does not take it: nothing else would know that it is missing (#824). It never throws, as
+ * what it is about was saved already.
+ */
+export async function sendOrKeep(
+  env: Pick<Env, "DB" | "INGEST">,
+  message: PipelineMessage & { userId: string },
+): Promise<void> {
+  try {
+    await env.INGEST.send(message);
+  } catch (error) {
+    console.error("the queue took no message", message.stage, (error as Error).message);
+    try {
+      await letter(registerOf(env.DB), newId(), message, now()).run();
+    } catch (lost) {
+      console.error("could not keep a message", message.stage, (lost as Error).message);
     }
   }
 }

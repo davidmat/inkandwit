@@ -290,7 +290,7 @@ private struct WaysIn: ViewModifier {
             .onChange(of: Doorbell.shared.search, initial: true) { _, asked in
                 guard asked != nil else { return }
                 app.showsAccount = false
-                app.standing.go(to: .search)
+                app.go(to: .search, [])
             }
             .onChange(of: Doorbell.shared.place, initial: true) { _, place in
                 guard let place else { return }
@@ -300,9 +300,9 @@ private struct WaysIn: ViewModifier {
                 // A page belongs to the Librarian; its list opens an item, and a Collection too.
                 if case .page = place {
                     librarian.place = .encyclopedia
-                    app.standing.go(to: .librarian, [place])
+                    app.go(to: .librarian, [place])
                 } else {
-                    app.standing.go(to: .reading, [place])
+                    app.go(to: .reading, [place])
                 }
             }
     }
@@ -318,12 +318,12 @@ private struct WaysIn: ViewModifier {
                 if isCovered { try? await Task.sleep(for: .seconds(0.6)) }
                 app.isAdding = true
             }
-        case .search: app.standing.go(to: .search)
-        case .next: app.standing.goHome()
+        case .search: app.go(to: .search, [])
+        case .next: app.goHome()
         case .copied: Task { await app.saveCopied() }
         case .bulletin, .ask:
             librarian.place = way == .ask ? .chat : .bulletin
-            app.standing.go(to: .librarian)
+            app.go(to: .librarian, [])
             if way == .ask, let question = Doorbell.shared.takeQuestion() {
                 Task { await librarian.chat.ask(question) }
             }

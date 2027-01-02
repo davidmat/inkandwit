@@ -104,6 +104,15 @@
 }
 
 /* Headings inside text that is read follow the text's size, so none is smaller than a deeper one. */
+/* A page may hold several of the first level: a step above the second, and never a page's title
+   (#961). */
+.content .reader h1,
+.generated h1 {
+  font-size: 1.35em;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
 .content .reader h2,
 .generated h2 {
   font-size: 1.15em;
@@ -364,6 +373,19 @@
   position: sticky;
   top: 0;
   z-index: var(--z-page-bar);
+}
+
+/* What Tab brings into view lands under the bar that stays in place, not behind it (#962). A page
+   with a player keeps more, below. */
+html:has(.reader-bar) {
+  scroll-padding-top: 72px;
+}
+
+/* On a phone the top bar stands over it. */
+@media (max-width: 800px) {
+  html:has(.reader-bar) {
+    scroll-padding-top: calc(56px + var(--safe-top) + 72px);
+  }
 }
 
 .reader-bar .grow {

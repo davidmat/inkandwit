@@ -172,6 +172,10 @@ The three ways in are the owner's own saves, Feeds, and the Librarian's Acquisit
 
 Each saved item receives (unless marked "do not process"): extraction, summary, key points, "why this matters to you", tags, Topics, an embedding, a shelf, a triage score for Up next, and a source page in the Encyclopedia.
 
+- **Too little text:** an item with fewer than 20 words of its own (5 for a post), or whose text cannot be read, gets no summary, tags, Topics or source page rather than a guess from its title. Details says why there is none, and offers to try again when one failed (decision 1842). It is summarised once words arrive, such as a transcript, or when "do not process" is taken off.
+- **"Why this matters to you"** says what reading the item gives beyond its summary. It names something of the owner's own only when that is about the same thing, and never says who the owner is (decision 1843).
+- **Topics** are specific, each with a line on what belongs in it, and one is made only when none of the library's means the same. What the Librarian or an assistant filed by hand stays when an item is summarised again (decisions 1840 and 1845).
+
 Each highlight is linked to related highlights, items and pages. Links are typed from an evolving catalogue that starts with: supports, contradicts, extends, example of, implements, part of, made by. Every link carries a one-sentence explanation and the quotes it rests on. The Librarian may add a relation type when a pattern recurs. A page lists a link under how it reads from that page: "Implements" on the page it starts on, "Implemented by" on the other (decision 833).
 
 ## The Encyclopedia
@@ -251,7 +255,7 @@ Membership shows one part at a time, and the address names it, so a reload, a co
 - Structured settings: interests, exclusions, how bold the Librarian may be, push notifications, followed sources, Publicist preferences. There is no budget to set: what the Librarian may use is the admin's to decide (fair use, above). Each setting saves by itself: a choice when it is made, words when their field is left or typing stops, and the field says "Saved" after its own words. There is no Save button, and a save that fails says why and keeps what was typed (decision 825).
 - A free-text "Notes to the Librarian" box.
 - Recall cards on or off: now and then the Librarian asks a question on something the owner highlighted, and the card's answer is that highlight; how well the owner remembers decides when it is asked again.
-- What the Librarian knows about the owner: facts, events with their dates and tasks with their due dates, kept when the owner mentions them in Chat or a comment (quoting their words) or written here. The owner can mark a task done, and forget any of them. Standing instructions stay in the Notes to the Librarian.
+- What the Librarian knows about the owner: facts, events with their dates and tasks with their due dates, kept when the owner mentions them in Chat or a comment (quoting their words) or written here. The owner can mark a task done, and forget any of them, which asks first because the words are gone for good. Standing instructions stay in the Notes to the Librarian.
 - A view of the interest profile the system has learned, which the owner can correct. It shows the ten strongest lines, wanted or not, and all of them when asked. A line shows how much of it the Librarian brings as a bar of five steps, from much less to much more, and where that comes from ("learned from 14 signals" or "set by you"). "More of this" and "Less of this" set the owner's correction; the one that is chosen shows as chosen, and choosing it once more goes back to what was learned (decision 825).
 - The Librarian's runs: what each did, and how much of what it wrote is found in the sources it cites. What a run cost is shown to the admin only.
 - "How the Encyclopedia is organised": the conventions the Librarian keeps for its pages, which the owner can read and comment on.

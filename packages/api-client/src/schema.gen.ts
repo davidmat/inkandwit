@@ -2666,7 +2666,7 @@ export interface components {
             kind: components["schemas"]["AiModelKind"];
             price: components["schemas"]["AiPrice"];
             scores?: {
-                [key: string]: number;
+                [key: string]: components["schemas"]["AiScore"];
             };
             note?: string;
             /** @enum {string} */
@@ -2675,6 +2675,7 @@ export interface components {
             protocol?: "workers-ai" | "openai" | "gemini";
             dimensions?: number;
             minSimilarity?: number;
+            queryInstruction?: string;
             chunkBytes?: number;
             limit?: number;
         };
@@ -2693,11 +2694,25 @@ export interface components {
                 tokens: number;
             };
         };
+        AiScore: {
+            score: number;
+            cases: number;
+            failed?: number;
+            run: string;
+            /** Format: date */
+            date: string;
+            version: string;
+            older?: boolean;
+        };
         AiSetting: {
             /** @constant */
             kind: "chat";
             model: string;
             fallback?: string;
+            /** @enum {string} */
+            effort?: "low" | "medium" | "high" | "xhigh" | "max";
+            /** @enum {string} */
+            chatEffort?: "low" | "medium" | "high" | "xhigh" | "max";
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */
@@ -2714,6 +2729,7 @@ export interface components {
             protocol: "workers-ai" | "openai";
             dimensions: number;
             minSimilarity: number;
+            queryInstruction?: string;
             price: components["schemas"]["AiPrice"];
         } | {
             /** @constant */
@@ -4451,6 +4467,8 @@ export interface components {
             createdAt: number;
             lastUsedAt: number | null;
             synced: boolean;
+            /** @default false */
+            current: boolean;
         };
         PasskeyChallenge: {
             challengeId: string;

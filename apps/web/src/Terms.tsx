@@ -8,6 +8,23 @@ export const PRIVACY = "https://inkandwit.app/privacy";
 
 const outside = { rel: "noopener noreferrer", target: "_blank" } as const;
 
+/** The two links alone, as the last quiet line of the sign-in card. */
+export function TermsLinks() {
+  return (
+    <p className="muted terms-line sign-in-help">
+      <small>
+        <a href={TERMS} {...outside}>
+          Terms of use
+        </a>{" "}
+        ·{" "}
+        <a href={PRIVACY} {...outside}>
+          Privacy policy
+        </a>
+      </small>
+    </p>
+  );
+}
+
 /** One line with both. `joining` is said to a person about to make their account. */
 export function TermsLine({ joining = false }: { joining?: boolean }) {
   return (

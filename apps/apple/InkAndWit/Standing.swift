@@ -30,7 +30,7 @@ final class Standing {
 
     var tab = Tab.reading
     /// Goes up when Reading is asked for from its top, whatever view of it was open.
-    private(set) var home = 0
+    var home = 0
     /// Which of the Librarian's places was open, when it is brought back.
     private(set) var librarian: String?
     private var open: [Tab: [LibraryPlace]] = [:]
@@ -65,18 +65,6 @@ final class Standing {
         opened += 1
     }
 
-    /// Leads to a place from outside, over nothing that was open there.
-    func go(to tab: Tab, _ places: [LibraryPlace] = []) {
-        self[tab] = places
-        self.tab = tab
-    }
-
-    /// The top of Reading, where Up next is.
-    func goHome() {
-        go(to: .reading)
-        home += 1
-    }
-
     // MARK: Kept for the next opening
 
     /// Keeps it when the app is left. Sheets, a search's words and what plays are not kept.
@@ -96,12 +84,14 @@ final class Standing {
         broughtBack = open
     }
 
-    /// The tests and the pictures open the app at a place, `-place search`, and on an item, `-item p1`.
+    /// The tests and the pictures open the app at a place, `-place search`, on an item,
+    /// `-item p1`, and on an entry of Feeds, `-entry en1`.
     private var isAskedFor: Bool {
         #if DEBUG
             let asked = UserDefaults.standard
             if let place = asked.string(forKey: "place").flatMap(Tab.init) { tab = place }
             if let item = asked.string(forKey: "item") { open = [.reading: [.item(item)]] }
+            if let entry = asked.string(forKey: "entry") { open[.periodicals] = [.entry(entry)] }
             return asked.string(forKey: "place") != nil || asked.string(forKey: "item") != nil
         #else
             return false

@@ -16,12 +16,13 @@ import {
   Membership,
   Page,
 } from "@library/schema";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { cardTools } from "../src/agent/cards";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
 import { memoryRunNotes } from "../src/agent/run-notes";
 import { agentRuntime } from "../src/agent/runtime";
 import { chatFailure } from "../src/agent/tasks/chat";
+import { forgetSettings, workloadConfig } from "../src/ai";
 import { AssistantService } from "../src/assistant-service";
 import { KEEP_MS, pruneChat } from "../src/chat";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
@@ -96,6 +97,62 @@ async function conceptPage(userId: string, itemId: string) {
   if ("error" in result) throw new Error(result.error);
   return result.pageId;
 }
+
+describe("how hard the Librarian thinks (#984)", () => {
+  it("is the workload's level, and Chat's own where it has one", async () => {
+    const { id: userId, cookie } = await createUser();
+    const levels: (string | undefined)[] = [];
+    const answer = () => faux.setResponses(replay([{ text: "Yes." }], [], levels));
+    answer();
+    await say(userId, cookie, "Anything new?");
+    const base = workloadConfig(env).agent;
+    expect(levels).toEqual([base?.effort]);
+
+    const set = (model: string) =>
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO ai_settings (workload, setting, updated_by, updated_at) VALUES ('agent', ?, ?, 1)",
+      )
+        .bind(
+          JSON.stringify({
+            kind: "chat",
+            model,
+            effort: "high",
+            chatEffort: "low",
+            price: { input: 1, output: 1 },
+          }),
+          userId,
+        )
+        .run();
+    onTestFinished(async () => {
+      await env.DB.prepare("DELETE FROM ai_settings WHERE workload = 'agent'").run();
+      forgetSettings();
+    });
+    await set(base?.model ?? "");
+    forgetSettings();
+    answer();
+    await say(userId, cookie, "And now?");
+    expect(levels.at(-1)).toBe("low");
+
+    // A model that takes no level is asked for none.
+    await set("@cf/some/model");
+    forgetSettings();
+    answer();
+    await say(userId, cookie, "And with this one?");
+    expect(levels).toHaveLength(3);
+    expect(levels.at(-1)).toBeUndefined();
+
+    const { results } = await env.DB.prepare(
+      "SELECT model, duration_ms, fallback FROM usage WHERE user_id = ? AND workload = 'agent'",
+    )
+      .bind(userId)
+      .all<{ model: string; duration_ms: number; fallback: number }>();
+    expect(results).toHaveLength(3);
+    for (const row of results) {
+      expect(row).toMatchObject({ model: "librarian", fallback: 0 });
+      expect(row.duration_ms).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
 
 describe("Chat", () => {
   it("is one stored conversation, streamed, citing pages, items and highlights", async () => {

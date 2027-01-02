@@ -476,10 +476,7 @@ export async function transcribeItem(
     // model, so an item marked "do not process" still gets its page transcript (like captions).
     const after = await library.getItem(itemId);
     return {
-      enrich:
-        !!after &&
-        !after.doNotProcess &&
-        (after.enrichment === "pending" || after.enrichment === "failed"),
+      enrich: !!after && !after.doNotProcess && after.enrichment !== "done",
     };
   }
   const config = await effectiveConfig(env);

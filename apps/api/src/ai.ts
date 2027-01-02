@@ -6,16 +6,19 @@
 
 import {
   applySettings,
+  CALL_DEADLINE_MS,
   type Gate,
   Models,
   NO_TEXT_KEPT,
   parseWorkloadConfig,
   type Runner,
+  replyOf,
   WORKLOADS,
   type Workload,
   type WorkloadConfig,
   WorkloadSetting,
   type WorkloadSettings,
+  withDeadline,
 } from "@library/ai";
 import catalogueFile from "../config/models.json";
 import { searchWeb, serviceRunner } from "./integrations/models";
@@ -121,19 +124,26 @@ export async function effectiveConfig(
  * Sends requests through the gateway named in `AI_GATEWAY_ID`, tagged with user and workload. Web
  * searches go to the gateway's Web Search API, with the provider as the "model" (`searchWeb`). A
  * model whose author is pinned to a provider (`providers` in `WORKLOADS`) may only go to that
- * provider. No model call leaves its text in the gateway's log (`NO_TEXT_KEPT`).
+ * provider. No model call leaves its text in the gateway's log (`NO_TEXT_KEPT`). Each ends at its
+ * workload's deadline here (decision 1515): the gateway's own timeout is for the provider's first
+ * byte, and says nothing when the gateway is what is silent. The answer is asked for raw, because
+ * only then does a fault carry its status (`replyOf`, decision 1802).
  */
 export function gatewayRunner(env: Pick<Env, "AI" | "AI_GATEWAY_ID">, userId: string): Runner {
-  return async (model, body, workload, route) => {
-    if (workload === "websearch") return searchWeb(env, model, body);
-    return env.AI.run(model as Parameters<Ai["run"]>[0], body as never, {
-      gateway: { id: env.AI_GATEWAY_ID, metadata: { userId, workload } },
-      extraHeaders: {
-        ...NO_TEXT_KEPT,
-        ...(route?.provider ? { "cf-aig-allowed-providers": route.provider } : {}),
-      },
-    }) as Promise<unknown>;
-  };
+  return (model, body, workload, route) =>
+    withDeadline(`the ${workload} call`, CALL_DEADLINE_MS[workload], async (signal) => {
+      if (workload === "websearch") return searchWeb(env, model, body);
+      const answer = await env.AI.run(model as Parameters<Ai["run"]>[0], body as never, {
+        gateway: { id: env.AI_GATEWAY_ID, metadata: { userId, workload } },
+        extraHeaders: {
+          ...NO_TEXT_KEPT,
+          ...(route?.provider ? { "cf-aig-allowed-providers": route.provider } : {}),
+        },
+        returnRawResponse: true,
+        signal,
+      });
+      return replyOf(model, answer);
+    });
 }
 
 /**
@@ -145,9 +155,9 @@ export function modelsWith(
   env: Pick<Env, "DB">,
   config: WorkloadConfig,
   runner: Runner,
-  ledger: Gate,
+  gate: Gate,
 ): Models {
-  return new Models(config, serviceRunner(env, runner), ledger);
+  return new Models(config, serviceRunner(env, runner), gate);
 }
 
 export async function modelsFor(

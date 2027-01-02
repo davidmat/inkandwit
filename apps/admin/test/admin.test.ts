@@ -1383,6 +1383,12 @@ describe("the pages", () => {
         "runs.all.calls": [0, 0, 4, 4, 4, 4, 0],
         "calls.summarise": [0, 0, 3, 2, 3, 1, 1],
         "spend.summarise": [0, 0, 300_000, 200_000, 300_000, 100_000, 100_000],
+        // Two of the ten calls were booked before the time of one was (decision 1803).
+        "timed.summarise": [0, 0, 1, 2, 3, 1, 1],
+        "ms.summarise": [0, 0, 3_000, 6_000, 9_000, 3_000, 3_000],
+        "fallback.summarise": [0, 0, 0, 0, 1, 0, 0],
+        "upkeep.trials.calls": [0, 0, 0, 0, 2, 0, 0],
+        "upkeep.trials.spend": [0, 0, 0, 0, 40, 0, 0],
         "calls.x": [0, 0, 0, 0, 1, 1, 0],
         "x.posts": [0, 0, 0, 0, 2, 3, 0],
         "spend.x": [0, 0, 0, 0, 100_000, 150_000, 0],
@@ -1447,11 +1453,12 @@ describe("the pages", () => {
     expect(html.indexOf(row("Daily review", "3"))).toBeGreaterThan(0);
     expect(html.indexOf(row("sweep", "1"))).toBeGreaterThan(html.indexOf(row("Daily review", "3")));
     // Spend and the other services.
-    expect(html).toContain(row("Summaries and Topics", "10", "€1.00"));
-    expect(html).toContain(row("Posts read from X", "2", "€0.25"));
-    expect(html).toContain(row("Transcripts", "1", "under €0.01"));
-    expect(html).toContain(row("Articles from X brought up to date", "1", "€0.20"));
-    expect(html).toContain(row("Everything", "14", "€1.45"));
+    expect(html).toContain(row("Summaries and Topics", "10", "3.0 s", "1", "€1.00"));
+    expect(html).toContain(row("Posts read from X", "2", "–", "0", "€0.25"));
+    expect(html).toContain(row("Transcripts", "1", "–", "0", "under €0.01"));
+    expect(html).toContain(row("Articles from X brought up to date", "1", "–", "–", "€0.20"));
+    expect(html).toContain(row("Models tried before they were set", "2", "–", "–", "under €0.01"));
+    expect(html).toContain(row("Everything", "16", "–", "1", "€1.45"));
     // The outside services: the gateway's calls, failures and mean time, what came back, and
     // what was booked. A service never called shows none; page rendering books nothing.
     const service = (id: string, name: string) => `<a href="/integrations#${id}">${name}</a>`;
@@ -1475,7 +1482,7 @@ describe("the pages", () => {
       /19 Dec<\/time><span class="muted"> so far<\/span><\/th><td class="num">4<\/td><td class="num">1<\/td><td class="num">2<\/td>/,
     );
     expect(html).toMatch(
-      /17 Dec<\/time><\/th><td class="num">4<\/td><td class="num">4<\/td><td class="num">4<\/td><td class="num">3<\/td><td class="num">1<\/td><td class="num">1<\/td><td class="num">4<\/td><td class="num">€0\.40<\/td>/,
+      /17 Dec<\/time><\/th><td class="num">4<\/td><td class="num">4<\/td><td class="num">4<\/td><td class="num">3<\/td><td class="num">1<\/td><td class="num">1<\/td><td class="num">6<\/td><td class="num">€0\.40<\/td>/,
     );
     expect(html).toMatch(/14 Dec<\/time><\/th><td colspan="8" class="muted">Not counted yet<\/td>/);
     expect(html.indexOf("19 Dec</time>")).toBeLessThan(html.indexOf("18 Dec</time>"));
@@ -1792,12 +1799,15 @@ describe("the pages", () => {
     const cookie = await signIn();
     const html = await (await get("/models", cookie)).text();
     const summarise = html.slice(html.indexOf('id="summarise"'), html.indexOf('id="agent"'));
+    expect(summarise).toContain("0.91 on 24 cases, 9 December, measured on an older prompt");
     // Ranked by the workload's score, then the unscored ones by price.
     expect(
       [...summarise.matchAll(/<option value="([^"]+)"[^>]*>[^<]* · /g)].map((m) => m[1]),
     ).toEqual(["anthropic/haiku", "anthropic/sonnet", "mistral/small"]);
     expect(summarise).toContain('<option value="anthropic/sonnet" selected');
-    expect(summarise).toContain("Haiku (Anthropic) · scored 0.95 · $1 in, $5 out per M tokens");
+    expect(summarise).toContain(
+      "Haiku (Anthropic) · 0.95 on 24 cases, 9 December · $1 in, $5 out per M tokens",
+    );
     expect(summarise).toContain("Now: Sonnet · the default");
     expect(summarise).not.toContain("Reset to the default");
     // The Librarian's model takes no fallback, and one that is not on the list says so.
@@ -1824,6 +1834,35 @@ describe("the pages", () => {
         },
       ],
     ]);
+  });
+
+  it("sets how hard an Anthropic model thinks, and no level with a model that takes none", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/models", cookie)).text();
+    const section = (from: string, to: string) =>
+      html.slice(html.indexOf(`id="${from}"`), html.indexOf(`id="${to}"`));
+    expect(section("summarise", "agent")).toContain('name="effort"');
+    // Only the Librarian has a level of its own for Chat.
+    expect(section("summarise", "agent")).not.toContain('name="chatEffort"');
+    expect(section("agent", "embed")).toContain('name="chatEffort"');
+
+    await post("/models/agent", cookie, {
+      model: "anthropic/sonnet",
+      effort: "high",
+      chatEffort: "low",
+    });
+    await post("/models/agent", cookie, {
+      model: "mistral/small",
+      effort: "high",
+      chatEffort: "low",
+    });
+    await post("/models/summarise", cookie, { model: "anthropic/haiku", effort: "no-such" });
+    const [sonnet, mistral, haiku] = called("setModel").map((entry) => entry[2]);
+    expect(sonnet).toMatchObject({ effort: "high", chatEffort: "low" });
+    for (const setting of [mistral, haiku]) {
+      expect(setting).not.toHaveProperty("effort");
+      expect(setting).not.toHaveProperty("chatEffort");
+    }
   });
 
   it("sets a model that is not on the list from its typed options", async () => {

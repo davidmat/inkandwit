@@ -6,11 +6,14 @@
  */
 import type { Item, SyncedEntity } from "@library/schema";
 import { passingPrefix } from "./account-removal";
+import { storeFlag } from "./agent/runtime";
 import { changeRow, changeRows } from "./changes";
 import { wordsAbout } from "./forget";
 import { ITEM_COLUMNS, type ItemRow, parseCursor, rowItem, toItem } from "./library";
 import { forgetCounted, passageCount } from "./passages";
+import { unindexSql } from "./search-entries";
 import { addStored } from "./storage";
+import { registerOf } from "./store/database";
 import { newId, now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
 
@@ -58,7 +61,7 @@ export class Deletion {
     const [beforeAt, beforeId] = parseCursor(before);
     const { results } = await this.db
       .prepare(
-        `SELECT ${ITEM_COLUMNS}, deleted_at FROM items WHERE user_id = ? AND deleted_at IS NOT NULL
+        `SELECT ${ITEM_COLUMNS}, deleted_at FROM items WHERE user_id = ? AND deleted_at IS NOT NULL AND purging_at IS NULL
          AND (deleted_at < ? OR (deleted_at = ? AND id > ?)) ORDER BY deleted_at DESC, id LIMIT ?`,
       )
       .bind(this.userId, beforeAt, beforeAt, beforeId, limit + 1)
@@ -81,7 +84,9 @@ export class Deletion {
     upTo: number,
     budget = EMPTY_BUDGET_MS,
   ): Promise<number> {
-    const waiting = "user_id = ? AND deleted_at IS NOT NULL AND deleted_at <= ?";
+    // One that is being deleted for good already is not waiting: the schedule finishes it.
+    const waiting =
+      "user_id = ? AND deleted_at IS NOT NULL AND deleted_at <= ? AND purging_at IS NULL";
     const { results } = await this.db
       .prepare(`SELECT id FROM items WHERE ${waiting} ORDER BY deleted_at DESC LIMIT ?`)
       .bind(this.userId, upTo, EMPTY_AT_ONCE)
@@ -207,7 +212,10 @@ export class Deletion {
     if (stamp === "missing") return "missing";
     if (stamp === null) return "not deleted";
     const row = await this.db
-      .prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE user_id = ? AND id = ?`)
+      // One that is being deleted for good is in Deleted no more (decision 1516).
+      .prepare(
+        `SELECT ${ITEM_COLUMNS} FROM items WHERE user_id = ? AND id = ? AND purging_at IS NULL`,
+      )
       .bind(this.userId, itemId)
       .first<ItemRow>();
     if (!row) return "missing";
@@ -234,7 +242,7 @@ export class Deletion {
     const statements: D1PreparedStatement[] = [
       this.db
         .prepare(
-          `SELECT CASE WHEN EXISTS (SELECT 1 FROM items WHERE user_id = ? AND id = ? AND deleted_at = ?)
+          `SELECT CASE WHEN EXISTS (SELECT 1 FROM items WHERE user_id = ? AND id = ? AND deleted_at = ? AND purging_at IS NULL)
              THEN 1 ELSE ${NOT_IN_DELETED} END AS there`,
         )
         .bind(this.userId, itemId, stamp),
@@ -257,16 +265,30 @@ export class Deletion {
   }
 
   /**
-   * Deletes an item in Deleted for good: its rows, its stored objects and its vectors. The change
+   * Deletes an item in Deleted for good: its vectors, its stored objects and its rows. The change
    * log keeps that it was deleted, but no longer what it held.
+   *
+   * In three steps, each safe to do again (decision 1516). The item is marked first: from then on
+   * it cannot be restored and Deleted does not show it. What is outside the database goes next,
+   * found through the rows, and the rows last, so that nothing is left that no row leads to. When
+   * a step fails the item stays marked, which is "going": the schedule finishes it
+   * (`finishPurges`), and so does asking again.
    */
   async purge(
     env: Pick<Env, "SNAPSHOTS" | "VECTORS">,
     itemId: string,
-  ): Promise<"done" | "missing" | "not deleted"> {
+  ): Promise<"done" | "going" | "missing" | "not deleted"> {
     const stamp = await this.deletedAt(itemId);
     if (stamp === "missing") return "missing";
     if (stamp === null) return "not deleted";
+    const marked = await this.db
+      .prepare(
+        "UPDATE items SET purging_at = COALESCE(purging_at, ?) WHERE user_id = ? AND id = ? AND deleted_at = ?",
+      )
+      .bind(now(), this.userId, itemId, stamp)
+      .run();
+    // Restored meanwhile (#263).
+    if (!marked.meta.changes) return "not deleted";
     const u = this.userId;
     const ids = async (sql: string) =>
       (await this.db.prepare(sql).bind(u, itemId).all<{ id: string }>()).results.map((r) => r.id);
@@ -276,9 +298,19 @@ export class Deletion {
       AND target_id IN (SELECT id FROM pages WHERE user_id = ?1 AND item_id = ?2)))`;
     const noteIds = await ids(notesOf);
 
+    try {
+      await this.forgetOutside(env, itemId, [
+        { kind: "item", id: itemId },
+        ...highlightIds.map((id) => ({ kind: "highlight" as const, id })),
+        ...noteIds.map((id) => ({ kind: "note" as const, id })),
+      ]);
+    } catch (error) {
+      console.error("An item's vectors and files did not all go yet", error);
+      return "going";
+    }
+
     const at = now();
-    // Every statement holds only while the item is still in Deleted with the stamp read above: a
-    // restore between that read and this batch must not lose the item for good (#263).
+    // Every statement holds only while the item is still in Deleted with the stamp read above.
     const stillDeleted =
       "EXISTS (SELECT 1 FROM items WHERE user_id = ?1 AND id = ?2 AND deleted_at = ?4)";
     const highlights = "SELECT id FROM highlights WHERE user_id = ?1 AND item_id = ?2";
@@ -340,28 +372,29 @@ export class Deletion {
       ...[
         `DELETE FROM concept_page_highlights WHERE user_id = ?1 AND highlight_id IN (${highlights})`,
         // A highlight's recall schedule (decision 328) goes with it; its card then shows no answer.
-        `DELETE FROM recall WHERE user_id = ?1 AND highlight_id IN (${highlights})`,
+        `DELETE FROM recall WHERE +user_id = ?1 AND highlight_id IN (${highlights})`,
         // The item's source page goes with it, and no revision of any page cites it any more
         // (the pages themselves were revised when the item was deleted, decision 224).
-        `DELETE FROM page_comment_messages WHERE user_id = ?1 AND comment_id IN (SELECT id FROM page_comments WHERE user_id = ?1 AND page_id IN (${sourcePage}))`,
+        `DELETE FROM page_comment_messages WHERE +user_id = ?1 AND comment_id IN (SELECT id FROM page_comments WHERE user_id = ?1 AND page_id IN (${sourcePage}))`,
         `DELETE FROM page_comments WHERE user_id = ?1 AND page_id IN (${sourcePage})`,
         `DELETE FROM page_links WHERE user_id = ?1 AND (source_page_id IN (${sourcePage}) OR target_page_id IN (${sourcePage}))`,
         `DELETE FROM page_citations WHERE user_id = ?1 AND (item_id = ?2 OR page_id IN (${sourcePage}))`,
-        `DELETE FROM page_revisions WHERE user_id = ?1 AND page_id IN (${sourcePage})`,
+        `DELETE FROM page_revisions WHERE +user_id = ?1 AND page_id IN (${sourcePage})`,
         `DELETE FROM encyclopedia_pending WHERE user_id = ?1 AND ((target_type = 'item' AND target_id = ?2) OR (target_type = 'page' AND target_id IN (${sourcePage})))`,
         // Before the source page goes: the notes on it are found through it.
-        `DELETE FROM search_index WHERE user_id = ?1 AND kind = 'note' AND target_id IN (${notesOf})`,
+        ...unindexSql(`user_id = ?1 AND kind = 'note' AND target_id IN (${notesOf})`),
         `DELETE FROM notes WHERE id IN (${notesOf})`,
         `DELETE FROM pages WHERE user_id = ?1 AND item_id = ?2`,
         `DELETE FROM links WHERE user_id = ?1 AND ((source_type = 'item' AND source_id = ?2) OR (target_type = 'item' AND target_id = ?2)
           OR (source_type = 'highlight' AND source_id IN (${highlights})) OR (target_type = 'highlight' AND target_id IN (${highlights})))`,
-        `DELETE FROM search_index WHERE user_id = ?1 AND item_id = ?2`,
+        ...unindexSql("user_id = ?1 AND item_id = ?2"),
         `DELETE FROM events WHERE user_id = ?1 AND ((target_type = 'item' AND target_id = ?2) OR (target_type = 'highlight' AND target_id IN (${highlights})))`,
         `DELETE FROM highlights WHERE ${ofItem}`,
         `DELETE FROM renditions WHERE ${ofItem}`,
         `DELETE FROM contents WHERE ${ofItem}`,
         `DELETE FROM snapshots WHERE ${ofItem}`,
-        `DELETE FROM jobs WHERE ${ofItem}`,
+        // `+`: by the item, and not by the index that holds all of the member's (#831).
+        `DELETE FROM jobs WHERE +user_id = ?1 AND item_id = ?2`,
         `DELETE FROM reports WHERE ${ofItem}`,
         `DELETE FROM item_tags WHERE ${ofItem}`,
         `DELETE FROM item_topics WHERE ${ofItem}`,
@@ -372,42 +405,44 @@ export class Deletion {
         .prepare("DELETE FROM items WHERE user_id = ?1 AND id = ?2 AND deleted_at = ?3")
         .bind(u, itemId, stamp),
     ];
-    // Read while the row is there: it is all that tells how many vectors the text has.
-    const passages = await passageCount(this.db, u, itemId);
-    const results = await this.db.batch(statements);
-    // Restored meanwhile: nothing was deleted, and its vectors and files stay.
-    if (!results.at(-1)?.meta.changes) return "not deleted";
+    await this.db.batch(statements);
+    return "done";
+  }
 
-    const vectors: { kind: VectorKind; id: string }[] = [
-      { kind: "item", id: itemId },
-      ...highlightIds.map((id) => ({ kind: "highlight" as const, id })),
-      ...noteIds.map((id) => ({ kind: "note" as const, id })),
-    ];
+  /** Deletes an item's vectors and stored objects. Doing it again is safe. */
+  private async forgetOutside(
+    env: Pick<Env, "SNAPSHOTS" | "VECTORS">,
+    itemId: string,
+    vectors: { kind: VectorKind; id: string }[],
+  ): Promise<void> {
     for (let i = 0; i < vectors.length; i += 100)
       await deleteVectors(env.VECTORS, vectors.slice(i, i + 100));
-    await forgetCounted(env.VECTORS, itemId, passages);
+    // The row is there still: it is all that tells how many vectors the text has.
+    await forgetCounted(env.VECTORS, itemId, await passageCount(this.db, this.userId, itemId));
     // What the files held is taken off what the account stores as they go, so deleting makes
     // room at once and not at the next measurement (decision 870).
     let freed = 0;
-    // A file that was being listened to never took any of that room.
-    const passing = passingPrefix(u, itemId);
-    for (const prefix of [...objectPrefixes(u, itemId), passing]) {
-      if (!prefix.endsWith("/")) {
-        freed += (await env.SNAPSHOTS.head(prefix))?.size ?? 0;
-        await env.SNAPSHOTS.delete(prefix);
-        continue;
+    try {
+      // A file that was being listened to never took any of that room.
+      const passing = passingPrefix(this.userId, itemId);
+      for (const prefix of [...objectPrefixes(this.userId, itemId), passing]) {
+        if (!prefix.endsWith("/")) {
+          freed += (await env.SNAPSHOTS.head(prefix))?.size ?? 0;
+          await env.SNAPSHOTS.delete(prefix);
+          continue;
+        }
+        let cursor: string | undefined;
+        do {
+          const listed = await env.SNAPSHOTS.list(cursor ? { prefix, cursor } : { prefix });
+          if (listed.objects.length) await env.SNAPSHOTS.delete(listed.objects.map((o) => o.key));
+          if (prefix !== passing) for (const object of listed.objects) freed += object.size;
+          cursor = listed.truncated ? listed.cursor : undefined;
+        } while (cursor);
       }
-      let cursor: string | undefined;
-      do {
-        const listed = await env.SNAPSHOTS.list(cursor ? { prefix, cursor } : { prefix });
-        if (listed.objects.length) await env.SNAPSHOTS.delete(listed.objects.map((o) => o.key));
-        if (prefix !== passing) for (const object of listed.objects) freed += object.size;
-        cursor = listed.truncated ? listed.cursor : undefined;
-      } while (cursor);
+    } finally {
+      // What went is gone either way: a count that could not be written waits for the measurement.
+      await addStored(this.db, this.userId, -freed).catch(() => {});
     }
-    // The files are gone either way: a count that could not be written waits for the measurement.
-    await addStored(this.db, u, -freed).catch(() => {});
-    return "done";
   }
 
   private event(kind: string, itemId: string, at: number): D1PreparedStatement {
@@ -417,6 +452,42 @@ export class Deletion {
       )
       .bind(newId(), this.userId, kind, itemId, at);
   }
+}
+
+/** A mark this old belongs to no request that is still at work. */
+export const PURGE_LEFT_AFTER_MS = 5 * 60_000;
+/** Items finished in one run. */
+const PURGES = 20;
+
+/**
+ * Finishes what deleting for good began and did not end (decision 1516): part of the `retention`
+ * step for the libraries in the database, and of a store's housekeeping for its own. `left` says
+ * how many are still marked. One that fails keeps no other waiting.
+ */
+export async function finishPurges(
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
+  at = now(),
+): Promise<{ purged: number; left: number }> {
+  const marked = "FROM items INDEXED BY items_purging WHERE purging_at IS NOT NULL";
+  // By lot: in any order of their own, twenty that fail each time would hold up all the others.
+  const { results } = await env.DB.prepare(
+    `SELECT id, user_id ${marked} AND purging_at <= ? ORDER BY random() LIMIT ?`,
+  )
+    .bind(at - PURGE_LEFT_AFTER_MS, PURGES)
+    .all<{ id: string; user_id: string }>();
+  let purged = 0;
+  for (const { id, user_id } of results) {
+    try {
+      // A library on its way into its store is not changed here: the mark goes with it (#560).
+      if (registerOf(env.DB) === env.DB && (await storeFlag(env.DB, user_id)) !== "shared")
+        continue;
+      if ((await new Deletion(env.DB, user_id).purge(env, id)) === "done") purged++;
+    } catch (error) {
+      console.error("An item could not be deleted for good yet", error);
+    }
+  }
+  const left = await env.DB.prepare(`SELECT COUNT(*) AS n ${marked}`).first<number>("n");
+  return { purged, left: left ?? 0 };
 }
 
 const camel = (column: string) => column.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());

@@ -96,6 +96,11 @@ button.large.with-google {
   margin-top: 10px;
 }
 
+/* Its room is kept until the API has said whether it is offered, so nothing under it moves. */
+button.with-google.not-yet {
+  visibility: hidden;
+}
+
 .google-mark {
   align-items: center;
   background: #ffffff;

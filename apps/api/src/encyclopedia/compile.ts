@@ -9,7 +9,7 @@ import type { CitationAsOf, Shelf } from "@library/schema";
 import { material } from "../agent/prompts";
 import { changeRow } from "../changes";
 import { reembedding } from "../reembed";
-import { ftsQuery, reindexPageStatements, unindexStatement } from "../search";
+import { ftsQuery, reindexPageStatements, unindexStatements } from "../search";
 import { newId } from "../util";
 import { deleteVectors, pagesNear } from "../vectors";
 import { asOfLabel, asOfOf, SPREAD_DAYS, spread } from "./dates";
@@ -140,7 +140,7 @@ export async function syncTopicPages(
           )
           .bind(at, userId, topic.page_id),
         changeRow(db, userId, "page", topic.page_id, { status: "retired", updatedAt: at }),
-        unindexStatement(db, userId, "page", topic.page_id),
+        ...unindexStatements(db, userId, "page", topic.page_id),
       );
       retired.push(topic.page_id);
     } else {
@@ -781,6 +781,7 @@ Look for:
 - Contradictions: pages or sources that disagree. Say so on the page (citing both sides) and post a contradiction card (post_card).
 - Stale claims: a claim from an older source that a newer source in the library supersedes. Each source in read_page shows its day. Revise the section to say what was true when ("As of 2023, ...; a 2025 source says ..."), citing both, rather than dropping the older one; date any claim that can change and has no date yet.
 - Orphans: link the page under its Topic or parent with link_pages, merge it into the page it duplicates, or retire it if nothing supports it.
+- Topics that mean the same under two names: merge one into the other, rather than filing items under both.
 - Gaps: a subject the pages keep mentioning that the library has too little on. Search the web for it (search_web, at most ${searches} searches) and suggest the best results with propose_acquisition, with because naming the pages that keep mentioning it and a reason that says what each fills in (never an overview or encyclopedia article); they count only once the owner accepts them. Never write web results into a page.
 Post each finding worth the owner's attention as one short card (post_card) that names the page (type page in refs), with an honest notability. If everything holds up, say nothing.
 

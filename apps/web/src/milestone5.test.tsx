@@ -571,6 +571,49 @@ describe("the item's details", () => {
     expect(screen.queryByRole("region", { name: "Links" })).toBeNull();
   });
 
+  it("says why there is no summary, and offers to try one that failed again (#1034)", async () => {
+    const none = {
+      itemId: "item1",
+      summary: null,
+      keyPoints: [],
+      whyItMatters: null,
+      tags: [],
+      topics: [],
+    };
+    const onItem = vi.fn();
+    const api: Api = {
+      ...emptyApi(),
+      getEnrichment: vi.fn(async () => none),
+      getItem: vi.fn(async () => ({ ...ITEM, enrichment: "pending" as const })),
+      enrich: vi.fn(async () => {}),
+    };
+    const draw = (over: Partial<typeof ITEM>) => (
+      <ItemDetails api={api} item={{ ...ITEM, status: "ready", ...over }} onItem={onItem} />
+    );
+    const { rerender } = render(draw({ enrichment: "skipped", doNotProcess: true }));
+    await flush();
+    expect(screen.getByText(/marked “Do not process”/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Summarise" })).toBeNull();
+
+    rerender(draw({ enrichment: "skipped" }));
+    await flush();
+    expect(screen.getByText("There is too little text here to summarise.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Summarise" })).toBeNull();
+
+    rerender(draw({ enrichment: "failed" }));
+    await flush();
+    expect(screen.getByText("The summary could not be made.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Summarise" }));
+    await flush();
+    expect(api.enrich).toHaveBeenCalledWith("item1");
+    expect(onItem).toHaveBeenCalledWith(expect.objectContaining({ enrichment: "pending" }));
+
+    rerender(draw({ enrichment: "pending" }));
+    await flush();
+    expect(screen.getByText("Summarising and organising…")).toBeTruthy();
+    expect(screen.queryByText("The summary could not be made.")).toBeNull();
+  });
+
   it("keeps both of two quick clicks on Collection chips (#275)", async () => {
     let finish: (() => void) | null = null;
     const setItemCollections = vi.fn(

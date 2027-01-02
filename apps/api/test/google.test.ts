@@ -960,7 +960,10 @@ describe("the check a change asks for", () => {
     const withGoogle = new Browser();
     await roundTrip(google, withGoogle, { purpose: "sign-in" }, vic.who);
     // Signed in with Google a moment ago, and still: no passkey, no address, no removal.
-    const passkey = (await ways(withGoogle)).passkeys[0]?.id as string;
+    const listed = (await ways(withGoogle)).passkeys;
+    const passkey = listed[0]?.id as string;
+    // Nor is the passkey marked as the one this session began with (#947).
+    expect(listed.map((way) => way.current)).toEqual([false]);
     for (const response of [
       await withGoogle.post("/membership/passkeys/options", {}),
       await withGoogle.post("/membership/email", { email: address("vic") }),
