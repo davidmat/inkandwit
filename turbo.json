@@ -73,7 +73,11 @@
     },
     "@library/extension#test": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/api/wrangler.jsonc"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/api/wrangler.jsonc",
+        "$TURBO_ROOT$/docs/chrome-web-store.md"
+      ],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
     },
     "@library/sources#test": {
@@ -134,6 +138,7 @@
         "$TURBO_ROOT$/docs/*.md",
         "$TURBO_ROOT$/apps/api/wrangler.jsonc",
         "$TURBO_ROOT$/apps/api/src/invite-requests.ts",
+        "$TURBO_ROOT$/apps/web/screens/site-shots.ts",
         "$TURBO_ROOT$/packages/schema/src/robot.ts"
       ],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]

@@ -1,6 +1,6 @@
 # Ink & Wit docs
 
-Ink & Wit is a personal library for everything you mean to come back to: articles, videos, podcasts, posts, PDFs, repos and tools. You read and highlight in it, and the Librarian writes up what you read, with a source for every sentence. Anybody can [make an account](https://members.inkandwit.app/sign-up) while new accounts are open, or [ask for an invitation](https://inkandwit.app/#invitation).
+Ink & Wit is a library with a Librarian. You save articles, videos, podcasts, posts, PDFs, repos and tools, follow feeds, and read and highlight in it. The Librarian, which is software run by AI models, compiles what you read into the Encyclopedia, with a source for every sentence, shows where your sources disagree, and suggests what to read next. Your AI assistants can use all of it. Ink & Wit is run by one person and is free while it is small. Anybody can [make an account](https://members.inkandwit.app/sign-up) while new accounts are open, or [ask for an invitation](https://inkandwit.app/#invitation).
 
 ## Using Ink & Wit
 
@@ -21,6 +21,17 @@ Start with **[Getting started](getting-started.md)**: signing in, installing the
 | [Accounts, invites and passkeys](accounts.md) | The ways to sign in, inviting someone, and what the admin sets for everybody |
 
 Something not working? [Support](https://inkandwit.app/support) answers the commonest troubles.
+
+### Coming from another app
+
+What is the same, what is different, what is not here, and how to bring along what you have. What these pages say about another product carries the day it was read.
+
+| If you use | Read |
+|---|---|
+| Pocket, Instapaper, Matter, Omnivore or another read-later app | [Coming from a read-later app](from-read-later.md) |
+| Readwise | [Ink & Wit and Readwise](from-readwise.md) |
+| NotebookLM (Gemini Notebook), or a wiki of your own that a model writes | [Ink & Wit, NotebookLM and the LLM wiki](from-notebooklm.md) |
+| Feedly, Inoreader, Feedbin or another feed reader | [Bring your feeds from another reader](feeds.md#bring-your-feeds-from-another-reader), as an OPML file |
 
 ## How it is built
 

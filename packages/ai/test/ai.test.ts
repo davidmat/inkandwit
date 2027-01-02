@@ -810,6 +810,32 @@ describe("media workloads", () => {
     ]);
   });
 
+  it("is told where to listen in a stretch, and keeps only what was said there", async () => {
+    const asked: string[] = [];
+    const answer = (...starts: number[]): Runner => {
+      const segments = starts.map((start) => ({ start, end: start + 5, text: `At ${start}.` }));
+      return async (_model, body) => {
+        asked.push(JSON.stringify(body));
+        return chatReply({ language: "en", segments });
+      };
+    };
+    const heard = (runner: Runner) =>
+      watchTranscript(
+        new Models(config, runner, gate().gate),
+        "https://youtu.be/abc",
+        "essential",
+        { start: 1800, end: 3600, of: 7200 },
+      );
+    // The sound of the whole video reaches the model, so it may write down all of it.
+    const all = await heard(answer(0, 1799, 1800, 3599, 3600, 7000));
+    expect(all.cues.map((cue) => cue.start)).toEqual([1800, 3599]);
+    expect(all.partial).toBe(false);
+    expect(asked[0]).toContain("from second 1800 to second 3600 of the video (0:30:00 to 1:00:00)");
+    // A stretch of music or silence is whole, whatever was written down around it.
+    expect(await heard(answer(1700, 3700, 7000))).toMatchObject({ cues: [], partial: false });
+    expect(await heard(answer())).toMatchObject({ cues: [], partial: false });
+  });
+
   it("keeps every whole segment when the JSON breaks part way through (#114)", async () => {
     // As Gemini answers on a long talk: the JSON turns to garbage after a few segments.
     const broken =
@@ -1225,6 +1251,9 @@ describe("a call that outlasted its deadline (decision 1515)", () => {
       input: 3_000,
       output: 400 + THINKING_ROOM,
     });
+    // A stretch of a longer video comes with the sound of all of it (decision 1988).
+    const clip = { start: 1800, end: 3600, of: 7200 };
+    expect((await booked({ maxTokens: 400, low: true, clip })).input).toBe(1800 * 100 + 5400 * 32);
     expect(await booked({ maxTokens: 16_000 })).toEqual({
       input: 30 * 60 * 300,
       output: 16_000 + THINKING_ROOM,

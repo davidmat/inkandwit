@@ -237,6 +237,38 @@ const triesOf = (body: PipelineMessage) => (body.again ? ATTEMPTS_AGAIN : MAX_AT
 /** The longest a stage waits because a site asked it to, in seconds: a stage waits less than its lease. */
 const MAX_ASKED_WAIT = STAGE_LEASE_MS / 1000 - 60;
 
+/** The stages that watch or listen: one call of theirs may take minutes. */
+const SLOW_STAGES: ReadonlySet<string> = new Set(["transcribe", "media", "visual"]);
+
+/**
+ * Hands what watches or listens on to a queue of its own, and answers the rest (decision 1987). A
+ * batch is handled one message after another, and Cloudflare looks whether more consumers are
+ * needed only when one has ended, so a long video held up every save behind it (#1280). It is done
+ * here and not where a message is sent, so that no sender has to know, and what waited in the
+ * first queue before there was a second is handed on too.
+ */
+export async function passSlow<T extends { stage: string }>(
+  messages: readonly Message<T>[],
+  env: Pick<Env, "SLOW">,
+): Promise<Message<T>[]> {
+  const rest: Message<T>[] = [];
+  for (const message of messages) {
+    if (!SLOW_STAGES.has(message.body.stage)) {
+      rest.push(message);
+      continue;
+    }
+    try {
+      await env.SLOW.send(message.body);
+      message.ack();
+    } catch (error) {
+      // The other queue takes nothing just now: it is done here, as it was before.
+      console.error("the slow queue took no message", message.body.stage, (error as Error).message);
+      rest.push(message);
+    }
+  }
+  return rest;
+}
+
 export async function handleBatch(
   batch: MessageBatch<PipelineMessage>,
   shared: Env,

@@ -1,6 +1,6 @@
 # Ink & Wit
 
-Ink & Wit ("Read widely. Think for yourself.") is a personal library for everything the owner wants to come back to: articles, videos, tweets, PDFs, repos and tools. It has a reader, highlights, and two agent roles (the Librarian and the Publicist) that maintain the library and encourage writing from it.
+Ink & Wit ("Read widely. Think for yourself.") is a library with a Librarian: a personal library for everything the owner wants to come back to (articles, videos, tweets, PDFs, repos and tools). It has a reader, highlights, and two agent roles (the Librarian and the Publicist) that maintain the library, write it up in an Encyclopedia and encourage writing from it.
 
 The design was settled in a long decision session. Treat `docs/` as the source of truth and build to it.
 
@@ -8,6 +8,7 @@ The design was settled in a long decision session. Treat `docs/` as the source o
 
 - `docs/roadmap.md`: read first in every session. It gives the rules and the order of the milestones. Each milestone's scope and acceptance criteria are in its GitHub issue (label `roadmap`): read the current one with `gh api repos/davidmat/inkandwit/issues/<number>`.
 - `docs/product-spec.md`: read when a milestone touches user-facing behaviour, naming, or what is in or out of scope.
+- `docs/brand.md`: read before writing a sentence a stranger reads (a page of the site, a store listing, a sign-in card, an e-mail, a link preview). "Positioning" there says what kind of place Ink & Wit is ("a library with a Librarian", never "a read-later app"), what a page leads with, and what is never claimed (decisions 1955 to 1963).
 - `docs/architecture.md`: read before adding a service, a queue, a storage binding, a model call, or anything that crosses a service boundary.
 - `docs/member-stores.md`: read before work on where a library lives, the register, or work shared between members (decisions 998 and 999, issues #552 to #561). Libraries live in stores: a new account's from the start, an older one's once it was moved. The D1 database is the register, and the library of whoever has not moved yet. Still open: #556, #561 (the library's tables leave D1) and #649.
 - `docs/data-model.md`: read before creating or changing a table, an API resource, or a sync payload.

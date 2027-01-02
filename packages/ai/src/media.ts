@@ -20,6 +20,22 @@ Answer with JSON only:
 
 Each segment is one to three sentences, in order, with start and end times in seconds from the start of the video. If nothing is spoken, answer {"language": "und", "segments": []}.`;
 
+/**
+ * What is added for one stretch of a long video (decision 1988). YouTube's videos reach the model
+ * with the whole sound and only the pictures of the stretch, so it has to be told where to listen:
+ * without this it wrote down the whole talk each time, and ran out of time.
+ */
+const stretchPrompt = (start: number, end: number) => `
+
+Only what is said from second ${start} to second ${end} of the video (${clock(start)} to ${clock(end)}) belongs in the answer. You may hear more of the video than that: leave out everything said before and after. Give the times in seconds from the start of the whole video.`;
+
+/** A second of a video as its player shows it, such as 1:02:03. */
+function clock(second: number): string {
+  const at = Math.floor(second);
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${Math.floor(at / 3600)}:${two(Math.floor(at / 60) % 60)}:${two(at % 60)}`;
+}
+
 export const VISUAL_PROMPT = `You are making notes on a video for a personal library, so that it can be searched and read later without watching. The spoken words are transcribed separately: describe what is shown.
 
 Note, in order, each slide, chart, diagram, demo, whiteboard, code listing and piece of on-screen text that matters. Copy on-screen text and code exactly. Name products, people and places that are shown. Skip talking heads and decoration.
@@ -174,29 +190,39 @@ function inVideo(cues: Cue[], clip?: { start: number; end: number }): Cue[] {
   }));
 }
 
+/** What begins in the stretch: a model that heard the whole video may write down more. */
+export const within = (cues: Cue[], { start, end }: { start: number; end: number | null }) =>
+  cues.filter((cue) => cue.start >= start && (end === null || cue.start < end));
+
 /** A transcript of a public YouTube video, or of one stretch of it, from the video model. */
 export async function watchTranscript(
   models: Models,
   videoUrl: string,
   priority: Priority,
-  clip?: { start: number; end: number },
+  clip?: { start: number; end: number; of?: number },
 ): Promise<{ cues: Cue[]; language: string | null; partial: boolean }> {
   const read = readTimedReply(
-    await models.watch(videoUrl, TRANSCRIPT_PROMPT, priority, {
-      json: true,
-      low: true,
-      maxTokens: TRANSCRIPT_TOKENS,
-      ...(clip ? { clip } : {}),
-    }),
+    await models.watch(
+      videoUrl,
+      clip ? TRANSCRIPT_PROMPT + stretchPrompt(clip.start, clip.end) : TRANSCRIPT_PROMPT,
+      priority,
+      {
+        json: true,
+        low: true,
+        maxTokens: TRANSCRIPT_TOKENS,
+        ...(clip ? { clip } : {}),
+      },
+    ),
     "segments",
   );
   const reply = TranscriptReply.parse({ language: read.language, segments: read.pieces });
   const language = reply.language && reply.language !== "und" ? reply.language : null;
-  const cues = inVideo(cleanCues(reply.segments), clip);
+  const said = inVideo(cleanCues(reply.segments), clip);
   // A broken reply with no usable segment is a failure, not an empty transcript.
-  if (read.partial && !cues.length)
+  if (read.partial && !said.length)
     throw new Error("the video model's reply held no readable segments");
-  return { cues, language, partial: read.partial };
+  // None left is a stretch where nothing is said, and no fault: the words around it were heard.
+  return { cues: clip ? within(said, clip) : said, language, partial: read.partial };
 }
 
 /** The visual pass over a public YouTube video: what is shown, in timed scenes. */
