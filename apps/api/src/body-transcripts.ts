@@ -99,7 +99,9 @@ async function wordsOf(
       from,
       [block.src, "watch", config.watch.model],
       async () => {
-        const { cues, partial } = await watchTranscript(models, block.src, priority);
+        const { cues, until, ...heard } = await watchTranscript(models, block.src, priority);
+        // Its time was up before its end: what was heard is kept, and it says that it is a part.
+        const partial = heard.partial || until !== undefined;
         return { cues, partial: !!partial };
       },
       (heard) => !heard.partial && heard.cues.length > 0,

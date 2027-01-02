@@ -17,14 +17,18 @@ import {
 import { CallTimedOut } from "./deadline.ts";
 import { passing } from "./fault.ts";
 import { parseLooseJson } from "./json.ts";
+import type { Listening, Stopped } from "./stream.ts";
 import type { Priority, Workload } from "./workloads.ts";
 
 /**
  * How a request is routed in the gateway. `provider` is the one gateway provider the request may
- * go to (`cf-aig-allowed-providers`), when configuration pins the model's author to one.
+ * go to (`cf-aig-allowed-providers`), when configuration pins the model's author to one. With
+ * `listening` the answer may be read while it is written, and ended early (`readAsWritten`); a
+ * runner that cannot do so answers as always.
  */
 export interface Route {
   provider?: string;
+  listening?: Listening;
 }
 
 /** Sends one request to the gateway: a model name (or `dynamic/<alias>` route) and a body. */
@@ -134,6 +138,20 @@ export interface Answer {
   invalid?: true;
 }
 
+/** What a call to the video model may be given beside the video and the prompt. */
+export interface WatchOptions {
+  json?: boolean;
+  maxTokens?: number;
+  low?: boolean;
+  /** How much the model thinks first; its own default when left out. */
+  thinking?: "low";
+  /**
+   * Only this stretch of the video, in seconds. It holds for the pictures alone: the model is
+   * given the sound of the whole video, `of` seconds long (decision 1988).
+   */
+  clip?: { start: number; end: number; of?: number };
+}
+
 export class Models {
   private readonly config: WorkloadConfig;
   private readonly run: Runner;
@@ -151,9 +169,9 @@ export class Models {
     chatModels: Partial<Record<Workload, string>> = {},
   ) {
     this.config = config;
-    this.run = (model, body, workload) => {
+    this.run = (model, body, workload, route) => {
       const provider = pinnedProvider(config, model);
-      return run(model, body, workload, provider ? { provider } : {});
+      return run(model, body, workload, { ...route, ...(provider ? { provider } : {}) });
     };
     this.gate = gate;
     this.chatModels = chatModels;
@@ -203,12 +221,13 @@ export class Models {
     priority: Priority,
     most: Usage,
     fallback = false,
+    route: Route = {},
   ): Promise<{ reply: unknown; call: Call }> {
     for (let attempt = 1; ; attempt++) {
       const started = Date.now();
       const call = () => ({ model, ms: Date.now() - started, fallback });
       try {
-        const reply = await this.run(model, body, workload);
+        const reply = await this.run(model, body, workload, route);
         return { reply, call: call() };
       } catch (error) {
         if (error instanceof CallTimedOut) {
@@ -427,21 +446,25 @@ export class Models {
    * A reply cut off at its limit is returned as it is: there is no fallback to ask, and
    * `readTimedReply` keeps its whole pieces and says that it is partial.
    */
-  watch(
+  async watch(
     videoUrl: string,
     prompt: string,
     priority: Priority,
-    options: {
-      json?: boolean;
-      maxTokens?: number;
-      low?: boolean;
-      /**
-       * Only this stretch of the video, in seconds. It holds for the pictures alone: the model
-       * is given the sound of the whole video, `of` seconds long (decision 1988).
-       */
-      clip?: { start: number; end: number; of?: number };
-    } = {},
+    options: WatchOptions = {},
   ): Promise<string> {
+    return (await this.watchAsWritten(videoUrl, prompt, priority, options)).text;
+  }
+
+  /**
+   * As `watch`, with the answer read while it is written where the runner can (decision 2000):
+   * `stopped` says that it was ended early, because it held what was asked or its time was up.
+   */
+  watchAsWritten(
+    videoUrl: string,
+    prompt: string,
+    priority: Priority,
+    options: WatchOptions & { listening?: Listening } = {},
+  ): Promise<{ text: string; stopped: Stopped | null }> {
     const { model } = this.config.watch;
     return this.call("watch", priority, async () => {
       const video = {
@@ -461,6 +484,7 @@ export class Models {
           ...(options.json ? { responseMimeType: "application/json" } : {}),
           ...(options.maxTokens ? { maxOutputTokens: options.maxTokens + THINKING_ROOM } : {}),
           ...(options.low ? { mediaResolution: "MEDIA_RESOLUTION_LOW" } : {}),
+          ...(options.thinking ? { thinkingConfig: { thinkingLevel: options.thinking } } : {}),
         },
       };
       const { clip } = options;
@@ -480,9 +504,12 @@ export class Models {
         "watch",
         priority,
         most,
+        false,
+        options.listening ? { listening: options.listening } : {},
       );
       const text = await this.textOrCount(reply, "watch", priority, most, call);
-      return { result: text, usage: replyUsage(reply) ?? most, call };
+      const stopped = (reply as { stopped?: Stopped } | null)?.stopped ?? null;
+      return { result: { text, stopped }, usage: replyUsage(reply) ?? most, call };
     });
   }
 

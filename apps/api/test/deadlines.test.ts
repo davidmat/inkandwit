@@ -181,3 +181,30 @@ describe("a call that never answers", () => {
     ).rejects.toThrow("its own");
   });
 });
+
+describe("a transcript of a video (#1271)", () => {
+  it("is asked for as a stream and read while it is written", async () => {
+    const sent: unknown[] = [];
+    const event = (text: string) =>
+      `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`;
+    const answer = () => {
+      const events = event('{"segments":[{"start":1,') + event('"end":2,"text":"Hello."}]}');
+      return new Response(events, { headers: { "content-type": "text/event-stream" } });
+    };
+    const AI = {
+      run: async (_: string, body: unknown) => {
+        sent.push(body);
+        return answer();
+      },
+    } as unknown as Ai;
+    const run = gatewayRunner({ AI, AI_GATEWAY_ID: "library" }, "nobody");
+    const listening = { enough: () => false };
+    const reply = await run("google/some-model", { contents: [] }, "watch", { listening });
+    expect(sent).toEqual([{ contents: [], stream: true }]);
+    expect(reply).toMatchObject({
+      candidates: [
+        { content: { parts: [{ text: '{"segments":[{"start":1,"end":2,"text":"Hello."}]}' }] } },
+      ],
+    });
+  });
+});

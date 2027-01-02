@@ -3,6 +3,7 @@
  * the `watch` workload when the platform has none, and the visual pass.
  */
 import { z } from "zod";
+import { CallTimedOut } from "./deadline.ts";
 import { parseLooseJson } from "./json.ts";
 import { type Cue, type Models, parseJsonReply } from "./models.ts";
 import type { Priority } from "./workloads.ts";
@@ -177,12 +178,16 @@ function cleanCues(cues: Cue[]): Cue[] {
 
 /**
  * A stretch's times as the whole video's. The model gives them from the start of the stretch or
- * from the start of the video, whatever it was asked for; a stretch is never longer than what comes
- * before it, so times from its own start are all before it.
+ * from the start of the video, whatever it was asked for.
  */
 function inVideo(cues: Cue[], clip?: { start: number; end: number }): Cue[] {
+  const [first] = cues;
   const middle = cues[Math.floor(cues.length / 2)];
-  if (!clip || !middle || middle.start >= clip.start) return cues;
+  if (!clip || !first || !middle) return cues;
+  // One that goes on where an answer was ended can be longer than what comes before it, so the
+  // middle alone does not tell: times of its own start near nought.
+  const own = first.start < Math.min(OWN_START, clip.start) || middle.start < clip.start;
+  if (!own) return cues;
   return cues.map((cue) => ({
     ...cue,
     start: cue.start + clip.start,
@@ -190,31 +195,45 @@ function inVideo(cues: Cue[], clip?: { start: number; end: number }): Cue[] {
   }));
 }
 
+/** Times that begin before this second are a stretch's own: one begins no earlier in the video. */
+export const OWN_START = 60;
+
+/** Whether an answer as written so far has come to what is said from `end` on. */
+export function saidUntil(end: number): (text: string) => boolean {
+  return (text) => {
+    const last = [...text.slice(-2_000).matchAll(/"start"\s*:\s*"?([\d.:]+)/g)].at(-1)?.[1];
+    return last !== undefined && (seconds(last) ?? 0) >= end;
+  };
+}
+
 /** What begins in the stretch: a model that heard the whole video may write down more. */
 export const within = (cues: Cue[], { start, end }: { start: number; end: number | null }) =>
   cues.filter((cue) => cue.start >= start && (end === null || cue.start < end));
 
-/** A transcript of a public YouTube video, or of one stretch of it, from the video model. */
+/**
+ * A transcript of a public YouTube video, or of one stretch of it, from the video model. `until` is
+ * there when the time was up before the end: what is said from that second on is still to be heard.
+ */
 export async function watchTranscript(
   models: Models,
   videoUrl: string,
   priority: Priority,
   clip?: { start: number; end: number; of?: number },
-): Promise<{ cues: Cue[]; language: string | null; partial: boolean }> {
-  const read = readTimedReply(
-    await models.watch(
-      videoUrl,
-      clip ? TRANSCRIPT_PROMPT + stretchPrompt(clip.start, clip.end) : TRANSCRIPT_PROMPT,
-      priority,
-      {
-        json: true,
-        low: true,
-        maxTokens: TRANSCRIPT_TOKENS,
-        ...(clip ? { clip } : {}),
-      },
-    ),
-    "segments",
+): Promise<{ cues: Cue[]; language: string | null; partial: boolean; until?: number }> {
+  const { text, stopped } = await models.watchAsWritten(
+    videoUrl,
+    clip ? TRANSCRIPT_PROMPT + stretchPrompt(clip.start, clip.end) : TRANSCRIPT_PROMPT,
+    priority,
+    {
+      json: true,
+      low: true,
+      thinking: "low",
+      maxTokens: TRANSCRIPT_TOKENS,
+      listening: { enough: clip ? saidUntil(clip.end) : () => false },
+      ...(clip ? { clip } : {}),
+    },
   );
+  const read = readTimedReply(text, "segments");
   const reply = TranscriptReply.parse({ language: read.language, segments: read.pieces });
   const language = reply.language && reply.language !== "und" ? reply.language : null;
   const said = inVideo(cleanCues(reply.segments), clip);
@@ -222,7 +241,14 @@ export async function watchTranscript(
   if (read.partial && !said.length)
     throw new Error("the video model's reply held no readable segments");
   // None left is a stretch where nothing is said, and no fault: the words around it were heard.
-  return { cues: clip ? within(said, clip) : said, language, partial: read.partial };
+  const cues = clip ? within(said, clip) : said;
+  // Ended here and not by the model: its last line is cut, and nothing is missing before it.
+  if (stopped === "time") {
+    const until = cues.at(-1)?.end;
+    if (until === undefined) throw new CallTimedOut("the watch call");
+    return { cues, language, partial: false, until };
+  }
+  return { cues, language, partial: read.partial && stopped === null };
 }
 
 /** The visual pass over a public YouTube video: what is shown, in timed scenes. */

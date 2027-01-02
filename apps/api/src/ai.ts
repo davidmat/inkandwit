@@ -7,11 +7,13 @@
 import {
   applySettings,
   CALL_DEADLINE_MS,
+  eventsOf,
   type Gate,
   Models,
   NO_TEXT_KEPT,
   parseWorkloadConfig,
   type Runner,
+  readAsWritten,
   replyOf,
   settingOf,
   WORKLOADS,
@@ -146,7 +148,9 @@ export function gatewayRunner(env: Pick<Env, "AI" | "AI_GATEWAY_ID">, userId: st
   return (model, body, workload, route) =>
     withDeadline(`the ${workload} call`, CALL_DEADLINE_MS[workload], async (signal) => {
       if (workload === "websearch") return searchWeb(env, model, body);
-      const answer = await env.AI.run(model as Parameters<Ai["run"]>[0], body as never, {
+      const listening = route?.listening;
+      const sent = listening ? { ...(body as object), stream: true } : body;
+      const answer = await env.AI.run(model as Parameters<Ai["run"]>[0], sent as never, {
         gateway: { id: env.AI_GATEWAY_ID, metadata: { userId, workload } },
         extraHeaders: {
           ...NO_TEXT_KEPT,
@@ -155,7 +159,8 @@ export function gatewayRunner(env: Pick<Env, "AI" | "AI_GATEWAY_ID">, userId: st
         returnRawResponse: true,
         signal,
       });
-      return replyOf(model, answer);
+      const events = listening ? eventsOf(answer) : null;
+      return events && listening ? readAsWritten(model, events, listening) : replyOf(model, answer);
     });
 }
 
