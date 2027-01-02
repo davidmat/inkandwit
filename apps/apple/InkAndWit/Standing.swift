@@ -84,12 +84,14 @@ final class Standing {
         broughtBack = open
     }
 
-    /// The tests and the pictures open the app at a place, `-place search`, and on an item, `-item p1`.
+    /// The tests and the pictures open the app at a place, `-place search`, on an item,
+    /// `-item p1`, and on an entry of Feeds, `-entry en1`.
     private var isAskedFor: Bool {
         #if DEBUG
             let asked = UserDefaults.standard
             if let place = asked.string(forKey: "place").flatMap(Tab.init) { tab = place }
             if let item = asked.string(forKey: "item") { open = [.reading: [.item(item)]] }
+            if let entry = asked.string(forKey: "entry") { open[.periodicals] = [.entry(entry)] }
             return asked.string(forKey: "place") != nil || asked.string(forKey: "item") != nil
         #else
             return false

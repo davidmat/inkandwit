@@ -720,6 +720,8 @@ final class ScreensTests: XCTestCase {
             NSPredicate(format: "label == %@", "Every change as a record. What undo costs: One step back"))
         for _ in 0..<8 where !(row.firstMatch.exists && row.firstMatch.isHittable) { app.swipeDown() }
         XCTAssertEqual(row.count, 1)
+        // Under the bar it is there to press and not to see.
+        for _ in 0..<4 where row.firstMatch.frame.minY < app.frame.height / 3 { app.swipeDown() }
         picture("chat-table", dark: false)
     }
 
@@ -734,6 +736,11 @@ final class ScreensTests: XCTestCase {
         back.tap()
         XCTAssert(back.waitForNonExistence(timeout: 10))
         XCTAssert(link.isHittable, "the link is not in sight again")
+        // Left without going back, the text takes the offer with it.
+        link.tap()
+        XCTAssert(back.waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(back.waitForNonExistence(timeout: 4), "the way back outlives its text")
     }
 
     /// The first text after a launch was now and then blank, and only the first. An even launch opens
